@@ -1,0 +1,1268 @@
+{
+ "Mbox": {
+  "cat": "T_Ducting",
+  "states": [
+   "300 x 300",
+   "450 x 450",
+   "600 x 450",
+   "900 x 900",
+   "300 x 300 Twin Wall",
+   "450 x 450 Twin Wall",
+   "600 x 450 Twin Wall",
+   "900 x 900 Twin Wall"
+  ]
+ },
+ "Mlbx": {
+  "cat": "T_Ducting",
+  "states": [
+   "Hexagonal",
+   "Square"
+  ]
+ },
+ "Mpbx": {
+  "cat": "T_Ducting",
+  "states": [
+   "Retension Socket",
+   "Socket 1",
+   "Socket 2"
+  ]
+ },
+ "Bollard": {
+  "cat": "T_Furniture",
+  "states": [
+   "Keep Right",
+   "Keep Left",
+   "No Entry"
+  ]
+ },
+ "ESP": {
+  "cat": "T_Furniture",
+  "states": [
+   "Top Left",
+   "Bottom Left",
+   "Top Right",
+   "Bottom Right"
+  ]
+ },
+ "Railing": {
+  "cat": "T_Furniture",
+  "states": [
+   "1m",
+   "2m"
+  ]
+ },
+ "M6arw": {
+  "cat": "T_Lines",
+  "states": [
+   "Ahead",
+   "Left",
+   "Right",
+   "Ahead + Left",
+   "Ahead + Right"
+  ]
+ },
+ "Marw": {
+  "cat": "T_Lines",
+  "states": [
+   "Ahead",
+   "Left",
+   "Right",
+   "Ahead + Left",
+   "Ahead + Right"
+  ]
+ },
+ "Mdea": {
+  "cat": "T_Lines",
+  "states": [
+   "Demarcation (R)",
+   "Demarcation (L)",
+   "Demarcation (R) 16m",
+   "Demarcation (L) 16m",
+   "Demarcation (R) 32m",
+   "Demarcation (L) 32m"
+  ]
+ },
+ "Mgw": {
+  "cat": "T_Lines",
+  "states": [
+   "Standard",
+   "Cycle (small)"
+  ]
+ },
+ "Mmerg": {
+  "cat": "T_Lines",
+  "states": [
+   "Merge L (4.5m)",
+   "Merge L (6m)",
+   "Merge L (9m)",
+   "Merge R (4.5m)",
+   "Merge R (6m)",
+   "Merge R (9m)"
+  ]
+ },
+ "Mzag": {
+  "cat": "T_Lines",
+  "states": [
+   "Zig 8",
+   "Zig 6",
+   "Zig 4",
+   "Zig 2"
+  ]
+ },
+ "Mzags": {
+  "cat": "T_Lines",
+  "states": [
+   "Zig 8",
+   "Zig 6",
+   "Zig 4",
+   "Zig 2"
+  ]
+ },
+ "Mzig": {
+  "cat": "T_Lines",
+  "states": [
+   "Zig 8",
+   "Zig 6",
+   "Zig 4",
+   "Zig 2"
+  ]
+ },
+ "Mzigs": {
+  "cat": "T_Lines",
+  "states": [
+   "Zig 8",
+   "Zig 6",
+   "Zig 4",
+   "Zig 2"
+  ]
+ },
+ "Extension Bracket": {
+  "cat": "T_Signals",
+  "states": [
+   "Extension Bracket 1m",
+   "Extension Bracket 750mm",
+   "Extension Bracket 500mm",
+   "Extension Bracket 250mm"
+  ]
+ },
+ "HLouvers": {
+  "cat": "T_Signals",
+  "states": [
+   "H Red",
+   "H Amber",
+   "H Green",
+   "H Red Amber",
+   "H Amber Green",
+   "H Red Green",
+   "H Red Amber Green"
+  ]
+ },
+ "Mast Arm": {
+  "cat": "T_Signals",
+  "states": [
+   "Mast Arm 4m",
+   "Mast Arm 6m",
+   "Mast Arm 8m",
+   "Mast Arm 10m",
+   "Mast Arm 12m",
+   "Mast Arm 4m Rotating",
+   "Mast Arm 6m Rotating",
+   "Mast Arm 8m Rotating",
+   "Mast Arm 10m Rotating",
+   "Mast Arm 12m Rotating"
+  ]
+ },
+ "Mcam": {
+  "cat": "T_Signals",
+  "states": [
+   "MVD1",
+   "MVD2",
+   "MVD3",
+   "MVD4",
+   "Kerb side"
+  ]
+ },
+ "Mcont": {
+  "cat": "T_Signals",
+  "states": [
+   "Generic Controller",
+   "Generic Controller with BT Access",
+   "telent Large 690x450mm",
+   "telent Small 500x450mm",
+   "Siemens Large 715x380mm",
+   "Siemens Small 460x340mm",
+   "Dyniq Large 740x380mm",
+   "Dyniq Small 695x325mm"
+  ]
+ },
+ "MiniSigsBoxSignNew": {
+  "cat": "T_Signals",
+  "states": [
+   "TL",
+   "BL",
+   "TL BL",
+   "TR",
+   "TL TR",
+   "BL TR",
+   "TL BL TR",
+   "BR",
+   "TL BR",
+   "BL BR",
+   "TL BL BR",
+   "TR BR",
+   "TL TR BR",
+   "BL TR BR",
+   "TL BL TR BR"
+  ]
+ },
+ "Mnorth": {
+  "cat": "T_Signals",
+  "states": [
+   "100%",
+   "75%",
+   "50%",
+   "25%"
+  ]
+ },
+ "Mpbu": {
+  "cat": "T_Signals",
+  "states": [
+   "Tactile Motor - NO",
+   "Tactile Motor - YES (Left)",
+   "Tactile Motor - YES (Right)"
+  ]
+ },
+ "Mped": {
+  "cat": "T_Signals",
+  "states": [
+   "Far sided Ped",
+   "Far sided Toucan (L)",
+   "Far sided Toucan (R)",
+   "Near Side + PBU",
+   "Near Side (2) + PBU",
+   "Near Side + PBU + Cycle",
+   "Near Side (2) + PBU + Cycle",
+   "Far sided Ped + Countdown (L)",
+   "Far sided Ped + Countdown (R)",
+   "Far sided Equestrian",
+   "Near Side Equestrian",
+   "Near Side Equestrian + PBU"
+  ]
+ },
+ "Mpole": {
+  "cat": "T_Signals",
+  "states": [
+   "Standard Pole",
+   "Crank Pole",
+   "Stub Pole",
+   "Wide Base",
+   "Wide Base + Low Level Access"
+  ]
+ },
+ "Mpri": {
+  "cat": "T_Signals",
+  "states": [
+   "P- F Green",
+   "P- RTA",
+   "P- LTA",
+   "P- Ahead (L)",
+   "P- Ahead (R)",
+   "P- RTIGA",
+   "P- LT Filter",
+   "P- Cycle",
+   "P- Cycle Filter",
+   "P- Tram",
+   "P- Bus"
+  ]
+ },
+ "Msec": {
+  "cat": "T_Signals",
+  "states": [
+   "S- F Green",
+   "S- RTA",
+   "S- LTA",
+   "S- Ahead (L)",
+   "S- Ahead (R)",
+   "S- RTIGA",
+   "S- LT Filter",
+   "S- Cycle",
+   "S- Cycle Filter",
+   "S- Tram",
+   "S- Bus"
+  ]
+ },
+ "TunnelHood": {
+  "cat": "T_Signals",
+  "states": [
+   "General",
+   "Red",
+   "Amber",
+   "Green",
+   "Red Amber",
+   "Amber Green",
+   "Red Green",
+   "Red Amber Green"
+  ]
+ },
+ "VLouvers": {
+  "cat": "T_Signals",
+  "states": [
+   "V Red",
+   "V Amber",
+   "V Green",
+   "V Red Amber",
+   "V Amber Green",
+   "V Red Green",
+   "V Red Amber Green"
+  ]
+ },
+ "Directional Arrow": {
+  "cat": "T_TM",
+  "states": [
+   "Keep Left",
+   "Keep Right"
+  ]
+ },
+ "Giveway to oncoming vehicles": {
+  "cat": "T_TM",
+  "states": [
+   "GiveWay to Oncoming",
+   "GiveWay to Oncoming + End"
+  ]
+ },
+ "Priority Over Oncoming Vehicles": {
+  "cat": "T_TM",
+  "states": [
+   "Priority Over On Coming Veh",
+   "Priority Over On Coming Veh + End"
+  ]
+ },
+ "Road Narrows Ahead": {
+  "cat": "T_TM",
+  "states": [
+   "Left",
+   "Right",
+   "Left + Single file Traffic",
+   "Right + Single file Traffic"
+  ]
+ },
+ "Road Works Ahead": {
+  "cat": "T_TM",
+  "states": [
+   "Road Works",
+   "Road Works + End"
+  ]
+ },
+ "Temporary Footway Closure": {
+  "cat": "T_TM",
+  "states": [
+   "Temp Footway Closure",
+   "Cyclists Dismount",
+   "Crossing Not In Use"
+  ]
+ },
+ "Steep Hill Downwards": {
+  "cat": "T_Signs",
+  "states": [
+   "10%",
+   "12%",
+   "14%",
+   "15%",
+   "17%",
+   "20%",
+   "25%"
+  ]
+ },
+ "Steep Hill Upwards": {
+  "cat": "T_Signs",
+  "states": [
+   "10%",
+   "12%",
+   "14%",
+   "15%",
+   "17%",
+   "20%",
+   "25%"
+  ]
+ },
+ "Maximum Headroom": {
+  "cat": "T_Signs",
+  "states": [
+   "3.6m (12ft 0in)",
+   "3.8m (12ft 6in)",
+   "3.9m (13ft 0in)",
+   "4.1m (13ft 6in)",
+   "4.2m (14ft 0in)",
+   "4.4m (14ft 6in)",
+   "4.5m (15ft 0in)",
+   "4.7m (15ft 6in)",
+   "4.8m (16ft 0in)",
+   "5.0m (16ft 6in)"
+  ]
+ },
+ "Water Course Alongside Road": {
+  "cat": "T_Signs",
+  "states": [
+   "Water on Left",
+   "Water on Right"
+  ]
+ },
+ "Cycle Crossing": {
+  "cat": "T_Signs",
+  "states": [
+   "Facing Right",
+   "Facing Left"
+  ]
+ },
+ "No Right Turn": {
+  "cat": "T_Signs",
+  "states": [
+   "No Right Turn",
+   "No Left Turn"
+  ]
+ },
+ "No Vehicles": {
+  "cat": "T_Signs",
+  "states": [
+   "No vehicles half mile",
+   "No vehicles",
+   "Play Street",
+   "No plate"
+  ]
+ },
+ "Motor Vehicles Prohibited": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Motorcycle Reversed"
+  ]
+ },
+ "Goods Vehicle Weight Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "7.5t",
+   "3t",
+   "5t",
+   "10t",
+   "13t",
+   "17t",
+   "18t"
+  ]
+ },
+ "Structural Weight Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "18t",
+   "3t",
+   "7.5t",
+   "10t",
+   "13t",
+   "26t",
+   "33t"
+  ]
+ },
+ "Tunnel Dangerous Goods": {
+  "cat": "T_Signs",
+  "states": [
+   "Category B",
+   "Category C",
+   "Category D",
+   "Category E"
+  ]
+ },
+ "Towed Caravans Prohibited": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Reversed"
+  ]
+ },
+ "Solo Motorcycles Prohibited": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Reversed"
+  ]
+ },
+ "Horse Drawn Vehicles Prohibited": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Reversed"
+  ]
+ },
+ "Length Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "9.9m",
+   "32ft 6in",
+   "9.9m Reversed",
+   "32ft 6in Reversed"
+  ]
+ },
+ "Width Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "1.6m (5ft 6in)",
+   "1.8m (6ft 0in)",
+   "2.0m (6ft 6in)",
+   "2.1m (7ft 0in)",
+   "2.2m (7ft 6in)"
+  ]
+ },
+ "Height Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "3.6m (12ft 0in)",
+   "3.8m (12ft 6in)",
+   "3.9m (13ft 0in)",
+   "4.1m (13ft 6in)",
+   "4.2m (14ft 0in)",
+   "4.4m (14ft 6in)",
+   "4.5m (15ft 0in)",
+   "4.7m (15ft 6in)",
+   "4.8m (16ft 0in)",
+   "5.0m (16ft 6in)"
+  ]
+ },
+ "Buses Cycles and Taxis Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Buses Cycles and Motorcycles Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Buses Cycles Motorcycles and Taxis Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Trams and Buses Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Trams Buses and Cycles Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Trams Buses Cycles and Taxis Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Trams Buses Cycles Motorcycles and Taxis Only": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Local bus"
+  ]
+ },
+ "Distance Plate": {
+  "cat": "T_Signs",
+  "states": [
+   "2 miles",
+   "1 mile",
+   "half mile",
+   "100 yds",
+   "200 yds",
+   "500 yds"
+  ]
+ },
+ "Exception Plate": {
+  "cat": "T_Signs",
+  "states": [
+   "Except buses",
+   "Except for access",
+   "Except for loading",
+   "Except trams",
+   "Except taxis",
+   "Except cycles",
+   "and authorised vehicles"
+  ]
+ },
+ "Migratory Toad Crossing": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "For 1 mile",
+   "For 500 yds"
+  ]
+ },
+ "Flood": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "200 yds",
+   "Arrow left",
+   "Arrow right",
+   "200 yds Arrow left",
+   "200 yds Arrow right"
+  ]
+ },
+ "No Smoking": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "200 yds",
+   "Arrow left",
+   "Arrow right",
+   "200 yds Arrow left",
+   "200 yds Arrow right"
+  ]
+ },
+ "Ice or Snow": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "Ice",
+   "Ice for 2 miles",
+   "Snowdrifts",
+   "Snowdrifts for 2 miles"
+  ]
+ },
+ "Uneven Road": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "For 1 mile",
+   "For 500 yds"
+  ]
+ },
+ "Slippery Road": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "For 1 mile",
+   "For 500 yds"
+  ]
+ },
+ "Other Danger": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "Accident",
+   "Census",
+   "Dust cloud",
+   "Fallen tree",
+   "Frost damage",
+   "Overhead cable repairs",
+   "Runners in road",
+   "Smoke",
+   "Walkers in road",
+   "Accident Arrow left",
+   "Accident Arrow right"
+  ]
+ },
+ "Cycle Race or Test": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "Cycle event",
+   "Child cycle tests",
+   "Child cycle training"
+  ]
+ },
+ "Road Works Temporary": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "1 mile",
+   "For 1 mile",
+   "Arrow left",
+   "Arrow right",
+   "Line painting",
+   "At level crossing",
+   "Blasting",
+   "Ditching",
+   "Grass cutting",
+   "Gritting",
+   "Gully emptying",
+   "Hedge cutting",
+   "Lighting maintenance",
+   "Mobile road works",
+   "On hard shoulder",
+   "On slip road",
+   "Overhead works",
+   "Road sweeping",
+   "Salting",
+   "Sign erection",
+   "Sign maintenance",
+   "Snow ploughing",
+   "Surveying",
+   "Tree cutting",
+   "Weed spraying",
+   "End"
+  ]
+ },
+ "Loose Chippings": {
+  "cat": "T_Temp",
+  "states": [
+   "No plate",
+   "200 yds",
+   "For 1 mile",
+   "Arrow left",
+   "Arrow right"
+  ]
+ },
+ "Wait Here": {
+  "cat": "T_Temp",
+  "states": [
+   "Red light",
+   "Stop sign",
+   "Red light convoy",
+   "Stop sign convoy",
+   "Green light follow convoy",
+   "Traffic control follow convoy"
+  ]
+ },
+ "Junction Control Wait Here": {
+  "cat": "T_Temp",
+  "states": [
+   "3-way",
+   "4-way"
+  ]
+ },
+ "New Level Crossing Ahead": {
+  "cat": "T_Temp",
+  "states": [
+   "With control",
+   "Without control"
+  ]
+ },
+ "Priority Over Oncoming": {
+  "cat": "T_Advisory",
+  "states": [
+   "Priority over oncoming",
+   "End"
+  ]
+ },
+ "One Way Pedestrians": {
+  "cat": "T_Advisory",
+  "states": [
+   "Left",
+   "Right"
+  ]
+ },
+ "Ramped Access": {
+  "cat": "T_Advisory",
+  "states": [
+   "Ramp down",
+   "Ramp up"
+  ]
+ },
+ "Stepped Access": {
+  "cat": "T_Advisory",
+  "states": [
+   "Steps down",
+   "Steps up"
+  ]
+ },
+ "No Through Road": {
+  "cat": "T_Advisory",
+  "states": [
+   "Standard",
+   "Except cycles"
+  ]
+ },
+ "No Through Road Junction Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "Side road left",
+   "Side road right",
+   "T junction left",
+   "T junction right"
+  ]
+ },
+ "Single Track Road": {
+  "cat": "T_Advisory",
+  "states": [
+   "With passing places",
+   "No passing places",
+   "Use passing places"
+  ]
+ },
+ "Tunnel Name": {
+  "cat": "T_Advisory",
+  "states": [
+   "Motorway",
+   "All-purpose road"
+  ]
+ },
+ "No Hard Shoulder": {
+  "cat": "T_Advisory",
+  "states": [
+   "400 yards ahead",
+   "For 400 yards",
+   "For 400 yds"
+  ]
+ },
+ "Lane Gain": {
+  "cat": "T_Advisory",
+  "states": [
+   "873 Left",
+   "873 Right",
+   "874 Left",
+   "874 Right"
+  ]
+ },
+ "Lane Drop": {
+  "cat": "T_Advisory",
+  "states": [
+   "Left lane ends",
+   "Right lane ends"
+  ]
+ },
+ "Dual Carriageway Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "2 miles",
+   "1 mile",
+   "Half mile"
+  ]
+ },
+ "Dual Carriageway For": {
+  "cat": "T_Advisory",
+  "states": [
+   "Half mile",
+   "Quarter mile"
+  ]
+ },
+ "Overtaking Lane Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "2 miles",
+   "1 mile",
+   "Half mile"
+  ]
+ },
+ "Overtaking Lane For": {
+  "cat": "T_Advisory",
+  "states": [
+   "2 miles",
+   "1 mile"
+  ]
+ },
+ "Overtaking Lane Ends": {
+  "cat": "T_Advisory",
+  "states": [
+   "300 yards",
+   "200 yards",
+   "100 yards"
+  ]
+ },
+ "Overtaking Lane Ends Dual": {
+  "cat": "T_Advisory",
+  "states": [
+   "300 yards",
+   "200 yards",
+   "100 yards"
+  ]
+ },
+ "Countdown Markers": {
+  "cat": "T_Advisory",
+  "states": [
+   "300 yards",
+   "200 yards",
+   "100 yards"
+  ]
+ },
+ "Unsuitable For": {
+  "cat": "T_Advisory",
+  "states": [
+   "heavy goods vehicles",
+   "articulated vehicles",
+   "motor vehicles",
+   "wide vehicles",
+   "long vehicles",
+   "buses",
+   "trailers",
+   "caravans",
+   "HGVs"
+  ]
+ },
+ "Unsuitable For HGVs": {
+  "cat": "T_Advisory",
+  "states": [
+   "Symbol with arrow",
+   "Unsuitable for HGVs",
+   "Unsuitable for heavy goods vehicles"
+  ]
+ },
+ "Police Waiting": {
+  "cat": "T_Advisory",
+  "states": [
+   "Police vehicles only",
+   "Police patrol vehicles only",
+   "Authorised vehicles only"
+  ]
+ },
+ "Lane Destination": {
+  "cat": "T_Advisory",
+  "states": [
+   "Ahead and right turn",
+   "Ahead and ahead-right",
+   "Four lanes except buses"
+  ]
+ },
+ "Bus Lane At Junction": {
+  "cat": "T_Advisory",
+  "states": [
+   "Left",
+   "Right",
+   "Both ways"
+  ]
+ },
+ "Cycle Lane At Junction": {
+  "cat": "T_Advisory",
+  "states": [
+   "Left",
+   "Right"
+  ]
+ },
+ "Contraflow Bus And Cycle Lane": {
+  "cat": "T_Advisory",
+  "states": [
+   "Left",
+   "Right"
+  ]
+ },
+ "Cycle Route Number": {
+  "cat": "T_Advisory",
+  "states": [
+   "National",
+   "Regional"
+  ]
+ },
+ "Look Bus Lane": {
+  "cat": "T_Advisory",
+  "states": [
+   "Look right",
+   "Look both ways",
+   "Look left"
+  ]
+ },
+ "Look Cycle Lane": {
+  "cat": "T_Advisory",
+  "states": [
+   "Look right",
+   "Look both ways",
+   "Look left"
+  ]
+ },
+ "Look Bus And Cycle Lane": {
+  "cat": "T_Advisory",
+  "states": [
+   "Look right",
+   "Look both ways",
+   "Look left"
+  ]
+ },
+ "Look Tramway": {
+  "cat": "T_Advisory",
+  "states": [
+   "Look right",
+   "Look both ways",
+   "Look left"
+  ]
+ },
+ "Cyclists Dismount": {
+  "cat": "T_Advisory",
+  "states": [
+   "Cyclists dismount",
+   "Cyclists rejoin carriageway",
+   "Cyclists rejoin carriageway 3 lines"
+  ]
+ },
+ "Cycle Parking": {
+  "cat": "T_Advisory",
+  "states": [
+   "Side by side",
+   "Stacked"
+  ]
+ },
+ "Taxi Rank Information": {
+  "cat": "T_Advisory",
+  "states": [
+   "Stand for 3 taxis"
+  ]
+ },
+ "Keep Your Distance": {
+  "cat": "T_Advisory",
+  "states": [
+   "Keep your distance",
+   "Check your distance"
+  ]
+ },
+ "Parking Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "1 mile",
+   "Half mile",
+   "Quarter mile"
+  ]
+ },
+ "Emergency Telephone Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "Parking and SOS",
+   "Parking above SOS",
+   "SOS only"
+  ]
+ },
+ "Traffic Signal Cameras": {
+  "cat": "T_Advisory",
+  "states": [
+   "Portrait",
+   "Landscape"
+  ]
+ },
+ "Hospital Ahead": {
+  "cat": "T_Advisory",
+  "states": [
+   "No A and E",
+   "A and E not 24 hrs",
+   "Minor injury unit not 24 hrs"
+  ]
+ },
+ "Phone Before Crossing": {
+  "cat": "T_Advisory",
+  "states": [
+   "Long low vehicles",
+   "Large or slow vehicles"
+  ]
+ },
+ "Park Here And Use Phone": {
+  "cat": "T_Advisory",
+  "states": [
+   "Park here and use phone",
+   "Phone at crossing"
+  ]
+ },
+ "Telephone Direction": {
+  "cat": "T_Advisory",
+  "states": [
+   "Telephone left",
+   "Telephone right",
+   "SOS left",
+   "SOS right"
+  ]
+ },
+ "Premises Entry And Exit": {
+  "cat": "T_Advisory",
+  "states": [
+   "In",
+   "Out",
+   "No exit",
+   "No entry"
+  ]
+ },
+ "M9arw": {
+  "cat": "T_Lines",
+  "states": [
+   "Ahead",
+   "Left",
+   "Right",
+   "Ahead + Left",
+   "Ahead + Right"
+  ]
+ },
+ "Mturn": {
+  "cat": "T_Lines",
+  "states": [
+   "Left 3m",
+   "Right 3m",
+   "Left 4.5m",
+   "Right 4.5m"
+  ]
+ },
+ "Mcyclearw": {
+  "cat": "T_Lines",
+  "states": [
+   "Ahead 1m",
+   "Left 1m",
+   "Right 1m",
+   "Ahead 2m",
+   "Left 2m",
+   "Right 2m"
+  ]
+ },
+ "Mbike": {
+  "cat": "T_Lines",
+  "states": [
+   "1215",
+   "1215 Reversed",
+   "1780",
+   "1780 Reversed",
+   "2750",
+   "2750 Reversed"
+  ]
+ },
+ "Mslow": {
+  "cat": "T_Lines",
+  "states": [
+   "1600",
+   "2800"
+  ]
+ },
+ "Mkeepclear": {
+  "cat": "T_Lines",
+  "states": [
+   "1600 with bars",
+   "1600",
+   "2800 with bars",
+   "2800"
+  ]
+ },
+ "Mlook": {
+  "cat": "T_Lines",
+  "states": [
+   "Look right",
+   "Look left"
+  ]
+ },
+ "Mend": {
+  "cat": "T_Lines",
+  "states": [
+   "705",
+   "1035",
+   "1600"
+  ]
+ },
+ "Mcycleslow": {
+  "cat": "T_Lines",
+  "states": [
+   "705",
+   "1035"
+  ]
+ },
+ "Mobile Works Lanes Closed": {
+  "cat": "T_TM",
+  "states": [
+   "3 lanes right closed 500 yds",
+   "3 lanes right closed Ahead",
+   "3 lanes right closed no plate",
+   "3 lanes left closed 500 yds",
+   "3 lanes left closed Ahead",
+   "3 lanes left closed no plate",
+   "3 lanes two right closed 500 yds",
+   "3 lanes two right closed Ahead",
+   "3 lanes two right closed no plate",
+   "3 lanes two left closed 500 yds",
+   "3 lanes two left closed Ahead",
+   "3 lanes two left closed no plate",
+   "2 lanes right closed 500 yds",
+   "2 lanes right closed Ahead",
+   "2 lanes right closed no plate",
+   "2 lanes left closed 500 yds",
+   "2 lanes left closed Ahead",
+   "2 lanes left closed no plate"
+  ]
+ },
+ "Mobile Works Keep Right": {
+  "cat": "T_TM",
+  "states": [
+   "Keep right",
+   "Keep left"
+  ]
+ },
+ "Maintenance Vehicle Plate": {
+  "cat": "T_TM",
+  "states": [
+   "Highway",
+   "Motorway",
+   "Road"
+  ]
+ },
+ "Temporary Lane Availability": {
+  "cat": "T_TM",
+  "states": [
+   "Right lane closed",
+   "Right lane closed 200 yds",
+   "Left lane closed",
+   "Left lane closed 200 yds",
+   "Two right lanes closed",
+   "Two right lanes closed 200 yds",
+   "Two left lanes closed",
+   "Two left lanes closed 200 yds",
+   "Contraflow",
+   "Contraflow 200 yds"
+  ]
+ },
+ "Temporary Layout Lane Restrictions": {
+  "cat": "T_TM",
+  "states": [
+   "Use hard shoulder",
+   "Narrow lanes",
+   "No top panel"
+  ]
+ },
+ "Temporary Layout Rejoin": {
+  "cat": "T_TM",
+  "states": [
+   "Rejoin main carriageway",
+   "Narrow lanes",
+   "No top panel"
+  ]
+ },
+ "Temporary No Stopping": {
+  "cat": "T_TM",
+  "states": [
+   "Metropolitan Police",
+   "Police",
+   "No name"
+  ]
+ },
+ "Check Point Lanes": {
+  "cat": "T_TM",
+  "states": [
+   "Get in lane",
+   "Stay in lane"
+  ]
+ },
+ "Changes Ahead": {
+  "cat": "T_TM",
+  "states": [
+   "Signal timings changed",
+   "Signal priorities changed",
+   "New traffic signals",
+   "New road layout",
+   "New roundabout",
+   "New one way system",
+   "New traffic islands",
+   "New zebra crossing",
+   "Changed priorities",
+   "Gap closed"
+  ]
+ },
+ "Part Time Signals Plate": {
+  "cat": "T_Signs",
+  "states": [
+   "Part time signals",
+   "Part time signals + arrow left",
+   "Part time signals + arrow right",
+   "Peak hour signals",
+   "Peak hour signals + arrow left",
+   "Peak hour signals + arrow right",
+   "Traffic control",
+   "Traffic control + arrow left",
+   "Traffic control + arrow right"
+  ]
+ }
+}

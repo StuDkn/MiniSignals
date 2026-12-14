@@ -1,0 +1,199 @@
+# Mini Signals for CADCraft
+
+Mini Signals for CADCraft, ported from the old AutoCAD add-on (its Lisp routines and MiniSignalVBA.dll
+are rewritten in `MiniSignals.lsp`; AutoCAD is not needed).
+
+## Start
+
+The `Mini_Signals` folder can be put anywhere: nothing in it uses a fixed path. Everything
+is found from where the ribbon sits inside the folder.
+
+1. Run `./start_Linux.sh` in the `Mini_Signals` folder.
+2. If CADCraft isn't running, press **Start CADCraft** (it starts it with `--control 7979`).
+   **Location...** sets which CADCraft program to start; it is saved in `ribbon_settings.json`
+   (relative to the folder when CADCraft is inside it). A CADCraft kept in a subfolder of
+   `Mini_Signals` (for example `Mini_Signals/CADCraft-App/`) is found without setting anything.
+
+The ribbon loads `MiniSignals.lsp` into the current drawing the first time a button is
+pressed, and creates the `Mini_Signals_Arial` text style. To use the commands without the
+ribbon, load the Lisp yourself and type the command names (Mpri, M4-2, Msll, KeyBuild, ...):
+
+    (setq *MS-ROOT* "<where you put it>/Mini_Signals/")
+    (load (strcat *MS-ROOT* "CADCraft/MiniSignals.lsp"))
+
+CADCraft's Lisp cannot tell where a loaded file lives, so `*MS-ROOT*` must be set first
+(the ribbon sets it for you).
+
+## Windows
+
+1. Install Python 3 from python.org (tick "Add python.exe to PATH"), then (optional, for smoother thumbnails) `pip install pillow`.
+2. Double-click `start_windows.bat` in the `Mini_Signals` folder (or `Mini Signals Ribbon.pyw` in the `CADCraft` folder).
+3. Press **Start CADCraft**. If it can't find CADCraft, use **Location...** to pick `cadcraft.exe`.
+   The ribbon uses the `cadcraft-cli.exe` in the same folder.
+
+Without the ribbon, type the two lines above in CADCraft's command line without spaces
+(a space ends command line input), for example `(setq*MS-ROOT*"D:/Mini_Signals/")`.
+
+## Crossings
+
+The Crossings tab, with dimensions and limits from the Traffic Signs Manual chapter 6:
+
+| Button | Command | What it does |
+|---|---|---|
+| Advanced Stop Line | `MSASL` | Stop lines 4 to 7.5 m apart with the cycle symbol, and a nearside or central cycle lane, a gate, or neither |
+| Signal Crossing | `MSCrossing` | Studs, stop lines and widths of a pedestrian, Toucan, equestrian or parallel (Pegasus) crossing. Add zig-zags, tactile paving and signals with their own buttons. A window of pictures sets the kind, the road and stop lines, the widths and the dimensions, then you pick the points |
+| Complete Crossing | `MSFullCrossing` | Everything Signal Crossing draws, with zig-zags, blister paving and dropped kerbs at both kerbs. The kerbs are taken as straight and square to the crossing. Signals and push buttons are added with their own buttons. A window of pictures sets the kind, road, widths, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
+| Zebra Crossing | `MSZebra` | Stripes fitted to the road width, give way lines, zig-zags, a yellow globe at each end, blister paving and dropped kerbs. The kerbs are taken as straight and square to the crossing. Only the white stripes are drawn. Stripe width, road studs and the globe's layer and colour are in Settings. A window of pictures sets the width, road and give way lines, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
+| Zig-Zags | `MSZigZag` | One line of zig-zags that follows a kerb or the centre line of the road, straight or curved (a line, arc, circle, polyline or spline), drawn the same way as the crossings; on a centre line they are centred on it, and **Flip** sets which side the first mark starts on. A window of pictures sets the position, the terminal lines (far end only, or both ends) and the number of marks (fitted to the length picked, or 2 to 18). Then select the kerb or centre line and pick the start and the end (and, beside a kerb, the road side). The same window sets **Draw as** separate lines or one block; the choice is kept and the complete and zebra crossings use it too |
+| Crossing Studs | `Mstds` | A row of crossing studs centred between two points |
+| Detection Zone | `MSDetectZone` | Kerbside or on-crossing zone (the manual gives no sizes: follow the detector maker) |
+| Dropped Kerb | `MSDropKerb` | Lowered kerb, droppers and footway ramp |
+| Tactile Paving | `TactileStraight2`, `TactileStraight3`, `TactilePaving` | Blister paving: a strip two or three slabs deep, or an L shape with a stem to the back of the footway |
+| Crossing Width | `MSCrossingDim` | A dimension, checked against the limits for the crossing type |
+
+Cycle, tram and bus heads are types of the primary and secondary head; equestrian signals are
+types of the pedestrian signal. `Tools/make_crossing_blocks.py` draws them. There is no
+prescribed bus signal, so the BUS head is only a label for the drawing.
+
+## Trimming yellow and red lines
+
+**Trim Lines** (`MSLineTrim`, Lining tab, after Double Red Lines) cuts double or single yellow
+lines, or double red lines, back to a point: pick on or between the lines where they are to end,
+then a point on the part to remove. That part goes with its old end bar, and a new end bar is
+drawn across the cut. Type `G` to cut a gap instead, picking its start and end; both new ends get
+a bar. A double line is cut as a pair, and its bar runs 0.15 m past the kerb-side line and 0.05 m
+past the other, found from the bar already on an end, as `Mdyw`, `Msyw` and `Mdrl` draw them.
+It handles straight and curved (arc) polylines itself, as CADCraft's TRIM cannot be driven from
+Lisp. One `U` undoes the command.
+
+## Staging
+
+**Arrows to Stop** (`MSStageStop`, Staging tab) changes green staging arrows to red stop symbols
+where they stand, for a movement held in the next stage: the traffic arrows (`GA0` to `GA5`) become
+the T (`STP2`) and the pedestrian arrow (`GA6`) the I (`STP1`), at the same point, angle, size and
+layer. Arrows selected before the button is pressed are all changed; otherwise pick them one at a
+time, or type `W` and pick two corners of a box round several. One `U` puts them all back.
+CADCraft's Lisp `ssget` does not wait for a selection inside a command, so the command uses picks
+and box corners instead.
+
+## Swept paths
+
+**Swept Path** (`MSSweptPath`, Signals tab, next to Signal Visibility) is a basic low-speed check that a vehicle fits a turn.
+A window of pictures sets the vehicle (car, bus, refuse vehicle, rigid HGV or articulated HGV), the tracks (wheels
+only, or wheels and body corners), how often the outline is drawn, and **Draw as** separate lines
+or one block. Pick the middle of the front axle at the start and the way the vehicle faces, then
+click the points it drives through. Grey circles show its tightest turns left and right: a point
+inside them cannot be reached and is refused. A point within the turning limit is reached on one
+steady turn; one further round is reached at full lock, then straight. Type `U` to undo a point,
+`S` to drive a distance straight on, and Enter to finish. The rear axle follows the front one
+wheelbase behind. The articulated HGV is a tractor unit and a semi-trailer: the trailer turns on
+the kingpin over the fifth wheel and its axles follow the kingpin the same way. Its tracks add the
+trailer's wheels and corners, the note gives the trailer's settled inside radius, and the command
+line gives the most articulation, with a jack-knife warning past 90 degrees. Checked against the
+steady-turn formulas on the tightest circle: within 12 mm. It does not do reversing, drawbar
+trailers, more than one trailer or speed effects.
+A note behind the vehicle at the start gives its name and minimum turning radius: kerb to
+kerb (outer front wheel at full lock, at the body width) and wall to wall (outer front body
+corner). Its text height is `SweptPathTextHeight` (mm, default 500).
+
+The vehicle sizes (length, width, wheelbase, front overhang and steering lock) are on the
+Settings **Swept Paths** page with the layer, the colour of the tracks and note (the layer's), the
+vehicle outline colour (`SweptPathVehicleColour`, default 132) and the outline spacing. They are example
+sizes: check them against the vehicles the scheme must take.
+
+## Automatic loops
+
+**Automatic Loops** (`MSAutoLoops`, Loops tab) places detector loops in every lane at set distances
+from the stop line, measured along the kerb, so they follow a curved kerb and turn with it. A window
+sets the loops (System D, SA, double SDE, triple SDE, MOVA or Custom), the shape (rectangular, MOVA diamond, butterfly or
+chevron), the number of lanes, the lane width and labels with an optional prefix (`A` gives `AX1`,
+`AX2`...). Then select the kerb line (a line or polyline, with arcs), pick the stop line at the kerb
+and a point upstream in the lanes: lane 1 is beside the kerb. Each loop's near edge is at its
+distance, and the label gives the name and distance as the Loop Label with Distance button does.
+The distance lists are on the Settings **Loops** page, as a name and metres each. The defaults
+are the typical layouts of DfT Traffic Advisory Leaflet 2/03, on top of System D (`X 39, Y 25, Z 12`):
+SA adds speed loops at 151 m, double SDE (85th percentile 35-45 mph) at 79 m and triple SDE (over
+45 mph) at 91 and 159 m, with MOVA `IN 100, X 40`. The actual distances depend on the approach speed
+(MCE 0108, TR 2210): set them from the scheme's detection design. A loop whose name starts with SA or SD is a speed
+pair, as on the Speed Discrimination standard detail: two loops 1.8 m deep, their upstream edges
+3.66 m apart, the nearer one's upstream edge at the distance. Each pair is one closed polyline,
+joined along the kerb side, so the equipment schedule counts it once as a "Speed loop pair
+(SA/SD)" and the drawing check sees one labelled loop. The depth and spacing are Settings
+(`LoopSpeedDepth`, `LoopSpeedSpacing`). Lane numbers follow a dash when the name ends in a number
+(`SD1-2`). A loop past the end of the kerb line is left out and
+reported. Layer, colour, line width and label settings are the Loops ones.
+
+## Signs
+
+Each kind of sign has a size in Settings, as a percentage of the normal size: Signs General,
+Temporary, Advisory and Traffic Management (Signs page) and box signs (Signals page). It applies to signs as they are placed, not to ones
+already on the drawing. Cones and barriers are not changed.
+
+## Tables and schedules
+
+The Tables and Schedules tab has the key (below), the equipment schedule, the intergreen matrix and:
+
+| Button | Command | What it does |
+|---|---|---|
+| Phase and Head Table | `MSPhaseTable` | A table of the phases, their types, and the heads and poles of each. A head belongs to its nearest phase letter; a head with an arrow of its own can have two letters, the later one for the arrow |
+| Chamber Label (Ducts) | `MSChamberLabel` | Numbers the chambers and gives each a cover class, as text such as `CH1 B125` that can be edited |
+| Cable and Chamber Schedule | `MSCableSchedule` | Chambers and covers, the length of each duct run, and the cable from the controller to each pole and loop box by the shortest duct route |
+| Update Table | `MSUpdateTable` | Works out the selected table again and refills it where it is: equipment schedule, phase and head table, cable and chamber schedule, intergreen matrix or key table. Select it before or after pressing the button. An edited title is kept; other typing in the table is replaced |
+| Export Tables to CSV | (window) | Lists every table on the drawing (key, equipment schedule, phase and head table, cable and chamber schedule, intergreen matrix) and saves the chosen ones, each as its own CSV file, or all of them to a folder. The title row names the file |
+| Drawing Check | (window) | Lists what Mini Signals finds wrong, in its own window only; nothing is drawn. Errors: heads with no pole or mast arm within 1.5 m (a head anywhere along a mast arm is on its pole, in the phase table too), a pole number used twice, no duct route from the controller. Warnings: poles with no number, numbers with no pole, heads with no phase letter, unlabelled chambers, chambers with no duct, loose duct ends, loops with no label, phases of mixed head kinds. Notes: phase letters with no head (dummy phases), phases with no intergreens. Double-click an issue to zoom to it. `MSDrawingCheck` runs it from the command line |
+| Capacity Check | (window) | Webster's method in its own window: the phases, their types and the intergreens are read from the drawing, and can be changed here (a phase's type, a phase added by hand, an intergreen typed over the drawing's: shown in blue, kept for the drawing, and marked * in the report); type the AM peak, PM peak and off peak flows and the lanes of each phase (and the crossing length of each pedestrian, toucan or equestrian phase), and the stages (`A+C, B, D`). The results for each period are on their own tab. The Cycle time graph tab plots each period's highest degree of saturation against cycle time, from the shortest to the longest cycle, with the 90% practical limit and the cycle used; point at it to read values. It is in the PDF too. The Staging diagram tab draws one cycle for the chosen period in the style of an interstage diagram: each phase's green (coloured by type), red/amber and amber, the interstages shaded, and lines for the intergreens (blue: the one that sets when a phase starts; green: the others); point at it to read the times. On the Phase delays tab, press Add a phase delay and choose the from stage, the to stage, the phase and the seconds; whether it is a losing delay (the phase keeps its green for longer) or a gaining delay (the phase is held back) is worked out from the stages, and a row that is neither, or not a change in the sequence, is refused: the interstages, greens, capacities and diagram follow. Each phase's effective green comes from this cycle, so a phase that can start early in an interstage, or has a losing delay, gets that green. The PDF has a staging diagram for each period, then the phase delays in a table. With the tick box on the Stages and timings tab (ticked at first, kept with the drawing), a picture of the drawing's staging diagram (Stage Boxes, in model space) goes in the report too, after the staging diagrams, if the drawing has one; while it is ticked, a small preview of that diagram shows under it (Refresh draws it again after you change the drawing); it is drawn from the Model tab and the open tab is put back. Calculate turns red when anything in the form changes and green once the results are up to date. Gives the lost time, Y, the optimum cycle (1.5L + 5)/(1 - Y), the green of each stage, and each phase's capacity, degree of saturation, Webster's average delay and mean maximum queue (in pcu, and in metres a lane at 5.75 m a pcu), with the practical reserve capacity and the total delay. A stage that would get less than the minimum green is given the minimum and the rest of the green is shared by the others; the cycle is raised if it is too short to give every stage its minimum. A stage that ends a crossing gets at least the invitation to cross (6 s) plus the time to cross at the walking speed (1.2 m/s) that the intergreen after it does not already give. A growth percentage is added to every flow to test a future year. Saturation flows start at 1940 pcu/h for the nearside lane and 2080 for each other (TRL RR67, straight ahead): type a site value, or tick RR67 on the Saturation flows tab and give the lane width, uphill gradient, share of traffic turning and turning radius to have it worked out ; for a right turn that gives way to oncoming traffic, give the opposing phase and the right turners that can wait in the junction, and its saturation flow is worked out for each period from the opposing degree of saturation and its own green (RR67 opposed-turn formula: offside lane Sg + Sc, other lanes straight ahead). Lost time at each change is the intergreen + start lost time - end gain (2 s and 3 s). The inputs are kept for each drawing; Reset (after a warning) clears everything kept for the drawing and starts again from its phases and intergreens. Save as PDF writes a report: the phases and flows, the RR67 saturation flows, the stages and timings, the intergreen matrix, and the results for each period. A first check, not a substitute for LinSig or TRANSYT |
+
+Running a table again replaces the old one. Each also saves a CSV beside a saved drawing.
+`ms-tags.csv`, `ms-table.csv`, `ms-schedule.scr`, `ms-check.csv` and `ms-capacity.csv` are working files the
+tables and checks write.
+
+## Key Builder
+
+`KeyBuild` lists every symbol used on the drawing, including those inside combined blocks, and each type of duct line.
+Settings, Key Builder, **Key Style** chooses how:
+
+- **List**: symbols and text, placed as separate objects. Running it again adds another key.
+- **Table**: a table like the schedules. Running it again replaces the old one, and Update Table
+  refreshes it where it is. The table and its symbols are grouped, so they move together.
+
+Each symbol is a block of its own (`MSKey-...`), so a key is never counted as equipment.
+After changing one of the symbol blocks, or adding an item to `*ms-key-sections*`, run
+`Tools/make_key_sizes.py`: it measures the symbols so that the key can space them.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `MiniSignals.lsp` | All commands: the original Lisp and the DLL commands rewritten in Lisp |
+| `MiniSignals.xml` | Settings (layers, colours, sizes, key headings). Edit with Settings in the ☰ menu |
+| `MiniSignals defaults.xml` | The values the Reset button on each Settings page puts back, and the Default colour in the colour picker. To make the present settings the defaults, copy `MiniSignals.xml` over it |
+| `MiniSignalsRibbon.py` | The ribbon app (Python 3 + Tk + Pillow) |
+| `ribbon.json` | Ribbon layout, first taken from `Menu/minisignalsmenu.cuix` |
+| `Blocks/` | One plain block per visibility state of each dynamic block, the staging blocks without their block-editor objects, and the blocks the DLL used to build in code (`Generated/`) |
+| `Previews/` | Thumbnails for the type picker and the Standards dialog |
+| `osnap1.txt`... | Saved snap settings (Moss1-3), replacing the registry |
+
+## The rest of the folder
+
+| Folder | What it is |
+|---|---|
+| `../Blocks` | Original block drawings still inserted as they are (ones without a copy in `CADCraft/Blocks`) |
+| `../Icons` | Ribbon button pictures |
+| `../LineTypes` | `MiniSignals.lin` |
+| `../StandardDetails` | Drawings for the Standards button |
+| `../Frames` | The drawing frames, `MS Frame A4.dwg` to `MS Frame A0.dwg` and `MS Frame A4 Portrait.dwg` to `MS Frame A0 Portrait.dwg`, made by `Tools/make_frames.py`. Every frame has the same size of title block (A4 size) in its bottom right corner, and Drawing Template fills the rest with an L-shaped viewport |
+| `../Drawings` | `Mini Signals.dwt`, the drawing template |
+| `../User Manual` | The user manual, as Word and PDF files. User Manual in the ☰ menu opens the PDF |
+
+## Differences from AutoCAD
+
+- **Rotation**: every block insert asks for its rotation, measured from 0 (pointing right),
+  so 0 inserts the block as drawn. The add-on no longer sets ANGBASE 90.
+- **Dynamic blocks** become one block per state, e.g. `Mpri-P- RTA`. Choose the state from
+  the thumbnails the ribbon shows (Pole with Head shows the pole and head types together), or from the numbered list at the command line.
+  Flip, stretch and rotate grips inside the blocks are gone: use ROTATE or MIRROR instead.
+- **Key Builder** recognises blocks by those state names.
+- **Box Sign**: choose the plates in the ribbon dialog, then pick the head.
+- **Standard Details**: pick from the ribbon dialog (with preview), then the point.
+- Snap memories are saved to files rather than the registry.
+- No version check or annotation scale list (MSScaleList).

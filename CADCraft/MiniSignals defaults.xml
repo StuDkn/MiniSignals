@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+
+<MiniSignals>
+  <Ducting>
+    <DuctLayer>MS_Ducting</DuctLayer>
+    <DuctColour>(3) Green</DuctColour>
+  </Ducting>
+
+  <Lining>
+    <LiningLayer>MS_Lines</LiningLayer>
+    <LiningColour>(7) White</LiningColour>
+    <YellowColour>(52) Yellow Line</YellowColour>
+    <RedColour>(1) Red</RedColour>
+    <HatchingSpacing>3000</HatchingSpacing>
+    <HatchingOffset>400</HatchingOffset>
+    <HatchingWidth>150</HatchingWidth>
+    <HatchingLines>4-2</HatchingLines>
+  </Lining>
+
+  <Signals>
+    <SignalsLayer>MS_Signals</SignalsLayer>
+    <SignalsColour>(5) Blue</SignalsColour>
+  </Signals>
+
+  <PoleNumber>
+    <PoleNumberLayer>MS_PoleNumber</PoleNumberLayer>
+    <PoleNumberColour>(7) White</PoleNumberColour>
+    <PoleNumberScale>100</PoleNumberScale>
+  </PoleNumber>
+
+  <PhaseLetter>
+    <PhaseLetterLayer>MS_PhaseLetter</PhaseLetterLayer>
+    <PhaseLetterColour>(4) Cyan</PhaseLetterColour>
+    <PhaseLetterScale>75</PhaseLetterScale>
+  </PhaseLetter>
+
+  <Loops>
+    <LoopLayer>MS_Loops</LoopLayer>
+    <LoopColour>(1) Red</LoopColour>
+    <LoopLineWidth>50</LoopLineWidth>
+    <LableLayer>MS_LoopLabels</LableLayer>
+    <LableColour>(1) Red</LableColour>
+    <LableSize>100</LableSize>
+  </Loops>
+
+  <Staging>
+    <StagingLayer>MS_Staging</StagingLayer>
+    <StagingColour>(7) White</StagingColour>
+    <StageLetterScale>100</StageLetterScale>
+    <StageBoxScale>100</StageBoxScale>
+    <IntergreenLayer>MS_Intergreen</IntergreenLayer>
+    <IntergreenColour>(6) Magenta</IntergreenColour>
+    <IntergreenMatrixLayer>MS_Intergreen_Matrix</IntergreenMatrixLayer>
+    <IntergreenMatrixColour>(7) White</IntergreenMatrixColour>
+    <IntergreenTextHeight>500</IntergreenTextHeight>
+    <WalkingSpeed>1.2</WalkingSpeed>
+    <VisibilityLayer>MS_Visibility</VisibilityLayer>
+    <VisibilityColour>(3) Green</VisibilityColour>
+    <ConeAngle>30</ConeAngle>
+    <ConeLength>50</ConeLength>
+  </Staging>
+
+  <Crossings>
+    <ASLDepth>5</ASLDepth>
+    <ASLStopLine>200</ASLStopLine>
+    <ASLLaneWidth>1.5</ASLLaneWidth>
+    <ASLLaneLength>10</ASLLaneLength>
+    <ASLCentreLine>Yes</ASLCentreLine>
+    <ASLSurfacing>Red</ASLSurfacing>
+    <DetectionLayer>MS_Detection</DetectionLayer>
+    <DetectionColour>(4) Cyan</DetectionColour>
+    <KerbsideZoneDepth>2</KerbsideZoneDepth>
+    <DroppedKerbLayer>MS_DroppedKerb</DroppedKerbLayer>
+    <DroppedKerbColour>(30) Orange</DroppedKerbColour>
+    <KerbHeight>100</KerbHeight>
+    <KerbDropperLength>915</KerbDropperLength>
+    <RampGradient>20</RampGradient>
+    <CrossingTextHeight>300</CrossingTextHeight>
+    <ZigZagMarks>8</ZigZagMarks>
+    <ZigZagOffset>200</ZigZagOffset>
+    <ZigZagBlock>No</ZigZagBlock>
+    <FootwayWidth>2</FootwayWidth>
+    <ZebraStripeWidth>600</ZebraStripeWidth>
+    <ZebraStuds>No</ZebraStuds>
+    <GlobeLayer>MS_Yellow_Globes</GlobeLayer>
+    <GlobeColour>(2) Yellow</GlobeColour>
+    <DimensionLayer>MS_Dimensions</DimensionLayer>
+    <DimensionColour>(7) White</DimensionColour>
+    <DimensionTextHeight>300</DimensionTextHeight>
+  </Crossings>
+
+  <PhaseTable>
+    <PhaseTableLayer>MS_Phase_Table</PhaseTableLayer>
+    <PhaseTableColour>(7) White</PhaseTableColour>
+    <PhaseReach>5</PhaseReach>
+  </PhaseTable>
+
+  <CableSchedule>
+    <ChamberLabelLayer>MS_Chamber_Labels</ChamberLabelLayer>
+    <ChamberLabelColour>(3) Green</ChamberLabelColour>
+    <ChamberTextHeight>400</ChamberTextHeight>
+    <ChamberCover>B125</ChamberCover>
+    <CableTableLayer>MS_Cable_Schedule</CableTableLayer>
+    <CableTableColour>(7) White</CableTableColour>
+    <DuctReach>1.5</DuctReach>
+    <CableSpare>2</CableSpare>
+  </CableSchedule>
+
+  <Furniture>
+    <FurnitureLayer>MS_Furniture</FurnitureLayer>
+    <FurnitureColour>(7) White</FurnitureColour>
+  </Furniture>
+
+  <TactilePaving>
+    <TactileLayer>MS_TactilePaving</TactileLayer>
+    <TactileColour>(1) Red</TactileColour>
+    <TactileSize>400</TactileSize>
+  </TactilePaving>
+
+  <Standards>
+    <StandardsLayer>MS_Standards</StandardsLayer>
+    <StandardsColour>(7) White</StandardsColour>
+    <StandardsSize>50</StandardsSize>
+  </Standards>
+
+  <KeyBuilder>
+    <KeyStyle>List</KeyStyle>
+    <KeyLayer>MS_Key</KeyLayer>
+    <KeyColour>(7) White</KeyColour>
+    <HeadingEnablePoles>True</HeadingEnablePoles>
+    <HeadingEnablePrimarySigs>True</HeadingEnablePrimarySigs>
+    <HeadingEnableSecSigs>True</HeadingEnableSecSigs>
+    <HeadingEnablPedSigs>True</HeadingEnablPedSigs>
+    <HeadingEnableSignalEquip>True</HeadingEnableSignalEquip>
+    <HeadingEnableDetection>True</HeadingEnableDetection>
+    <HeadingEnableMiscallaneous>True</HeadingEnableMiscallaneous>
+    <HeadingEnableDucting>True</HeadingEnableDucting>
+    <HeadingEnableSpInstructions>True</HeadingEnableSpInstructions>
+    <HeadingTitleSpInstructions>Special Instructions</HeadingTitleSpInstructions>
+    <HeadingBodySpInstructions>Enter your notes and instructions here</HeadingBodySpInstructions>
+    <KeySpacing>1.1</KeySpacing>
+    <KeyRotation>1.57</KeyRotation>
+    <KeyScale>1.0</KeyScale>
+    <KeyTextHeight>0.5</KeyTextHeight>
+    <KeyHeadingPoles>Poles</KeyHeadingPoles>
+    <KeyHeadingPrimarySigs>Primary Signals</KeyHeadingPrimarySigs>
+    <KeyHeadingSecondarySigs>Secondary Signals</KeyHeadingSecondarySigs>
+    <KeyHeadingPedSigs>Pedestrian Signals</KeyHeadingPedSigs>
+    <KeyHeadingSignalEquip>Signal Equipment</KeyHeadingSignalEquip>
+    <KeyHeadingDetection>Detection</KeyHeadingDetection>
+    <KeyHeadingMiscallaneous>Miscellaneous</KeyHeadingMiscallaneous>
+    <KeyHeadingDucting>Ducting</KeyHeadingDucting>
+  </KeyBuilder>
+
+  <Other>
+    <VersionCheck>False</VersionCheck>
+    <UnitsCheck>True</UnitsCheck>
+  </Other>
+
+  <TrafficManagement>
+    <TMLayer>MS_Traffic Management</TMLayer>
+    <TMSignsScale>100</TMSignsScale>
+  </TrafficManagement>
+
+  <DrawingFrame>
+    <FrameLayer>MS_Frame</FrameLayer>
+    <FrameColour>(7) White</FrameColour>
+  </DrawingFrame>
+
+  <EquipmentSchedule>
+    <ScheduleLayer>MS_Schedule</ScheduleLayer>
+    <ScheduleColour>(7) White</ScheduleColour>
+    <ScheduleTextHeight>500</ScheduleTextHeight>
+  </EquipmentSchedule>
+
+  <SignsGeneral>
+    <SignsLayer>MS_Signs</SignsLayer>
+    <SignsScale>100</SignsScale>
+    <TempSignsScale>100</TempSignsScale>
+    <AdvisorySignsScale>100</AdvisorySignsScale>
+    <BoxSignScale>100</BoxSignScale>
+    <TempSignsLayer>MS_Temp Signs</TempSignsLayer>
+    <AdvisorySignsLayer>MS_Advisory Signs</AdvisorySignsLayer>
+  </SignsGeneral>
+    <PedestrianScale>100</PedestrianScale>
+    <StageArrowScale>100</StageArrowScale>
+    <PurgeScale>False</PurgeScale>
+    <SetPSLTSCALE>True</SetPSLTSCALE>
+    <ScaleList>MS 1:100,100,1</ScaleList>
+
+</MiniSignals>

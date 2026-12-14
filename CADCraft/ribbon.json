@@ -1,0 +1,2357 @@
+[
+ {
+  "name": "Signals",
+  "rows": [
+   [
+    {
+     "text": "Pole with Primary Head",
+     "cmd": "^C^C_Mphp",
+     "help": "Pole and primary signal head, placed together",
+     "icon": "MPHP.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pole with Secondary Head",
+     "cmd": "^C^C_Mphs",
+     "help": "Pole and secondary signal head, placed together",
+     "icon": "MPHS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Primary Signal Head",
+     "cmd": "^C^C_Mpri",
+     "help": "Primary head: vehicle, arrow, cycle, tram or bus",
+     "icon": "MPRI.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Secondary Signal Head",
+     "cmd": "^C^C_Msec",
+     "help": "Secondary head: vehicle, arrow, cycle, tram or bus",
+     "icon": "MSEC.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "High Level Signal",
+     "cmd": "^C^C_MHighLevel",
+     "help": "Pick a signal head to add a matching one 1.1 m further out, joined to it as one block",
+     "icon": "MHIGHLEVEL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pedestrian Signal",
+     "cmd": "^C^C_Mped",
+     "help": "Far side or near side signal: pedestrian, Toucan or equestrian",
+     "icon": "MPED.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Low Level Cycle Signal",
+     "cmd": "^C^C_Mllcs",
+     "help": "Low level cycle signal (diagram 3000.2A)",
+     "icon": "MLLCS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Wig Wag Signal",
+     "cmd": "^C^C_Mwigwag",
+     "help": "Wig wag signal for a level crossing, swing bridge, fire or ambulance station (TSRGD Sch 14 Pt 2 item 5, diagram 3014)",
+     "icon": "MWIGWAG.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Tunnel Hood",
+     "cmd": "^C^C_MSTUNNEL",
+     "help": "Pick a signal head to add tunnel hoods to all or some of its aspects",
+     "icon": "MSTUNNEL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Vertical Louvre",
+     "cmd": "^C^C_VLouver",
+     "help": "Pick a signal head to add vertical louvres to it",
+     "icon": "VLOUVER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Horizontal Louvre",
+     "cmd": "^C^C_HLouver",
+     "help": "Pick a signal head to add horizontal louvres to it",
+     "icon": "HLOUVER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Box Sign",
+     "cmd": "^C^C_BoxSign",
+     "help": "Pick a signal head to add up to four box signs to it, such as No Left Turn",
+     "icon": "BOXSIGN.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Pole Number",
+     "cmd": "^C^C_MSPoleNumber",
+     "help": "Number the poles one after another",
+     "icon": "MSPOLENUMBER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Phase Letter",
+     "cmd": "^C^C_MSPhaseletter",
+     "help": "Letter the phases one after another",
+     "icon": "MSPHASELETTER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Signal Visibility",
+     "cmd": "^C^C_MSVisibility",
+     "help": "Driver's cone of vision from the stop line, with the signals ahead checked against it",
+     "icon": "MSVISIBILITY.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Swept Path",
+     "cmd": "^C^C_MSSweptPath",
+     "help": "Drive a vehicle along points you click, one at a time, never turning tighter than it can; draws its wheel and body tracks",
+     "icon": "MSSWEPT.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Signal Pole",
+     "cmd": "^C^C_Mpole",
+     "help": "Standard, cranked, stub or wide base pole",
+     "icon": "MPOLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Mast Arm",
+     "cmd": "^C^C_MstArm",
+     "help": "Mast arm, 4 to 12 m long, fixed or rotating",
+     "icon": "MSTARM.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Extension Bracket",
+     "cmd": "^C^C_Mbracket",
+     "help": "Bracket, 250 mm to 1 m long, to set a signal head out from its pole",
+     "icon": "MBRACKET.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Base",
+     "cmd": "^C^C_TempBase",
+     "help": "NAL temporary pole base",
+     "icon": "TEMPBASE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Push Button Unit",
+     "cmd": "^C^C_Mpbu",
+     "help": "Push button unit, with or without a tactile motor",
+     "icon": "MPBU.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Detector",
+     "cmd": "^C^C_Mcam",
+     "help": "Above ground, stop line, on-crossing or kerbside detector",
+     "icon": "MCAM.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Solar Cell",
+     "cmd": "^C^C_Msc",
+     "help": "Solar cell on a signal pole",
+     "icon": "MSC.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Controller",
+     "cmd": "^C^C_Mcont",
+     "help": "Signal controller: generic, telent, Siemens or Dyniq",
+     "icon": "MCONT.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Electricity Service Pillar",
+     "cmd": "^C^C_MESP",
+     "help": "Electricity service pillar (ESP)",
+     "icon": "MESP.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Bollard",
+     "cmd": "^C^C_MBOL",
+     "help": "Keep left, keep right or no entry bollard",
+     "icon": "MBOL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pedestrian Railing",
+     "cmd": "^C^C_MRAL",
+     "help": "Railing panel, 1 m or 2 m long",
+     "icon": "MRAL.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "lines": true
+ },
+ {
+  "name": "Lining",
+  "icon_size": 40,
+  "lines": true,
+  "rows": [
+   [
+    {
+     "text": "Broken Line 1-1",
+     "cmd": "^C^C_M1-1",
+     "help": "1 m mark, 1 m gap: give way at a roundabout or a junction edge (TSRGD Sch 11 Pt 4 items 1 and 10, diagrams 1003.1 and 1010)",
+     "icon": "M1-1.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Broken Line 1-3",
+     "cmd": "^C^C_M1-3",
+     "help": "1 m mark, 3 m gap (not in TSRGD Sch 11 Pt 4)",
+     "icon": "M1-3.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Lane Line 1-5",
+     "cmd": "^C^C_M1-5",
+     "help": "1 m mark, 5 m gap (TSRGD Sch 11 Pt 4 item 4, diagram 1005)",
+     "icon": "M1-5.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Lane Line 2-7",
+     "cmd": "^C^C_M2-7",
+     "help": "2 m mark, 7 m gap (TSRGD Sch 11 Pt 4 item 5, diagram 1005.1)",
+     "icon": "M2-7.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Centre Line 2-4",
+     "cmd": "^C^C_M2-4",
+     "help": "2 m mark, 4 m gap (TSRGD Sch 11 Pt 4 item 6, diagram 1008)",
+     "icon": "M2-4.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Centre Line 3-6",
+     "cmd": "^C^C_M3-6",
+     "help": "3 m mark, 6 m gap (TSRGD Sch 11 Pt 4 item 7, diagram 1008.1)",
+     "icon": "M3-6.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Warning Line 4-2",
+     "cmd": "^C^C_M4-2",
+     "help": "4 m mark, 2 m gap (TSRGD Sch 11 Pt 4 item 2, diagram 1004)",
+     "icon": "M4-2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Warning Line 6-3",
+     "cmd": "^C^C_M6-3",
+     "help": "6 m mark, 3 m gap (TSRGD Sch 11 Pt 4 item 3, diagram 1004.1)",
+     "icon": "M6-3.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Edge Line 600-300",
+     "cmd": "^C^C_M600-300",
+     "help": "600 mm mark, 300 mm gap: edge at a junction, drive or start of a cycle lane (TSRGD Sch 11 Pt 4 item 8, diagram 1009A)",
+     "icon": "M600-300.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Edge Line 300-150",
+     "cmd": "^C^C_M300-150",
+     "help": "300 mm mark, 150 mm gap: edge at a cycle track junction (TSRGD Sch 11 Pt 4 item 9, diagram 1009B)",
+     "icon": "M300-150.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Solid Edge Line",
+     "cmd": "^C^C_MEdge",
+     "help": "Solid line at the edge of the carriageway (TSRGD Sch 11 Pt 4 item 11, diagram 1012.1)",
+     "icon": "MEDGE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Ribbed Edge Line",
+     "cmd": "^C^C_MEdgeRib",
+     "help": "Solid edge line with raised ribs (TSRGD Sch 11 Pt 4 items 12 and 13, diagrams 1012.2 and 1012.3)",
+     "icon": "MEDGERIB.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Tram Studs",
+     "cmd": "^C^C_MTramStuds",
+     "help": "Yellow studs along the edge of a tramway (TSRGD Sch 11 Pt 4 item 36, diagram 1066)",
+     "icon": "MTRAMSTUDS.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Adjust Line Length",
+     "cmd": "^C^C_Mrsz",
+     "help": "Pick a line to adjust its length to suit its marks and gaps",
+     "icon": "MRSZ.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Load Linetypes",
+     "cmd": "^C^C_Mllt",
+     "help": "Load all the lining linetypes into the drawing",
+     "icon": "MLLT.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Lane Arrow, 4 m",
+     "cmd": "^C^C_Marw",
+     "help": "Lane arrow, 4 m long (TSRGD Sch 11 Pt 4 item 20, diagram 1038)",
+     "icon": "MARW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Lane Arrow, 6 m",
+     "cmd": "^C^C_M6arw",
+     "help": "Lane arrow, 6 m long (TSRGD Sch 11 Pt 4 item 20, diagram 1038)",
+     "icon": "M6ARW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Lane Arrow, 9 m",
+     "cmd": "^C^C_M9arw",
+     "help": "Lane arrow, 9 m long (TSRGD Sch 11 Pt 4 item 20, diagram 1038)",
+     "icon": "M9ARW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Deflection Arrow",
+     "cmd": "^C^C_Mmerg",
+     "help": "Deflection arrow, 4.5, 6 or 9 m long (TSRGD Sch 11 Pt 4 item 14, diagram 1014)",
+     "icon": "MMERG.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Divide Arrow",
+     "cmd": "^C^C_Mdea",
+     "help": "Divide arrow, 8, 16 or 32 m long (TSRGD Sch 11 Pt 4 item 22, diagram 1039)",
+     "icon": "MDEA.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Turn Arrow",
+     "cmd": "^C^C_Mturn",
+     "help": "Turn guidance arrow within a junction (TSRGD Sch 11 Pt 4 item 21, diagram 1038.1)",
+     "icon": "MTURN.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Cycle Lane Arrow",
+     "cmd": "^C^C_Mcyclearw",
+     "help": "Cycle lane arrow (TSRGD Sch 11 Pt 4 item 32, diagram 1059)",
+     "icon": "MCYCLEARW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Give Way Triangle",
+     "cmd": "^C^C_Mgw",
+     "help": "Give way triangle, standard size or small for cycles",
+     "icon": "MGW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Cycle Symbol",
+     "cmd": "^C^C_Mbike",
+     "help": "Cycle symbol (TSRGD Sch 11 Pt 4 item 28, diagram 1057)",
+     "icon": "MBIKE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Road Hump Triangle",
+     "cmd": "^C^C_Mhump",
+     "help": "Road hump marking (TSRGD Sch 11 Pt 4 item 33, diagram 1062)",
+     "icon": "MHUMP.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Keep Apart Chevron",
+     "cmd": "^C^C_Mkeepapart",
+     "help": "Keep apart chevron (TSRGD Sch 11 Pt 4 item 34, diagram 1064)",
+     "icon": "MKEEPAPART.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Give Way Lines",
+     "cmd": "^C^C_MGIVEWAY",
+     "help": "Double or single give way lines",
+     "icon": "MGIVEWAY.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "H Bar",
+     "cmd": "^C^C_MHBar",
+     "help": "H bar across an entrance or dropped kerb (TSRGD Sch 11 Pt 4 item 17, diagram 1026.1)",
+     "icon": "MHBAR.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Stop Line, 200 mm",
+     "cmd": "^C^C_Mstp2",
+     "help": "Stop line, 200 mm wide",
+     "icon": "MSTP2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Stop Line, 300 mm",
+     "cmd": "^C^C_Mstp3",
+     "help": "Stop line, 300 mm wide",
+     "icon": "MSTP3.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Double Yellow Lines",
+     "cmd": "^C^C_Mdyw",
+     "help": "Double yellow lines along the kerb",
+     "icon": "MDYW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Single Yellow Line",
+     "cmd": "^C^C_Msyw",
+     "help": "Single yellow line along the kerb",
+     "icon": "MSYW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Double Red Lines",
+     "cmd": "^C^C_Mdrl",
+     "help": "Double red lines along the kerb (red route)",
+     "icon": "MDRL.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Trim Lines",
+     "cmd": "^C^C_MSLineTrim",
+     "help": "Cut double or single yellow lines, or double red lines, back to a point, or type G to cut a gap in them, with an end bar on each new end. Works on straight and curved lines",
+     "icon": "MSLINETRIM.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Yellow Bars",
+     "cmd": "^C^C_MYellowBars",
+     "help": "Yellow bars across a roundabout approach (TSRGD Sch 11 Pt 4 item 35, diagram 1067)",
+     "icon": "MYELLOWBARS.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Yellow Box",
+     "cmd": "^C^C_MSYellowBox",
+     "help": "Yellow box junction: draw or pick a closed outline (TSRGD Sch 9 Pt 6 item 25, diagram 1043)",
+     "icon": "MSYELLOWBOX.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Hatching",
+     "cmd": "^C^C_MSHATCH",
+     "help": "Hatched or chevron area, chosen from a list (TSRGD Sch 11 Pt 4 items 23 to 27, diagrams 1040 to 1041)",
+     "icon": "MSHATCH.png",
+     "size": "LargeWithoutText",
+     "options": [
+      {
+       "text": "1040 Parallel",
+       "cmd": "^C^C_MSHATCHPAR",
+       "help": "Hatched area, diagram 1040 (TSRGD Sch 11 Pt 4 item 23): parallel boundary lines",
+       "icon": "MSHATCHPAR.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1040 Tapered",
+       "cmd": "^C^C_MSHATCHTAPER",
+       "help": "Hatched area, diagram 1040 (TSRGD Sch 11 Pt 4 item 23): tapered from a nose",
+       "icon": "MSHATCHTAPER.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1041 Parallel",
+       "cmd": "^C^C_MSCHEVRONPAR",
+       "help": "Chevron area, diagram 1041 (TSRGD Sch 11 Pt 4 item 27): traffic both sides in the same direction; parallel boundary lines",
+       "icon": "MSCHEVRONPAR.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1041 Tapered",
+       "cmd": "^C^C_MSCHEVRONTAPER",
+       "help": "Chevron area, diagram 1041 (TSRGD Sch 11 Pt 4 item 27): traffic both sides in the same direction; tapered from a nose",
+       "icon": "MSCHEVRONTAPER.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1040.3 Lane Drop",
+       "cmd": "^C^C_MSHATCHLANEDROP",
+       "help": "Lane drop hatching up to the edge, diagram 1040.3 (TSRGD Sch 11 Pt 4 item 24): solid boundary line, 500 wide stripes 5.7 m apart",
+       "icon": "MSHATCHLANEDROP.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1040.4 Edge",
+       "cmd": "^C^C_MSHATCHEDGE",
+       "help": "Hatching beside the edge of the carriageway, diagram 1040.4 (TSRGD Sch 11 Pt 4 item 25): broken boundary line",
+       "icon": "MSHATCHEDGE.png",
+       "size": "SmallWithoutText"
+      },
+      {
+       "text": "1040.5 Shoulder End",
+       "cmd": "^C^C_MSHATCHHARDSHOULDER",
+       "help": "End of a hard shoulder, diagram 1040.5 (TSRGD Sch 11 Pt 4 item 26): 150 taper line, 500 wide stripes 3.7 m apart",
+       "icon": "MSHATCHHARDSHOULDER.png",
+       "size": "SmallWithoutText"
+      }
+     ]
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "SLOW",
+     "cmd": "^C^C_Mslow",
+     "help": "Road marking SLOW (TSRGD Sch 11 Pt 4 item 15, diagram 1024)",
+     "icon": "MSLOW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "KEEP CLEAR",
+     "cmd": "^C^C_Mkeepclear",
+     "help": "Road marking KEEP CLEAR (TSRGD Sch 11 Pt 4 item 16, diagram 1026)",
+     "icon": "MKEEPCLEAR.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "LOOK RIGHT or LEFT",
+     "cmd": "^C^C_Mlook",
+     "help": "Road marking LOOK RIGHT or LOOK LEFT (TSRGD Sch 11 Pt 4 item 18, diagram 1029)",
+     "icon": "MLOOK.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "END",
+     "cmd": "^C^C_Mend",
+     "help": "Road marking END, for a cycle lane or route (TSRGD Sch 11 Pt 4 item 30, diagram 1058)",
+     "icon": "MEND.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Cycle SLOW",
+     "cmd": "^C^C_Mcycleslow",
+     "help": "Road marking SLOW, for cycles (TSRGD Sch 11 Pt 4 item 31, diagram 1058.1)",
+     "icon": "MCYCLESLOW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Road Text",
+     "cmd": "^C^C_MRoadText",
+     "help": "Destinations or route numbers on the road (TSRGD Sch 11 Pt 4 items 19 and 29, diagrams 1035 and 1057.1)",
+     "icon": "MROADTEXT.png",
+     "size": "SmallWithoutText"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Ducts",
+  "rows": [
+   [
+    {
+     "text": "1 Way Duct",
+     "cmd": "^C^C_MDuct1",
+     "help": "Duct line marked 1",
+     "icon": "MDUCT1.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "2 Way Duct",
+     "cmd": "^C^C_MDuct2",
+     "help": "Duct line marked 2",
+     "icon": "MDUCT2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "3 Way Duct",
+     "cmd": "^C^C_MDuct3",
+     "help": "Duct line marked 3",
+     "icon": "MDUCT3.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "4 Way Duct",
+     "cmd": "^C^C_MDuct4",
+     "help": "Duct line marked 4",
+     "icon": "MDUCT4.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "5 Way Duct",
+     "cmd": "^C^C_MDuct5",
+     "help": "Duct line marked 5",
+     "icon": "MDUCT5.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "6 Way Duct",
+     "cmd": "^C^C_MDuct6",
+     "help": "Duct line marked 6",
+     "icon": "MDUCT6.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "7 Way Duct",
+     "cmd": "^C^C_MDuct7",
+     "help": "Duct line marked 7",
+     "icon": "MDUCT7.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "8 Way Duct",
+     "cmd": "^C^C_MDuct8",
+     "help": "Duct line marked 8",
+     "icon": "MDUCT8.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "9 Way Duct",
+     "cmd": "^C^C_MDuct9",
+     "help": "Duct line marked 9",
+     "icon": "MDUCT9.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Duct O",
+     "cmd": "^C^C_MDuctO",
+     "help": "Duct line marked O",
+     "icon": "MDUCTO.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Duct X",
+     "cmd": "^C^C_MDuctX",
+     "help": "Duct line marked X",
+     "icon": "MDUCTX.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Loop Box",
+     "cmd": "^C^C_Mlbx",
+     "help": "Loop box, hexagonal or square",
+     "icon": "MLBX.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Pole Box",
+     "cmd": "^C^C_Mpbx",
+     "help": "Pole socket, including a retention socket",
+     "icon": "MPBX.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Duct Chamber",
+     "cmd": "^C^C_Mbox",
+     "help": "Chamber, 300 x 300 to 900 x 900 mm, standard or twin wall",
+     "icon": "MBOX.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Magnetometer Chamber",
+     "cmd": "^C^C_MagBox",
+     "help": "Chamber for a magnetometer detector",
+     "icon": "MAGBOX.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Duct Colour",
+     "cmd": "^C^C_Mdcol",
+     "help": "Change the colour of the ducting layer",
+     "icon": "MDCOL.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Chamber Label",
+     "cmd": "^C^C_MSChamberLabel",
+     "help": "Number the chambers and give each its cover class",
+     "icon": "MSCHAMBERLABEL.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 19
+ },
+ {
+  "name": "Loops",
+  "rows": [
+   [
+    {
+     "text": "Chevron Loop, Nearside",
+     "cmd": "^C^C_mchvn",
+     "help": "Chevron loop, starting from the nearside",
+     "icon": "MCHVN.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Chevron Loop, Offside",
+     "cmd": "^C^C_Mchvo",
+     "help": "Chevron loop, starting from the offside",
+     "icon": "MCHVO.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Automatic Loops",
+     "cmd": "^C^C_MSAutoLoops",
+     "help": "Loops in every lane at set distances from the stop line, following the kerb",
+     "icon": "MSAUTOLOOPS.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Rectangular Loop",
+     "cmd": "^C^C_Msll",
+     "help": "Rectangular loop across a lane",
+     "icon": "MSLL.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "MOVA Loop",
+     "cmd": "^C^C_Mova",
+     "help": "Diamond shaped loop for MOVA",
+     "icon": "MOVA.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Loop Label with Distance",
+     "cmd": "^C^C_CreateLoopLBlD2",
+     "help": "Loop label with its distance from the stop line below it",
+     "icon": "CREATELOOPLBLD2.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Butterfly Loop",
+     "cmd": "^C^C_Mbutterfly",
+     "help": "Butterfly loop across a lane",
+     "icon": "MBUTTERFLY.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Butterfly Loop, Reversed",
+     "cmd": "^C^C_MbutterflyRev",
+     "help": "Butterfly loop across a lane, crossing the other way",
+     "icon": "MBUTTERFLYREV.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Loop Label",
+     "cmd": "^C^C_CreateLoopLBlD",
+     "help": "Loop label without a distance",
+     "icon": "CREATELOOPLBLD.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Crossings",
+  "rows": [
+   [
+    {
+     "text": "Advanced Stop Line",
+     "cmd": "^C^C_MSASL",
+     "help": "Advanced stop line for cyclists, with a cycle lane, gate or neither",
+     "icon": "MSASL.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Signal Crossing",
+     "cmd": "^C^C_MSCrossing",
+     "help": "Pedestrian, Toucan, equestrian or parallel (Pegasus) crossing: studs, stop lines and widths",
+     "icon": "MSCROSSING.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Complete Crossing",
+     "cmd": "^C^C_MSFullCrossing",
+     "help": "Signal crossing with zig-zags, blister paving and dropped kerbs as well",
+     "icon": "MSFULLCROSSING.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Zebra Crossing",
+     "cmd": "^C^C_MSZebra",
+     "help": "Stripes, give way lines, zig-zags, yellow globes, blister paving and dropped kerbs",
+     "icon": "MSZEBRA.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Zig-Zags",
+     "cmd": "^C^C_MSZigZag",
+     "help": "One line of zig-zags along a kerb, with terminal lines, drawn like the crossings' (TSRGD diagram 1001.3, TSM 6, 15.8)",
+     "icon": "MZIG.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Crossing Studs",
+     "cmd": "^C^C_Mstds",
+     "help": "A row of pedestrian crossing studs, 100 mm square and 600 mm apart, as the crossings draw them",
+     "icon": "MSTDS.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Detection Zone",
+     "cmd": "^C^C_MSDetectZone",
+     "help": "Kerbside or on-crossing detection zone",
+     "icon": "MSDETECTZONE.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Dropped Kerb",
+     "cmd": "^C^C_MSDropKerb",
+     "help": "Dropped kerb with droppers and a footway ramp",
+     "icon": "MSDROPKERB.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Tactile Paving, Two Rows",
+     "cmd": "^C^C_TactileStraight2",
+     "help": "Blister paving in a strip two slabs deep",
+     "icon": "TACTILESTRAIGHT2.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Tactile Paving, Three Rows",
+     "cmd": "^C^C_TactileStraight3",
+     "help": "Blister paving in a strip three slabs deep",
+     "icon": "TACTILESTRAIGHT3.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Tactile Paving, L Shape",
+     "cmd": "^C^C_TactilePaving",
+     "help": "Blister paving with a stem to the back of the footway",
+     "icon": "TACTILEPAVING.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Crossing Width",
+     "cmd": "^C^C_MSCrossingDim",
+     "help": "Dimension a crossing and check its width against the limits",
+     "icon": "MSCROSSINGDIM.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Staging",
+  "rows": [
+   [
+    {
+     "text": "Arrow, Ahead",
+     "cmd": "^C^C_GA0",
+     "help": "Staging arrow: ahead",
+     "icon": "GA0.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrow, Ahead, Left and Right",
+     "cmd": "^C^C_GA1",
+     "help": "Staging arrow: ahead, left and right",
+     "icon": "GA1.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrow, Ahead and Left",
+     "cmd": "^C^C_GA2",
+     "help": "Staging arrow: ahead and left",
+     "icon": "GA2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrow, Ahead and Right",
+     "cmd": "^C^C_GA3",
+     "help": "Staging arrow: ahead and right",
+     "icon": "GA3.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Arrow, Pedestrian",
+     "cmd": "^C^C_GA6",
+     "help": "Staging arrow: pedestrians crossing",
+     "icon": "GA6.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrow, Left",
+     "cmd": "^C^C_GA5",
+     "help": "Staging arrow: left",
+     "icon": "GA5.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrow, Right",
+     "cmd": "^C^C_GA4",
+     "help": "Staging arrow: right",
+     "icon": "GA4.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Stop, Vehicles",
+     "cmd": "^C^C_STP2",
+     "help": "Staging symbol: traffic stopped",
+     "icon": "STP2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Stop, Pedestrians",
+     "cmd": "^C^C_STP1",
+     "help": "Staging symbol: pedestrians stopped",
+     "icon": "STP1.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Arrows to Stop",
+     "cmd": "^C^C_MSStageStop",
+     "help": "Change green staging arrows to red stop symbols where they stand: traffic arrows to the T, the pedestrian arrow to the I. Select them first, pick them one at a time, or type W for a box round several",
+     "icon": "MSSTAGESTOP.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Stage Phase Letters",
+     "cmd": "^C^C_MSSTAGELETTER",
+     "help": "Phase letters for a stage diagram, placed one after another",
+     "icon": "MSSTAGELETTER.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Stage Boxes",
+     "cmd": "^C^C_STAGEDIAGRAM",
+     "help": "Rows of stage boxes for a stage diagram",
+     "icon": "STAGEDIAGRAM.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Intergreens",
+     "cmd": "^C^C_MSIntergreen",
+     "help": "Work out the intergreens from each phase's path: draw the paths first, then select them phase by phase (Traffic Signs Manual chapter 6, Table 6-1)",
+     "icon": "MSINTERGREEN.png",
+     "size": "SmallWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Tables and Schedules",
+  "rows": [
+   [
+    {
+     "text": "Key Builder",
+     "cmd": "^C^C_KeyBuild",
+     "help": "Key of the symbols used on the drawing, as a list or a table",
+     "icon": "KEYBUILD.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Equipment Schedule",
+     "cmd": "^C^C_MSSchedule",
+     "help": "Table counting the equipment, chambers, loops, furniture and signs, with duct lengths",
+     "icon": "MSSCHEDULE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Phase and Head Table",
+     "cmd": "^C^C_MSPhaseTable",
+     "help": "Table of the phases, their types, and the signal heads and poles of each",
+     "icon": "MSPHASETABLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cable and Chamber Schedule",
+     "cmd": "^C^C_MSCableSchedule",
+     "help": "Table of the chambers and covers, duct runs and cable lengths",
+     "icon": "MSCABLESCHEDULE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Intergreen Matrix",
+     "cmd": "^C^C_MSIntergreenTable",
+     "help": "Table of the intergreens worked out on the drawing",
+     "icon": "MSINTERGREENTABLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Update Table",
+     "cmd": "^C^C_MSUpdateTable",
+     "help": "Work out the selected table or key again and refill it where it is",
+     "icon": "MSUPDATETABLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Export Tables to CSV",
+     "cmd": "^C^C_MSTableCSV",
+     "help": "Save any table on the drawing as its own CSV file",
+     "icon": "MSTABLECSV.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Drawing Check",
+     "cmd": "^C^C_MSDrawingCheck",
+     "help": "List problems on the drawing in Mini Signals: heads with no pole, poles with no number, loose ducts and more",
+     "icon": "MSDRAWINGCHECK.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Capacity Check",
+     "cmd": "^C^C_MSCapacity",
+     "help": "Webster cycle time, green splits and degrees of saturation from the phases and intergreens",
+     "icon": "MSCAPACITY.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Traffic Management",
+  "rows": [
+   [
+    {
+     "text": "Road Works Ahead",
+     "cmd": "^C^C_RoadWorks",
+     "help": "Road works ahead, with or without an End plate",
+     "icon": "ROADWORKS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Road Narrows",
+     "cmd": "^C^C_RoadNarrows",
+     "help": "Road narrows on the left or right, with or without a single file traffic plate",
+     "icon": "ROADNARROWS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Directional Arrow",
+     "cmd": "^C^C_DirectArrow",
+     "help": "Keep left or keep right arrow",
+     "icon": "DIRECTARROW.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Give Way to Oncoming Vehicles",
+     "cmd": "^C^C_TMPGIVEWAY",
+     "help": "Give way to oncoming vehicles, with or without an End plate",
+     "icon": "TMPGIVEWAY.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Road Sign Symbol",
+     "cmd": "^C^C_TMSymbol",
+     "help": "Plan symbol showing where a temporary sign stands",
+     "icon": "TMSYMBOL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Cone",
+     "cmd": "^C^C_TMCONE",
+     "help": "Single traffic cone",
+     "icon": "TMCONE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Barrier",
+     "cmd": "^C^C_TMbarrier",
+     "help": "Barrier for closing off road works",
+     "icon": "TMBARRIER.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Footway Closed",
+     "cmd": "^C^C_TMFPCLOSED",
+     "help": "Footway closed, cyclists dismount or crossing not in use",
+     "icon": "TMFPCLOSED.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Signals Out",
+     "cmd": "^C^C_TMSIGSOUT",
+     "help": "Traffic signals not working",
+     "icon": "TMSIGSOUT.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Priority Over Oncoming Vehicles",
+     "cmd": "^C^C_TMPRIORITY",
+     "help": "Priority over oncoming vehicles, with or without an End plate",
+     "icon": "TMPRIORITY.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Mobile Works Lanes Closed",
+     "cmd": "^C^C_TMMobileLanes",
+     "help": "Lanes closed ahead by vehicles doing mobile road works (TSRGD Sch 13 Pt 6 item 9, diagram 7402)",
+     "icon": "Mobile Works Lanes Closed.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Mobile Works Keep Right",
+     "cmd": "^C^C_TMMobileKeep",
+     "help": "Keep to the right (or left) of vehicles doing mobile road works (TSRGD Sch 13 Pt 6 item 10, diagram 7403)",
+     "icon": "Mobile Works Keep Right.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Maintenance Vehicle Plate",
+     "cmd": "^C^C_TMMaintPlate",
+     "help": "Nature of work done by a road maintenance vehicle (TSRGD Sch 13 Pt 6 item 12, diagram 7404)",
+     "icon": "Maintenance Vehicle Plate.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Lane Availability",
+     "cmd": "^C^C_TMLaneAvail",
+     "help": "Temporary lane availability (TSRGD Sch 13 Pt 6 item 13, diagram 7202.1)",
+     "icon": "Temporary Lane Availability.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Layout Lane Restrictions",
+     "cmd": "^C^C_TMLayoutLanes",
+     "help": "Temporary road layout with lane restrictions (TSRGD Sch 13 Pt 6 item 14, diagram 7243)",
+     "icon": "Temporary Layout Lane Restrictions.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Layout Destinations",
+     "cmd": "^C^C_TMLayoutDest",
+     "help": "Temporary road layout with destinations and route numbers (TSRGD Sch 13 Pt 6 item 15, diagram 7244)",
+     "icon": "Temporary Layout Destinations.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Layout Rejoin",
+     "cmd": "^C^C_TMLayoutRejoin",
+     "help": "Temporary road layout, rejoin the main carriageway (TSRGD Sch 13 Pt 6 item 16, diagram 7245)",
+     "icon": "Temporary Layout Rejoin.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stop Police",
+     "cmd": "^C^C_TMStopPolice",
+     "help": "Stop, police (TSRGD Sch 13 Pt 6 item 17, diagram 633)",
+     "icon": "Stop Police.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Stop Cycle Event",
+     "cmd": "^C^C_TMStopCycle",
+     "help": "Stop, cycle event (TSRGD Sch 13 Pt 6 item 18, diagram 633.1)",
+     "icon": "Stop Cycle Event.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary No Stopping",
+     "cmd": "^C^C_TMNoStopping",
+     "help": "Temporary no stopping during the times shown (TSRGD Sch 13 Pt 6 item 21, diagram 636.2)",
+     "icon": "Temporary No Stopping.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Slow",
+     "cmd": "^C^C_TMPoliceSlow",
+     "help": "Police, slow (TSRGD Sch 13 Pt 6 item 23, diagram 829.1)",
+     "icon": "Police Slow.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Accident",
+     "cmd": "^C^C_TMPoliceAccident",
+     "help": "Police, accident (TSRGD Sch 13 Pt 6 item 24, diagram 829.2)",
+     "icon": "Police Accident.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Use Hard Shoulder",
+     "cmd": "^C^C_TMPoliceHardShoulder",
+     "help": "Police, use the hard shoulder (TSRGD Sch 13 Pt 6 item 25, diagram 829.3)",
+     "icon": "Police Use Hard Shoulder.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Rejoin Main Carriageway",
+     "cmd": "^C^C_TMPoliceRejoin",
+     "help": "Police, rejoin the main carriageway (TSRGD Sch 13 Pt 6 item 26, diagram 829.4)",
+     "icon": "Police Rejoin Main Carriageway.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Check Point Lanes",
+     "cmd": "^C^C_TMCheckLane",
+     "help": "Goods vehicles get in lane for a check point ahead (TSRGD Sch 13 Pt 6 item 27, diagram 832.7)",
+     "icon": "Check Point Lanes.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Changes Ahead",
+     "cmd": "^C^C_TMChangesAhead",
+     "help": "Signal timings changed, new road layout, new roundabout and similar, ahead or at a distance (TSRGD Sch 13 Pt 6 item 37, diagram 7014)",
+     "icon": "Changes Ahead.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Signs General",
+  "rows": [
+   [
+    {
+     "text": "Steep Hill Downwards",
+     "cmd": "^C^C_SGSteepDown",
+     "help": "Warning of a steep hill downwards (TSRGD Sch 12 Pt 20 item 1)",
+     "icon": "Steep Hill Downwards.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Steep Hill Upwards",
+     "cmd": "^C^C_SGSteepUp",
+     "help": "Warning of a steep hill upwards (TSRGD Sch 12 Pt 20 item 2)",
+     "icon": "Steep Hill Upwards.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Hump Bridge",
+     "cmd": "^C^C_SGHumpBridge",
+     "help": "Warning of a hump bridge (TSRGD Sch 12 Pt 20 item 3)",
+     "icon": "Hump Bridge.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Opening or Swing Bridge",
+     "cmd": "^C^C_SGSwingBridge",
+     "help": "Warning of an opening or swing bridge (TSRGD Sch 12 Pt 20 item 4)",
+     "icon": "Opening or Swing Bridge.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Tunnel",
+     "cmd": "^C^C_SGTunnel",
+     "help": "Warning of a tunnel (TSRGD Sch 12 Pt 20 item 5)",
+     "icon": "Tunnel.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Maximum Headroom",
+     "cmd": "^C^C_SGHeadroom",
+     "help": "Warning of the maximum headroom (TSRGD Sch 12 Pt 20 item 6)",
+     "icon": "Maximum Headroom.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Zebra Crossing",
+     "cmd": "^C^C_SGZebra",
+     "help": "Warning of a zebra crossing (TSRGD Sch 12 Pt 20 item 7)",
+     "icon": "Zebra Crossing.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cattle Grid",
+     "cmd": "^C^C_SGCattleGrid",
+     "help": "Warning of a cattle grid (TSRGD Sch 12 Pt 20 item 8)",
+     "icon": "Cattle Grid.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Gate",
+     "cmd": "^C^C_SGGate",
+     "help": "Warning of a gate (TSRGD Sch 12 Pt 20 item 9)",
+     "icon": "Gate.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Gates",
+     "cmd": "^C^C_SGGates",
+     "help": "Warning of gates (TSRGD Sch 12 Pt 20 item 10)",
+     "icon": "Gates.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Ford",
+     "cmd": "^C^C_SGFord",
+     "help": "Warning of a ford (TSRGD Sch 12 Pt 20 item 11)",
+     "icon": "Ford.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Water Course Alongside Road",
+     "cmd": "^C^C_SGWaterCourse",
+     "help": "Warning of a water course alongside the road (TSRGD Sch 12 Pt 20 item 12)",
+     "icon": "Water Course Alongside Road.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Road Hump",
+     "cmd": "^C^C_SGRoadHump",
+     "help": "Warning of a road hump or series of road humps (TSRGD Sch 12 Pt 20 item 13)",
+     "icon": "Road Hump.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Level Crossing with Gate or Barrier",
+     "cmd": "^C^C_SGLevelGate",
+     "help": "Warning of a level crossing with gate or barrier (TSRGD Sch 12 Pt 20 item 14)",
+     "icon": "Level Crossing with Gate or Barrier.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Level Crossing without Gate or Barrier",
+     "cmd": "^C^C_SGLevelNoGate",
+     "help": "Warning of a railway level crossing without gate or barrier (TSRGD Sch 12 Pt 20 item 15)",
+     "icon": "Level Crossing without Gate or Barrier.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams Crossing",
+     "cmd": "^C^C_SGTram",
+     "help": "Warning of trams crossing (TSRGD Sch 12 Pt 20 item 16)",
+     "icon": "Tramcars Crossing.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Overhead Electric Cable",
+     "cmd": "^C^C_SGCable",
+     "help": "Warning of an electrified overhead cable (TSRGD Sch 12 Pt 20 item 17)",
+     "icon": "Overhead Electric Cable.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Crossing",
+     "cmd": "^C^C_SGCycle",
+     "help": "Warning of a crossing for cycles (TSRGD Sch 12 Pt 20 item 18)",
+     "icon": "Cycle Crossing.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Right or Left Turn",
+     "cmd": "^C^C_SGNoTurn",
+     "help": "No right turn or no left turn (TSRGD Sch 12 Pt 20 item 19)",
+     "icon": "No Right Turn.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No U-Turn",
+     "cmd": "^C^C_SGNoUTurn",
+     "help": "No U-turn (TSRGD Sch 12 Pt 20 item 20)",
+     "icon": "No U-Turn.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Entry",
+     "cmd": "^C^C_SGNoEntry",
+     "help": "No entry for vehicular traffic (TSRGD Sch 12 Pt 20 item 21)",
+     "icon": "No Entry.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Vehicles",
+     "cmd": "^C^C_SGNoVehicles",
+     "help": "All vehicles prohibited, except ones pushed by pedestrians (TSRGD Sch 12 Pt 20 item 22)",
+     "icon": "No Vehicles.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Motor Vehicles Prohibited",
+     "cmd": "^C^C_SGNoMotorVehicles",
+     "help": "Motor vehicles prohibited (TSRGD Sch 12 Pt 20 item 23)",
+     "icon": "Motor Vehicles Prohibited.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Goods Vehicle Weight Limit",
+     "cmd": "^C^C_SGGoodsWeight",
+     "help": "Goods vehicles over the weight shown prohibited (TSRGD Sch 12 Pt 20 item 24)",
+     "icon": "Goods Vehicle Weight Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Structural Weight Limit",
+     "cmd": "^C^C_SGStructuralWeight",
+     "help": "Vehicles over the weight shown prohibited, for a weak structure (TSRGD Sch 12 Pt 20 item 25)",
+     "icon": "Structural Weight Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Explosives",
+     "cmd": "^C^C_SGNoExplosives",
+     "help": "Vehicles carrying explosives prohibited (TSRGD Sch 12 Pt 20 item 26)",
+     "icon": "No Explosives.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Tunnel Dangerous Goods",
+     "cmd": "^C^C_SGTunnelGoods",
+     "help": "Vehicles carrying dangerous goods of the tunnel category shown prohibited (TSRGD Sch 12 Pt 20 item 27)",
+     "icon": "Tunnel Dangerous Goods.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Buses Prohibited",
+     "cmd": "^C^C_SGNoBuses",
+     "help": "Buses prohibited (TSRGD Sch 12 Pt 20 item 28)",
+     "icon": "Buses Prohibited.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Motor Vehicles Except Motorcycles",
+     "cmd": "^C^C_SGNoCars",
+     "help": "Motor vehicles prohibited, except solo motorcycles (TSRGD Sch 12 Pt 20 item 29)",
+     "icon": "Motor Vehicles Except Solo Motorcycles.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Towed Caravans Prohibited",
+     "cmd": "^C^C_SGNoCaravans",
+     "help": "Towed caravans prohibited (TSRGD Sch 12 Pt 20 item 30)",
+     "icon": "Towed Caravans Prohibited.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Solo Motorcycles Prohibited",
+     "cmd": "^C^C_SGNoMotorcycles",
+     "help": "Solo motorcycles prohibited (TSRGD Sch 12 Pt 20 item 31)",
+     "icon": "Solo Motorcycles Prohibited.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Horse-Drawn Vehicles Prohibited",
+     "cmd": "^C^C_SGNoHorseDrawn",
+     "help": "Horse-drawn vehicles prohibited (TSRGD Sch 12 Pt 20 item 32)",
+     "icon": "Horse Drawn Vehicles Prohibited.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Length Limit",
+     "cmd": "^C^C_SGLengthLimit",
+     "help": "Vehicles over the length shown prohibited (TSRGD Sch 12 Pt 20 item 33)",
+     "icon": "Length Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Width Limit",
+     "cmd": "^C^C_SGWidthLimit",
+     "help": "Vehicles over the width shown prohibited (TSRGD Sch 12 Pt 20 item 34)",
+     "icon": "Width Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Height Limit",
+     "cmd": "^C^C_SGHeightLimit",
+     "help": "Vehicles over the height shown prohibited (TSRGD Sch 12 Pt 20 item 35)",
+     "icon": "Height Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Buses, Cycles and Taxis Only",
+     "cmd": "^C^C_SGBusCycleTaxi",
+     "help": "Route for buses, cycles and taxis only (TSRGD Sch 12 Pt 20 item 36)",
+     "icon": "Buses Cycles and Taxis Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Buses, Cycles and Motorcycles Only",
+     "cmd": "^C^C_SGBusCycleMoto",
+     "help": "Route for buses, cycles and solo motorcycles only (TSRGD Sch 12 Pt 20 item 37)",
+     "icon": "Buses Cycles and Motorcycles Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Buses, Cycles, Motorcycles and Taxis Only",
+     "cmd": "^C^C_SGBusCycleMotoTaxi",
+     "help": "Route for buses, cycles, solo motorcycles and taxis only (TSRGD Sch 12 Pt 20 item 38)",
+     "icon": "Buses Cycles Motorcycles and Taxis Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams Only",
+     "cmd": "^C^C_SGTramOnly",
+     "help": "Route for trams only (TSRGD Sch 12 Pt 20 item 39)",
+     "icon": "Trams Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams and Buses Only",
+     "cmd": "^C^C_SGTramBus",
+     "help": "Route for trams and buses only (TSRGD Sch 12 Pt 20 item 40)",
+     "icon": "Trams and Buses Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams, Buses and Cycles Only",
+     "cmd": "^C^C_SGTramBusCycle",
+     "help": "Route for trams, buses and cycles only (TSRGD Sch 12 Pt 20 item 41)",
+     "icon": "Trams Buses and Cycles Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams, Buses, Cycles and Taxis Only",
+     "cmd": "^C^C_SGTramBusCycleTaxi",
+     "help": "Route for trams, buses, cycles and taxis only (TSRGD Sch 12 Pt 20 item 42)",
+     "icon": "Trams Buses Cycles and Taxis Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Trams, Buses, Cycles, Motorcycles and Taxis Only",
+     "cmd": "^C^C_SGTramBusCycleMotoTaxi",
+     "help": "Route for trams, buses, cycles, solo motorcycles and taxis only (TSRGD Sch 12 Pt 20 item 43)",
+     "icon": "Trams Buses Cycles Motorcycles and Taxis Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Distance Plate",
+     "cmd": "^C^C_SGDistancePlate",
+     "help": "Supplementary plate: distance to the hazard or prohibition (TSRGD Sch 12 Pt 20 item 44)",
+     "icon": "Distance Plate.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Exception Plate",
+     "cmd": "^C^C_SGExceptPlate",
+     "help": "Supplementary plate: exceptions to a prohibition (TSRGD Sch 12 Pt 20 item 45)",
+     "icon": "Exception Plate.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Warning Triangle",
+     "cmd": "^C^C_WarningLab",
+     "help": "Yellow warning triangle, for use beside notes",
+     "icon": "WARNINGLAB.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Signals Ahead",
+     "cmd": "^C^C_SigsAhead",
+     "help": "Warning of traffic signals ahead",
+     "icon": "SIGSAHEAD.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Part Time Signals Plate",
+     "cmd": "^C^C_SGPartTime",
+     "help": "Supplementary plate for Signals Ahead: part time signals, peak hour signals or traffic control (TSRGD Sch 14 Pt 2 item 29, diagram 543.1)",
+     "icon": "Part Time Signals Plate.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Temporary Signs",
+  "icon_size": 40,
+  "per_row": 16,
+  "rows": [
+   [
+    {
+     "text": "Migratory Toad Crossing",
+     "cmd": "^C^C_TSToads",
+     "help": "Migratory toad crossing ahead (TSRGD Sch 13 Pt 2 item 1, diagram 551.1)",
+     "icon": "Migratory Toad Crossing.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Flood",
+     "cmd": "^C^C_TSFlood",
+     "help": "Flood ahead (TSRGD Sch 13 Pt 2 item 2, diagram 554A)",
+     "icon": "Flood.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Smoking",
+     "cmd": "^C^C_TSNoSmoking",
+     "help": "No smoking (TSRGD Sch 13 Pt 2 item 3, diagram 554D)",
+     "icon": "No Smoking.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Ice or Snow",
+     "cmd": "^C^C_TSIceSnow",
+     "help": "Risk of ice or packed snow ahead (TSRGD Sch 13 Pt 2 item 4, diagram 554.2)",
+     "icon": "Ice or Snow.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Uneven Road",
+     "cmd": "^C^C_TSUnevenRoad",
+     "help": "Uneven road ahead (TSRGD Sch 13 Pt 2 item 5, diagram 556)",
+     "icon": "Uneven Road.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Slippery Road",
+     "cmd": "^C^C_TSSlipperyRoad",
+     "help": "Slippery road ahead (TSRGD Sch 13 Pt 2 item 6, diagram 557)",
+     "icon": "Slippery Road.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Other Danger",
+     "cmd": "^C^C_TSOtherDanger",
+     "help": "Other danger ahead (TSRGD Sch 13 Pt 2 item 7, diagram 562)",
+     "icon": "Other Danger.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Race or Test",
+     "cmd": "^C^C_TSCycleRace",
+     "help": "Cycle race or test ahead (TSRGD Sch 13 Pt 2 item 8, diagram 950)",
+     "icon": "Cycle Race or Test.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Temporary Road Works",
+     "cmd": "^C^C_TSRoadWorks",
+     "help": "Road works or temporary obstruction of carriageway ahead (TSRGD Sch 13 Pt 2 item 9, diagram 7001)",
+     "icon": "Road Works Temporary.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Loose Chippings",
+     "cmd": "^C^C_TSChippings",
+     "help": "Loose chippings on road ahead (TSRGD Sch 13 Pt 2 item 10, diagram 7009)",
+     "icon": "Loose Chippings.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Wait Here",
+     "cmd": "^C^C_TSWaitHere",
+     "help": "Wait here at portable signals (TSRGD Sch 14 Pt 2 item 58, diagram 7011)",
+     "icon": "Wait Here.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Junction Control Wait Here",
+     "cmd": "^C^C_TSJunctionWait",
+     "help": "Wait here at a junction with portable signals (TSRGD Sch 14 Pt 2 item 59, diagram 7011.1)",
+     "icon": "Junction Control Wait Here.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pedestrian Crossing Wait Here",
+     "cmd": "^C^C_TSPedWait",
+     "help": "Wait here at a portable signal-controlled pedestrian crossing (TSRGD Sch 14 Pt 2 item 60, diagram 7011.2)",
+     "icon": "Pedestrian Crossing Wait Here.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Lights Not In Use",
+     "cmd": "^C^C_TSLightsOff",
+     "help": "Traffic light signals not in use (TSRGD Sch 14 Pt 2 item 61, diagram 7019)",
+     "icon": "Traffic Lights Not In Use.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Under Signal Control",
+     "cmd": "^C^C_TSSignalControl",
+     "help": "Traffic on road ahead controlled by portable signals (TSRGD Sch 14 Pt 2 item 62, diagram 7021)",
+     "icon": "Traffic Under Signal Control.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Joining Traffic Not Signal Controlled",
+     "cmd": "^C^C_TSNotSignal",
+     "help": "Joining traffic not controlled by the portable signals (TSRGD Sch 14 Pt 2 item 63, diagram 7022)",
+     "icon": "Joining Traffic Not Signal Controlled.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stop Board",
+     "cmd": "^C^C_TSStop",
+     "help": "Stop, for a manually operated Stop/Go board (TSRGD Sch 14 Pt 2 item 64, diagram 7023)",
+     "icon": "Stop Board.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Go Board",
+     "cmd": "^C^C_TSGo",
+     "help": "Go, for a manually operated Stop/Go board (TSRGD Sch 14 Pt 2 item 65, diagram 7024)",
+     "icon": "Go Board.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stop Works",
+     "cmd": "^C^C_TSStopWorks",
+     "help": "Stop, works: for a short period on an all-purpose road (TSRGD Sch 14 Pt 2 item 66, diagram 7031)",
+     "icon": "Stop Works.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "New Level Crossing Ahead",
+     "cmd": "^C^C_TSNewLevelCrossing",
+     "help": "New level crossing control ahead (TSRGD Sch 14 Pt 2 item 67, diagram 790)",
+     "icon": "New Level Crossing Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "New Signals Ahead",
+     "cmd": "^C^C_NewSigsAhead",
+     "help": "New traffic signals ahead",
+     "icon": "NEWSIGSAHEAD.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Advisory Signs",
+  "icon_size": 40,
+  "per_row": 16,
+  "rows": [
+   [
+    {
+     "text": "Priority Over Oncoming Vehicles",
+     "cmd": "^C^C_ASPriority",
+     "help": "Priority over oncoming vehicles, start or end (TSRGD Sch 11 Pt 2 item 1, diagrams 811A and 811B)",
+     "icon": "Priority Over Oncoming.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "One-Way Traffic, for Pedestrians",
+     "cmd": "^C^C_ASOneWay",
+     "help": "One-way traffic, shown to pedestrians (TSRGD Sch 11 Pt 2 item 2, diagram 810)",
+     "icon": "One Way Pedestrians.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Ramped Access",
+     "cmd": "^C^C_ASRamp",
+     "help": "Ramped access to or from a pedestrian subway or overbridge (TSRGD Sch 11 Pt 2 item 3, diagrams 814.2 and 814.4)",
+     "icon": "Ramped Access.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stepped Access",
+     "cmd": "^C^C_ASSteps",
+     "help": "Stepped access to or from a pedestrian subway or overbridge (TSRGD Sch 11 Pt 2 item 4, diagrams 814.1 and 814.3)",
+     "icon": "Stepped Access.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Through Road",
+     "cmd": "^C^C_ASNoThrough",
+     "help": "No through road for vehicular traffic (TSRGD Sch 11 Pt 2 item 5, diagram 816)",
+     "icon": "No Through Road.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Through Road, Street Name",
+     "cmd": "^C^C_ASNoThroughStreet",
+     "help": "No through road, with a street nameplate (TSRGD Sch 11 Pt 2 item 6, diagram 816.1)",
+     "icon": "No Through Road Street Name.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Through Road Junction Ahead",
+     "cmd": "^C^C_ASNoThroughJunction",
+     "help": "No through road in the direction shown from the junction ahead (TSRGD Sch 11 Pt 2 item 7, diagram 817)",
+     "icon": "No Through Road Junction Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Single Track Road",
+     "cmd": "^C^C_ASSingleTrack",
+     "help": "Single track road, with passing place information (TSRGD Sch 11 Pt 2 item 8, diagram 821)",
+     "icon": "Single Track Road.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Passing Place",
+     "cmd": "^C^C_ASPassingPlace",
+     "help": "Passing place on a narrow road (TSRGD Sch 11 Pt 2 item 9, diagram 822)",
+     "icon": "Passing Place.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Tunnel Name",
+     "cmd": "^C^C_ASTunnelName",
+     "help": "Name and length of a tunnel (TSRGD Sch 11 Pt 2 item 10, diagrams 892 and 893)",
+     "icon": "Tunnel Name.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Dual Carriageway Ahead",
+     "cmd": "^C^C_ASDualAhead",
+     "help": "Section of dual carriageway road ahead (TSRGD Sch 11 Pt 2 item 11, diagram 818.1)",
+     "icon": "Dual Carriageway Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Dual Carriageway, Length",
+     "cmd": "^C^C_ASDualFor",
+     "help": "Length of a short dual carriageway beginning directly ahead (TSRGD Sch 11 Pt 2 item 12, diagram 818.1A)",
+     "icon": "Dual Carriageway For.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "No Hard Shoulder",
+     "cmd": "^C^C_ASNoHardShoulder",
+     "help": "No hard shoulder for the distance shown (TSRGD Sch 11 Pt 2 item 13, diagram 820.1)",
+     "icon": "No Hard Shoulder.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Lane Gain",
+     "cmd": "^C^C_ASLaneGain",
+     "help": "Additional traffic joining from the left or right ahead (TSRGD Sch 11 Pt 2 item 14, diagrams 873 and 874)",
+     "icon": "Lane Gain.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Lane Drop",
+     "cmd": "^C^C_ASLaneDrop",
+     "help": "The number of traffic lanes reduces ahead (TSRGD Sch 11 Pt 2 item 15, diagram 872.1)",
+     "icon": "Lane Drop.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Overtaking Lane Ahead",
+     "cmd": "^C^C_ASOvertakeAhead",
+     "help": "Overtaking lane ahead (TSRGD Sch 11 Pt 2 item 16, diagram 887)",
+     "icon": "Overtaking Lane Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Overtaking Lane, Length",
+     "cmd": "^C^C_ASOvertakeFor",
+     "help": "Length of road with an overtaking lane (TSRGD Sch 11 Pt 2 item 17, diagram 888)",
+     "icon": "Overtaking Lane For.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "One Lane, No Overtaking",
+     "cmd": "^C^C_ASOneLane",
+     "help": "One lane, no overtaking; two lanes in the opposite direction (TSRGD Sch 11 Pt 2 item 18, diagram 889)",
+     "icon": "One Lane No Overtaking.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Overtaking Lane Ends",
+     "cmd": "^C^C_ASOvertakeEnds",
+     "help": "Distance to where an overtaking lane ends (TSRGD Sch 11 Pt 2 item 19, diagram 890)",
+     "icon": "Overtaking Lane Ends.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Overtaking Lane Ends, Dual Ahead",
+     "cmd": "^C^C_ASOvertakeEndsDual",
+     "help": "Distance to where an overtaking lane ends, approaching a dual carriageway (TSRGD Sch 11 Pt 2 item 20, diagram 891)",
+     "icon": "Overtaking Lane Ends Dual.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Countdown Markers",
+     "cmd": "^C^C_ASCountdown",
+     "help": "Countdown markers to a roundabout or motorway exit (TSRGD Sch 11 Pt 2 item 21, diagrams 823, 824 and 825)",
+     "icon": "Countdown Markers.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Lane Destination",
+     "cmd": "^C^C_ASLaneDestination",
+     "help": "Traffic lanes for different manoeuvres at the junction ahead (TSRGD Sch 11 Pt 2 item 22, diagram 877)",
+     "icon": "Lane Destination.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Unsuitable for Vehicles Named",
+     "cmd": "^C^C_ASUnsuitable",
+     "help": "Route unsuitable for the vehicles named (TSRGD Sch 11 Pt 2 item 23, diagram 820)",
+     "icon": "Unsuitable For.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Unsuitable for HGVs",
+     "cmd": "^C^C_ASUnsuitableHGV",
+     "help": "Road unsuitable for heavy goods vehicles (TSRGD Sch 11 Pt 2 item 24, diagram 820A)",
+     "icon": "Unsuitable For HGVs.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Speed Check",
+     "cmd": "^C^C_ASSpeedCheck",
+     "help": "Area where police check vehicle speeds (TSRGD Sch 11 Pt 2 item 25, diagram 829.5)",
+     "icon": "Police Speed Check.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Police Waiting",
+     "cmd": "^C^C_ASPoliceWaiting",
+     "help": "Waiting place for police or authorised vehicles only (TSRGD Sch 11 Pt 2 item 26, diagram 829.6)",
+     "icon": "Police Waiting.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Home Zone",
+     "cmd": "^C^C_ASHomeZone",
+     "help": "Start of a home zone (TSRGD Sch 11 Pt 2 item 27, diagram 881)",
+     "icon": "Home Zone.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Home Zone End",
+     "cmd": "^C^C_ASHomeZoneEnd",
+     "help": "End of a home zone (TSRGD Sch 11 Pt 2 item 28, diagram 882)",
+     "icon": "Home Zone End.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Shared Space",
+     "cmd": "^C^C_ASSharedSpace",
+     "help": "Shared space ahead for motorists, cyclists and pedestrians (TSRGD Sch 11 Pt 2 item 29, diagram 886)",
+     "icon": "Shared Space.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Buses Only",
+     "cmd": "^C^C_ASBusesOnly",
+     "help": "Entrance to a bus station, depot or garage (TSRGD Sch 11 Pt 2 item 33, diagram 953.3)",
+     "icon": "Buses Only.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Bus Lane at Junction",
+     "cmd": "^C^C_ASBusLaneJunction",
+     "help": "Bus lane on the road at the junction ahead, with times (TSRGD Sch 11 Pt 2 item 34, diagram 962)",
+     "icon": "Bus Lane At Junction.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Lane at Junction",
+     "cmd": "^C^C_ASCycleLaneJunction",
+     "help": "Cycle lane on the road at the junction ahead, with times (TSRGD Sch 11 Pt 2 item 35, diagram 962.1)",
+     "icon": "Cycle Lane At Junction.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Contraflow Bus and Cycle Lane",
+     "cmd": "^C^C_ASContraflow",
+     "help": "Contraflow bus lane, also for cycles, at the junction ahead (TSRGD Sch 11 Pt 2 item 36, diagram 962.2)",
+     "icon": "Contraflow Bus And Cycle Lane.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "With-Flow Bus Lane Ahead",
+     "cmd": "^C^C_ASWithFlowBus",
+     "help": "With-flow bus lane ahead, with times (TSRGD Sch 11 Pt 2 item 37, diagram 958)",
+     "icon": "With-flow Bus Lane Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "With-Flow Cycle Lane Ahead",
+     "cmd": "^C^C_ASWithFlowCycle",
+     "help": "With-flow mandatory cycle lane ahead, with times (TSRGD Sch 11 Pt 2 item 38, diagram 958.1)",
+     "icon": "With-flow Cycle Lane Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Route Number",
+     "cmd": "^C^C_ASCycleRouteNumber",
+     "help": "Numbered cycle route, national in red or regional in blue (TSRGD Sch 11 Pt 2 item 39, diagram 2602.2)",
+     "icon": "Cycle Route Number.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Look, Bus Lane",
+     "cmd": "^C^C_ASLookBus",
+     "help": "Pedestrians: direction to look when crossing a bus lane (TSRGD Sch 11 Pt 2 item 40, diagram 963)",
+     "icon": "Look Bus Lane.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Look, Cycle Lane",
+     "cmd": "^C^C_ASLookCycle",
+     "help": "Pedestrians: direction to look when crossing a cycle lane (TSRGD Sch 11 Pt 2 item 41, diagram 963.1)",
+     "icon": "Look Cycle Lane.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Look, Bus and Cycle Lane",
+     "cmd": "^C^C_ASLookBusCycle",
+     "help": "Pedestrians: direction to look when crossing a contraflow bus and cycle lane (TSRGD Sch 11 Pt 2 item 42, diagram 963.2)",
+     "icon": "Look Bus And Cycle Lane.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Look, Tramway",
+     "cmd": "^C^C_ASLookTram",
+     "help": "Pedestrians: direction to look when crossing a tramway (TSRGD Sch 11 Pt 2 item 43, diagram 963.3)",
+     "icon": "Look Tramway.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Route on Carriageway",
+     "cmd": "^C^C_ASCycleRoute",
+     "help": "Route recommended for cycles on the main carriageway (TSRGD Sch 11 Pt 2 item 44, diagram 967)",
+     "icon": "Cycle Route On Carriageway.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "End of Cycle Route",
+     "cmd": "^C^C_ASEndCycleRoute",
+     "help": "End of cycle lane, track or route (TSRGD Sch 11 Pt 2 item 45, diagram 965)",
+     "icon": "End Of Cycle Route.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cyclists Dismount",
+     "cmd": "^C^C_ASCyclistsDismount",
+     "help": "Cyclists to rejoin the carriageway or dismount (TSRGD Sch 11 Pt 2 item 46, diagram 966)",
+     "icon": "Cyclists Dismount.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Cycle Parking",
+     "cmd": "^C^C_ASCycleParking",
+     "help": "Parking place for cycles (TSRGD Sch 11 Pt 2 item 47, diagrams 968 and 968.1)",
+     "icon": "Cycle Parking.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Taxi Rank Information",
+     "cmd": "^C^C_ASTaxiRank",
+     "help": "Information for a taxi rank (TSRGD Sch 11 Pt 2 item 48, diagram 857.1)",
+     "icon": "Taxi Rank Information.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Keep Your Distance",
+     "cmd": "^C^C_ASKeepDistance",
+     "help": "Keep or check your distance from the vehicle in front (TSRGD Sch 11 Pt 2 item 49, diagram 2934)",
+     "icon": "Keep Your Distance.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Keep Apart Two Chevrons",
+     "cmd": "^C^C_ASKeepApart",
+     "help": "Keep a distance of two chevrons from the vehicle in front (TSRGD Sch 11 Pt 2 item 50, diagram 2933)",
+     "icon": "Keep Apart 2 Chevrons.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Parking Ahead",
+     "cmd": "^C^C_ASParkingAhead",
+     "help": "Distance to a parking place ahead (TSRGD Sch 11 Pt 2 item 55, diagram 2501)",
+     "icon": "Parking Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Parking Place",
+     "cmd": "^C^C_ASParking",
+     "help": "Parking place (TSRGD Sch 11 Pt 2 item 56, diagram 801)",
+     "icon": "Parking Place.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Emergency Telephone Ahead",
+     "cmd": "^C^C_ASSOSAhead",
+     "help": "Distance to an emergency telephone in a parking place or lay-by (TSRGD Sch 11 Pt 2 item 57, diagram 2713.1)",
+     "icon": "Emergency Telephone Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Signal Cameras",
+     "cmd": "^C^C_ASSignalCameras",
+     "help": "Area where traffic signal enforcement cameras are in use (TSRGD Sch 11 Pt 2 item 63, diagram 878)",
+     "icon": "Traffic Signal Cameras.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Speed Camera, 30 mph",
+     "cmd": "^C^C_ASCamera30",
+     "help": "Speed camera ahead on a lit road, 30 mph limit (TSRGD Sch 11 Pt 2 item 64, diagram 880)",
+     "icon": "Speed Camera 30.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Speed Camera, National Limit",
+     "cmd": "^C^C_ASCameraNSL",
+     "help": "Speed camera ahead on an unlit road, national speed limit (TSRGD Sch 11 Pt 2 item 65, diagram 880.1)",
+     "icon": "Speed Camera National Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Hospital Ahead",
+     "cmd": "^C^C_ASHospital",
+     "help": "Hospital ahead (TSRGD Sch 11 Pt 2 item 66, diagrams 827.1, 827.2 and 827.3)",
+     "icon": "Hospital Ahead.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Keep Crossing Clear",
+     "cmd": "^C^C_ASKeepCrossingClear",
+     "help": "Do not stop on a railway or tramway level crossing (TSRGD Sch 11 Pt 2 item 67, diagram 775)",
+     "icon": "Keep Crossing Clear.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Phone Before Crossing",
+     "cmd": "^C^C_ASPhoneBeforeCrossing",
+     "help": "Long low, large or slow vehicles must phone before using a level crossing (TSRGD Sch 11 Pt 2 item 68, diagram 783)",
+     "icon": "Phone Before Crossing.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Level Crossing Name",
+     "cmd": "^C^C_ASCrossingName",
+     "help": "Level crossing name and the operator's phone number (TSRGD Sch 11 Pt 2 item 69, diagram 785.1)",
+     "icon": "Level Crossing Name.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Park Here and Use Phone",
+     "cmd": "^C^C_ASParkUsePhone",
+     "help": "Where large or slow vehicles wait to phone at a level crossing (TSRGD Sch 11 Pt 2 item 70, diagram 786)",
+     "icon": "Park Here And Use Phone.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Telephone Direction",
+     "cmd": "^C^C_ASPhoneDirection",
+     "help": "Direction to a telephone at a level crossing (TSRGD Sch 11 Pt 2 item 72, diagram 788)",
+     "icon": "Telephone Direction.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pass Either Side",
+     "cmd": "^C^C_ASPassEitherSide",
+     "help": "Traffic may pass either side to the same destination (TSRGD Sch 11 Pt 2 item 73, diagram 611)",
+     "icon": "Pass Either Side.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Premises Entry and Exit",
+     "cmd": "^C^C_ASPremises",
+     "help": "Entry and exit signs for premises with more than one access (TSRGD Sch 11 Pt 2 item 74, diagrams 833, 834, 835 and 836)",
+     "icon": "Premises Entry And Exit.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "Snaps",
+  "rows": [
+   [
+    {
+     "text": "Restore Snaps 1",
+     "cmd": "^C^C_Moss1r",
+     "help": "Go back to the object snap settings saved in position 1",
+     "icon": "MOSS1R.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Restore Snaps 2",
+     "cmd": "^C^C_Moss2r",
+     "help": "Go back to the object snap settings saved in position 2",
+     "icon": "MOSS2R.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Restore Snaps 3",
+     "cmd": "^C^C_Moss3r",
+     "help": "Go back to the object snap settings saved in position 3",
+     "icon": "MOSS3R.png",
+     "size": "SmallWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Save Snaps 1",
+     "cmd": "^C^C_Moss1",
+     "help": "Save the current object snap settings in position 1",
+     "icon": "MOSS1.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Save Snaps 2",
+     "cmd": "^C^C_Moss2",
+     "help": "Save the current object snap settings in position 2",
+     "icon": "MOSS2.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Save Snaps 3",
+     "cmd": "^C^C_Moss3",
+     "help": "Save the current object snap settings in position 3",
+     "icon": "MOSS3.png",
+     "size": "SmallWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
+  "name": "Miscallaneous",
+  "rows": [
+   [
+    {
+     "text": "North Point",
+     "cmd": "^C^C_Mnorth",
+     "help": "North point for the drawing",
+     "icon": "MNORTH.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Standard Details",
+     "cmd": "^C^C_MSstandards",
+     "help": "Choose a standard detail to place on the drawing",
+     "icon": "MSSTANDARDS.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Signals Front, Ducts Back",
+     "cmd": "^C^C_MSDrawOrder",
+     "help": "Bring the signals to the front and send the ducting to the back",
+     "icon": "MSDRAWORDER.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Drawing Template",
+     "cmd": "^C^C_MSLayout",
+     "help": "New layout, A4 to A0, landscape or portrait, with a frame, title block and 1:500 viewport",
+     "icon": "OPN.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Edit Title Block",
+     "cmd": "^C^C_MSTitleBlock",
+     "help": "Edit the title block on the current layout",
+     "icon": "MSTITLEBLOCK.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Linetype Scale",
+     "cmd": "^C^C_Mscale",
+     "help": "Change the linetype scale for lines drawn from now on",
+     "icon": "MSCALE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Reset Drawing Settings",
+     "cmd": "^C^C_Mrst",
+     "help": "Reset the drawing's angle and linetype scale settings",
+     "icon": "MRST.png",
+     "size": "SmallWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 17
+ }
+]

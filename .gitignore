@@ -1,0 +1,23 @@
+# Zip backups: git keeps the history now
+Backups/
+
+# Your own ribbon settings: theme, title block details, capacity check values
+CADCraft/ribbon_settings.json
+
+# Files the commands write while they run
+CADCraft/ms-blockno.txt
+CADCraft/ms-capacity.csv
+CADCraft/ms-check.csv
+CADCraft/ms-schedule.scr
+CADCraft/ms-table.csv
+CADCraft/ms-tags.csv
+CADCraft/osnap1.txt
+
+# Python's compiled copies
+__pycache__/
+*.pyc
+
+# CADCraft's backup and lock files
+*.bak
+*.dwl
+*.dwl2
