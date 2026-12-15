@@ -1804,6 +1804,29 @@
   ]
  },
  {
+  "name": "Safety at Street Works",
+  "rows": [
+   [
+    {
+     "text": "Street Works Layout",
+     "cmd": "^C^C_MSStreetWorks",
+     "help": "Draw a layout from Safety at Street Works and Road Works (2013), pages 21, 57, 59 and 65, along a kerb, sized from its Setting out site table",
+     "icon": "MSSTREETWORKS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Dual Carriageway Layout",
+     "cmd": "^C^C_MSDualWorks",
+     "help": "Draw a lane closure on a dual carriageway of 40 mph or less from Safety at Street Works and Road Works (2013), pages 41 and 42, along a kerb",
+     "icon": "MSDUALWORKS.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "per_row": 16
+ },
+ {
   "name": "Advisory Signs",
   "icon_size": 40,
   "per_row": 16,

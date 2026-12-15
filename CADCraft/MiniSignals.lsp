@@ -3045,6 +3045,568 @@
 ;;;  temporary situations, and Schedule 14 Part 2 items 58 to 67). Inserted at the bottom of the plate (or of the
 ;;;  triangle when there is no plate); the plate is picked as the type.
 ;;; ==========================================================================
+;;; ==========================================================================
+;;;  Safety at Street Works: the layouts of "Safety at Street Works and Road
+;;;  Works, A Code of Practice" (2013), drawn along a kerb from the existing
+;;;  Traffic Management, Temporary Signs and Signals blocks:
+;;;    Basic   basic layout with a works vehicle (page 21)
+;;;    GiveTake traffic control by give and take, 30 mph or less (page 57)
+;;;    Priority traffic control by priority signs (page 59)
+;;;    Signals  traffic control by portable traffic signals (page 65)
+;;;  Sizes from "Setting out site", the table inside the back cover. The
+;;;  ribbon's picker passes its choices in *MS-SW-OPTS*.
+;;; ==========================================================================
+;; road: key, name, visibility (m), D from and to, taper length T for works
+;; 1 to 7 m wide, cones in it, lights in it, S, E from and to, signs (mm), speeds
+(setq *ms-sw-roads*
+  '(("S30" "Single carriageway, 30 mph or less" 60 20 45 (13 26 39 52 65 78 91) (4 4 6 7 9 10 12)
+     (0 0 0 0 0 0 0) 0.5 10 30 600 (30 20))
+    ("S40" "Single carriageway, 40 mph" 60 45 110 (20 40 60 80 100 120 140) (4 6 8 10 13 15 17)
+     (3 5 7 9 12 14 16) 0.5 30 45 750 (40))
+    ("S50" "Single carriageway, 50 mph or more" 75 275 450 (25 50 75 100 125 150 175) (4 7 10 13 15 18 21)
+     (3 6 9 12 14 17 20) 1.2 30 45 750 (50 60))
+    ("D40" "All-purpose dual carriageway, 40 mph or less" 60 110 275 (25 50 75 100 125 150 175)
+     (4 7 10 13 15 18 21) (3 6 9 12 14 17 20) 0.5 30 45 750 (40 30 20))))
+(setq *ms-sw-layouts*
+  '(("Basic" "Basic layout with a works vehicle")
+    ("GiveTake" "Traffic control by give and take")
+    ("Priority" "Traffic control by priority signs")
+    ("Signals" "Traffic control by portable traffic signals")))
+;; longways clearance L and clearance to the works vehicle C, by speed limit
+(defun ms-sw-lclear (v) (cond ((<= v 30) 0.5) ((<= v 40) 15.0) ((<= v 50) 30.0) (T 60.0)))
+(defun ms-sw-cclear (v) (if (<= v 30) 2.0 5.0))
+
+(defun ms-sw-o (k d / v) (if (setq v (cdr (assoc k *ms-sw-o*))) v d))
+(defun ms-sw-n (k d / v)
+  (if (setq v (cdr (assoc k *ms-sw-o*))) (if (numberp v) (float v) (atof v)) d))
+
+;; the kerb point cc metres along the works direction from the start of the
+;; works (beyond the ends of the kerb, along its end directions), with the
+;; direction of travel of the traffic beside the works there
+(defun ms-sw-base (cc / c u q a n)
+  (setq c (+ *sw-c0* (* *sw-dir* cc *sw-sc*)) n (float (length *sw-segs*)))
+  (cond ((< c 0.0) (setq a (ms-lt-dirat *sw-segs* 0.0) q (polar (ms-lt-at *sw-segs* 0.0) a c)))
+        ((> c *sw-tot*) (setq a (ms-lt-dirat *sw-segs* n) q (polar (ms-lt-at *sw-segs* n) a (- c *sw-tot*))))
+        (T (setq u (ms-al-param *sw-segs* c))
+           (if (null u) (setq u n))
+           (setq q (ms-lt-at *sw-segs* u) a (ms-lt-dirat *sw-segs* u))))
+  (list q (+ a (if (< *sw-dir* 0) pi 0.0))))
+;; from the kerb into the carriageway, for travel direction a
+(defun ms-sw-nv (a) (+ a (if (= *sw-dir* *sw-side*) (/ pi 2) (/ pi -2))))
+;; the point cc along and o metres out from the kerb into the road
+(defun ms-sw-p (cc o / b) (setq b (ms-sw-base cc)) (polar (car b) (ms-sw-nv (cadr b)) (* o *sw-sc*)))
+(defun ms-sw-in (cc) (ms-sw-nv (cadr (ms-sw-base cc))))
+(defun ms-sw-f (cat base) (* (ms-block-factor base) (ms-size-setting cat base)))
+;; signs, posts and arrows: the size chosen in the window, else the Settings size
+(defun ms-sw-sf (cat base)
+  (if (> *sw-pct* 0) (* (ms-block-factor base) (/ *sw-pct* 100.0)) (ms-sw-f cat base)))
+(defun ms-sw-ins (cat base st pt f rot)
+  (setq *sw-count* (1+ *sw-count*))
+  (ms-insert-at cat base st pt f (ms-deg rot) nil))
+
+;; n points from (c1 o1) to (c2 o2), both ends included
+(defun ms-sw-line (c1 o1 c2 o2 n / i f out)
+  (setq i 0 n (max n 2))
+  (while (< i n)
+    (setq f (/ i (float (1- n))) out (cons (list (+ c1 (* f (- c2 c1))) (+ o1 (* f (- o2 o1)))) out) i (1+ i)))
+  (reverse out))
+;; how many points so that they are no more than sp metres apart
+(defun ms-sw-nsp (c1 o1 c2 o2 sp)
+  (1+ (max 1 (fix (+ (/ (distance (list c1 o1) (list c2 o2)) sp) 0.999)))))
+
+;; a sign: its post (Sign Symbolic) just behind the kerb, or behind the far
+;; kerb for the opposing traffic, and the sign itself beside it, turned to face
+;; the traffic it is for: its top points the way that traffic goes
+(defun ms-sw-sign (cat base st cc far)
+  (if far (ms-sw-sign-at cat base st cc (+ *sw-rw* 0.5) T T nil)
+          (ms-sw-sign-at cat base st cc -0.5 nil nil nil)))
+;; the same with the post o metres out from the kerb, the sign beyond it
+;; (into: further from the kerb) or before it; rev: for the opposing traffic.
+;; yds: a distance plate under the sign. Returns where the sign went.
+(defun ms-sw-sign-at (cat base st cc o into rev yds / a nv post away up fp f gap sp)
+  (setq a (cadr (ms-sw-base cc)) nv (ms-sw-nv a)
+        post (ms-sw-p cc o)
+        away (if into nv (+ nv pi))
+        up (if rev (+ a pi) a)
+        fp (ms-sw-sf "T_TM" "Sign Symbolic") f (ms-sw-sf cat base)
+        gap (+ (* 0.78 fp) (* 0.3 *sw-sc*))
+        sp (polar (polar post away (+ gap (* 1.2 f))) up (- f)))
+  (ms-sw-ins "T_TM" "Sign Symbolic" nil post fp (if into nv (+ nv pi)))
+  (ms-sw-ins cat base st sp f (- up (/ pi 2)))
+  (if yds (ms-sw-plate sp up yds))
+  (setq *sw-signs* (1+ *sw-signs*))
+  sp)
+;; a distance plate under a sign at sp whose top points up: the Distance Plate
+;; block for 100, 200 or 500 yds, else one drawn with its distance
+(defun ms-sw-plate (sp up yds / f pp q k h)
+  (setq f (ms-sw-sf "T_Signs" "Distance Plate") pp (polar sp up (* -0.7 f)))
+  (if (member yds '(100 200 500))
+    (ms-sw-ins "T_Signs" "Distance Plate" (strcat (itoa yds) " yds") pp f (- up (/ pi 2)))
+    (progn
+      (defun q (x y) (polar (polar pp up (* y f)) (- up (/ pi 2)) (* x f)))
+      (setq h (* 0.3 f))
+      (ms-sw-fillpts (list (q -0.92 0.0) (q 0.92 0.0) (q 0.92 0.5) (q -0.92 0.5)) "RGB:255,255,255" "250" f)
+      (setvar "cecolor" "250")
+      (command "_.text" "_J" "_MC" (q 0.0 0.25) h (ms-deg (- up (/ pi 2))) (strcat (itoa yds) " yds"))
+      (setvar "cecolor" "BYLAYER"))))
+;; a closed outline round four points, filled with col: a band across them
+(defun ms-sw-fillpts (pts col edge f / m1 m2)
+  (setq m1 (mapcar '(lambda (a b) (/ (+ a b) 2.0)) (nth 0 pts) (nth 3 pts))
+        m2 (mapcar '(lambda (a b) (/ (+ a b) 2.0)) (nth 1 pts) (nth 2 pts)))
+  (setvar "cecolor" col)
+  (ms-pline (list m1 m2) (distance (nth 0 pts) (nth 3 pts)) nil)
+  (setvar "cecolor" edge)
+  (ms-pline pts (* 0.02 f) T)
+  (setvar "cecolor" "BYLAYER"))
+;; yards, rounded to 10, for metres m
+(defun ms-sw-yds (m) (* 10 (fix (+ (/ m 9.144) 0.5))))
+
+;; a portable signal: pole and primary head facing the traffic it stops
+(defun ms-sw-signal (cc o far / nv p)
+  (setq nv (ms-sw-in cc) p (ms-sw-p cc o))
+  (ms-sw-ins "T_Signals" "Mpole" "Standard Pole" p (ms-sw-f "T_Signals" "Mpole") 0.0)
+  (ms-sw-ins "T_Signals" "Mpri" "P- F Green" p (ms-sw-f "T_Signals" "Mpri") (if far nv (+ nv pi))))
+
+;; traffic barriers across the lane at cc, from o1 to o2 out from the kerb
+(defun ms-sw-barrier (cc o1 o2 / p1 p2 l k i f a)
+  (setq p1 (ms-sw-p cc o1) p2 (ms-sw-p cc o2) l (distance p1 p2) a (angle p1 p2)
+        f (ms-sw-f "T_TM" "Traffic Barrier") k (max 1 (fix (+ (/ l (* 2.52 f)) 0.999))) i 0)
+  (while (< i k)
+    (ms-sw-ins "T_TM" "Traffic Barrier" nil (polar p1 a (* (+ i 0.5) (/ l k))) f a)
+    (setq i (1+ i))))
+
+;; a band from cc1 to cc2 along the kerb, o1 to o2 out from it, filled in colour
+(defun ms-sw-fill (cc1 cc2 o1 o2 col / n i pts)
+  (setq n (max 1 (fix (+ (/ (abs (- cc2 cc1)) 2.0) 0.999))) i 0)
+  (while (<= i n) (setq pts (cons (ms-sw-p (+ cc1 (* (- cc2 cc1) (/ i (float n)))) (/ (+ o1 o2) 2.0)) pts) i (1+ i)))
+  (setvar "cecolor" col)
+  (ms-pline (reverse pts) (* (abs (- o2 o1)) *sw-sc*) nil)
+  (setvar "cecolor" "BYLAYER"))
+;; the works vehicle as the book draws it: a van seen from above, 5.3 m by 1.95 m,
+;; its front at u0 along the kerb facing the oncoming traffic, its near side o1 out
+(defun ms-sw-van (u0 o1 / pp band)
+  (defun pp (u v) (ms-sw-p (+ u0 u) (+ o1 v)))
+  (defun band (u1 u2 v1 v2 col) (ms-sw-fill (+ u0 u1) (+ u0 u2) (+ o1 v1) (+ o1 v2) col))
+  (band 0.35 5.15 0.08 1.87 "RGB:255,236,0")                 ; the body, yellow
+  (band 0.1 0.4 0.4 1.55 "RGB:255,236,0")                    ; the bonnet
+  (band 0.78 1.28 0.32 1.63 "RGB:196,206,212")               ; windscreen
+  (band 1.6 3.0 0.1 0.22 "RGB:196,206,212")                  ; side windows
+  (band 3.1 4.8 0.1 0.22 "RGB:196,206,212")
+  (band 1.6 3.0 1.73 1.85 "RGB:196,206,212")
+  (band 3.1 4.8 1.73 1.85 "RGB:196,206,212")
+  (band 5.0 5.17 0.4 1.55 "RGB:196,206,212")                 ; rear window
+  (band 3.85 4.05 0.42 1.53 "RGB:245,150,40")                ; the amber beacon bar
+  (setvar "cecolor" "250")
+  (ms-pline (list (pp 0.15 0.35) (pp 0.05 0.7) (pp 0.05 1.25) (pp 0.15 1.6) (pp 0.45 1.88) (pp 5.0 1.9)
+                  (pp 5.22 1.75) (pp 5.3 0.97) (pp 5.22 0.2) (pp 5.0 0.05) (pp 0.45 0.07))
+            (* 0.03 *sw-sc*) T)
+  (ms-pline (list (pp 0.72 0.3) (pp 0.66 0.97) (pp 0.72 1.65) (pp 1.3 1.55) (pp 1.3 0.4)) (* 0.02 *sw-sc*) T)
+  (ms-pline (list (pp 1.45 0.32) (pp 4.95 0.32)) (* 0.015 *sw-sc*) nil)      ; the roof's edges
+  (ms-pline (list (pp 1.45 1.63) (pp 4.95 1.63)) (* 0.015 *sw-sc*) nil)
+  (ms-pline (list (pp 0.95 0.06) (pp 0.88 -0.14)) (* 0.07 *sw-sc*) nil)      ; mirrors
+  (ms-pline (list (pp 0.95 1.89) (pp 0.88 2.09)) (* 0.07 *sw-sc*) nil)
+  (setvar "cecolor" "1")
+  (ms-pline (list (pp 3.85 0.42) (pp 4.05 0.42) (pp 4.05 1.53) (pp 3.85 1.53)) (* 0.015 *sw-sc*) T)
+  (setvar "cecolor" "BYLAYER"))
+;; a closed outline from cc1 to cc2 along the kerb, o1 to o2 out from it
+(defun ms-sw-area (cc1 cc2 o1 o2 w / n i pts)
+  (setq n (max 1 (fix (+ (/ (abs (- cc2 cc1)) 2.0) 0.999))) i 0)
+  (while (<= i n) (setq pts (cons (ms-sw-p (+ cc1 (* (- cc2 cc1) (/ i (float n)))) o1) pts) i (1+ i)))
+  (setq pts (reverse pts) i n)
+  (while (>= i 0) (setq pts (append pts (list (ms-sw-p (+ cc1 (* (- cc2 cc1) (/ i (float n)))) o2))) i (1- i)))
+  (ms-pline pts (* w *sw-sc*) T))
+
+(defun ms-sw-num (x) (ms-al-num x))
+
+(defun c:MSStreetWorks (/ inner vr le lay road row speed ww s w col tl ncones nlights d e lc cc veh lamps note es kerb z drawn
+                          p1 p2 pf u1 u2 c1 c2 pr q tg lw two a te ts xe taper rest pts i k lit sz far lname
+                          warn th np txt fl o1 f pt)
+  (oldstuff)
+  (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
+        *sw-pct* (ms-sw-n "signpct" 0.0))
+  (setq lay (ms-sw-o "layout" nil))
+  (if (null lay)
+    (progn (initget "Basic GiveTake Priority Signals")
+           (setq lay (getkword "\nLayout [Basic (works vehicle)/GiveTake/Priority/Signals] <Basic>: "))
+           (if (null lay) (setq lay "Basic"))))
+  (setq road (ms-sw-o "road" nil))
+  (if (null road)
+    (progn (initget "S30 S40 S50 D40")
+           (setq road (getkword "\nRoad [S30 (single, 30 mph or less)/S40/S50 (50 mph or more)/D40 (dual, 40 mph or less)] <S30>: "))
+           (if (null road) (setq road "S30"))))
+  (setq row (cond ((assoc road *ms-sw-roads*)) (T (car *ms-sw-roads*)))
+        speed (ms-sw-n "speed" (float (car (nth 12 row))))
+        ww (ms-sw-n "works" nil))
+  (if (null ww)
+    (progn (initget 6) (setq ww (getreal "\nWidth of the works area out from the kerb, m <2.5>: "))
+           (if (null ww) (setq ww 2.5))))
+  (setq s (ms-sw-n "S" (float (nth 8 row))) w (+ ww s)
+        col (fix (ms-sw-n "col" (float (min 7 (max 1 (fix (+ w 0.999)))))))
+        tl (ms-sw-n "T" (float (nth (1- col) (nth 5 row))))
+        ncones (fix (ms-sw-n "N" (float (nth (1- col) (nth 6 row)))))
+        nlights (fix (ms-sw-n "lights" (float (nth (1- col) (nth 7 row)))))
+        d (ms-sw-n "D" (float (nth 4 row))) e (ms-sw-n "E" (float (nth 10 row)))
+        lc (ms-sw-n "L" (ms-sw-lclear speed)) cc (ms-sw-n "C" (ms-sw-cclear speed))
+        sz (fix (ms-sw-n "size" (float (nth 11 row))))
+        veh (and (= lay "Basic") (/= (ms-sw-o "vehicle" "Yes") "No"))
+        lamps (ms-sw-o "lamps" "Table") note (/= (ms-sw-o "note" "Yes") "No")
+        two (/= lay "Basic") lname (if (and (= lay "Basic") (not veh)) "Basic layout" (cadr (assoc lay *ms-sw-layouts*))))
+  (cond
+    ((and two (= road "D40"))
+     (princ "\nGive and take, priority signs and portable signals are for single carriageway roads."))
+    (T
+     ;; the kerb beside the works: selected, or drawn now
+     (setq z T)
+     (while z
+       (setq es (entsel "\nSelect the kerb beside the works or <Enter> to draw it: "))
+       (cond ((null es) (setq z nil))
+             ((member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE")) (setq kerb (car es) z nil))
+             (T (princ "\nThe kerb must be a polyline or a line."))))
+     (if (not kerb)
+       (progn
+         (setq z nil kerb (entlast))
+         (vl-cmdf "_.pline")
+         (while (not (zerop (getvar "cmdactive")))
+           (princ "\nDraw the kerb [Arc/Halfwidth/Length/Undo]: ")
+           (vl-cmdf pause)
+           (if (not z) (progn (setq z T) (vl-cmdf "w" 0 0))))
+         (if (eq kerb (entlast)) (setq kerb nil) (setq kerb (entlast) drawn T))))
+     (if kerb
+       (progn
+         (setq *sw-segs* (ms-al-segs kerb) *sw-tot* (ms-al-chain *sw-segs* (float (length *sw-segs*))))
+         (setq p1 (getpoint "\nPick one end of the works along the kerb: "))))
+     (if p1 (setq p2 (getpoint p1 "\nPick the other end of the works: ")))
+     (if p2 (setq pf (getpoint p2 "\nPick a point on the opposite kerb (the far side of the carriageway): ")))
+     (if pf
+       (progn
+         (setq u1 (car (ms-lt-param *sw-segs* (ms-2d p1))) u2 (car (ms-lt-param *sw-segs* (ms-2d p2)))
+               c1 (ms-al-chain *sw-segs* u1) c2 (ms-al-chain *sw-segs* u2)
+               pr (ms-lt-param *sw-segs* (ms-2d pf))
+               q (ms-lt-at *sw-segs* (car pr)) tg (ms-lt-dirat *sw-segs* (car pr))
+               *sw-side* (if (> (- (* (cos tg) (- (cadr pf) (cadr q))) (* (sin tg) (- (car pf) (car q)))) 0) 1.0 -1.0)
+               ;; traffic keeps left: the carriageway is on its right, the kerb on its left
+               *sw-dir* (- *sw-side*)
+               *sw-c0* (if (> *sw-dir* 0) (min c1 c2) (max c1 c2))
+               *sw-rw* (/ (cadr pr) *sw-sc*)
+               lw (/ (abs (- c2 c1)) *sw-sc*))
+         (cond
+           ((< lw 0.5) (princ "\nPick the two ends of the works further apart."))
+           ((<= *sw-rw* w)
+            (princ (strcat "\nThe carriageway (" (ms-sw-num *sw-rw*) " m) is no wider than the works and the safety zone ("
+                           (ms-sw-num w) " m): pick the opposite kerb.")))
+           (T
+            (setvar "osmode" 0)
+            (T_TM)
+            ;; along the works direction from the start of the works: the works area
+            ;; (with the vehicle in front of it), longways clearance, lead-in taper
+            ;; the van's back is the clearance C before the working space (inset 0.6 m
+            ;; in the works area), its front 0.3 m inside the works area; the barrier is
+            ;; 0.5 m before the works area (and 0.5 m after it with traffic control)
+            (setq inner (and (not two) (> ww 1.4) (> lw 1.4))
+                  vr (- (if inner 0.6 0.0) cc)
+                  a (if veh (- vr 5.6) 0.0) le (if two (+ lw 0.5) lw)
+                  te (- a 0.5 lc)
+                  ts (- te (if two w tl)) xe (+ le w)
+                  taper (ms-sw-line ts 0.0 te w (if two (ms-sw-nsp ts 0.0 te w 1.2) ncones))
+                  rest (append (cdr (ms-sw-line te w le w (ms-sw-nsp te w le w 9.0)))
+                               (cdr (ms-sw-line le w xe 0.0 (ms-sw-nsp le w xe 0.0 1.2)))))
+            ;; the works as the book draws them: the works area green with a red edge,
+            ;; the working space, the vehicle
+            (ms-sw-fill a lw 0.0 ww "RGB:150,200,150")
+            (setvar "cecolor" "1")
+            (ms-sw-area a lw 0.0 ww 0.12)
+            (if inner (ms-sw-area 0.6 (- lw 0.6) 0.5 (- ww 0.5) 0.06))
+            (setvar "cecolor" "BYLAYER")
+            (if veh (ms-sw-van (- vr 5.3) (max 0.12 (/ (- ww 1.95) 2.0))))
+            (ms-sw-barrier (- a 0.5) 0.0 w)
+            (if two (ms-sw-barrier le 0.0 w))
+            ;; cones, and lamps: on the lead-in taper as the table (every cone
+            ;; for a 45 degree taper), along the works on roads of 40 mph and over
+            (foreach p (append taper rest)
+              (ms-sw-ins "T_TM" "Cone" nil (ms-sw-p (car p) (cadr p)) (ms-sw-f "T_TM" "Cone") 0.0))
+            (setq lit nil)
+            (cond ((= lamps "All") (setq lit (append taper rest)))
+                  ((= lamps "Table")
+                   (setq k (if two (if (> nlights 0) (length taper) 0) (min nlights (length taper))) i 0)
+                   (while (< i k)
+                     (setq lit (cons (nth (if (> k 1) (fix (+ 0.5 (* i (/ (1- (length taper)) (float (1- k)))))) 0) taper) lit)
+                           i (1+ i)))
+                   (if (>= speed 40) (setq lit (append lit rest)))))
+            (if lit
+              (progn
+                (setvar "cecolor" "30")          ; an orange ring round each lit cone
+                (foreach p lit (command "_.donut" (* 0.55 *sw-sc*) (* 0.75 *sw-sc*) (ms-sw-p (car p) (cadr p)) ""))
+                (setvar "cecolor" "BYLAYER")))
+            ;; keep right at the start and the end of the lead-in taper
+            ;; keep right, facing the traffic, at the start and the end of the lead-in taper
+            (setq f (ms-sw-sf "T_TM" "Directional Arrow"))
+            (ms-sw-ins "T_TM" "Directional Arrow" "Keep Right" (ms-sw-p ts 0.0) f (ms-sw-in ts))
+            (ms-sw-ins "T_TM" "Directional Arrow" "Keep Right" (ms-sw-p te (max 0.0 (- w 0.8))) f (ms-sw-in te))
+            ;; signs for the traffic beside the works (near) and the opposing traffic (far)
+            (setq far (/= road "D40"))
+            (cond
+              ((= lay "Basic")
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left" (- ts (/ d 2.0)) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (+ xe e) nil)
+               (if far
+                 (progn
+                   (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
+                   (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right" (+ xe (/ d 2.0)) T)
+                   (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts e) T))))
+              ((= lay "GiveTake")
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (/ d 2.0)) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (/ d 2.0)) T))
+              ((= lay "Priority")
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (* d (/ 2.0 3.0))) nil)
+               (ms-sw-sign "T_TM" "Giveway to oncoming vehicles" "GiveWay to Oncoming" (- ts (/ d 3.0)) nil)
+               (ms-sw-sign "T_TM" "Giveway to oncoming vehicles" "GiveWay to Oncoming + End" (+ xe (/ d 3.0)) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (+ xe (/ d 3.0) e) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (* d (/ 2.0 3.0))) T)
+               (ms-sw-sign "T_TM" "Priority Over Oncoming Vehicles" "Priority Over On Coming Veh" (+ xe (/ d 3.0)) T)
+               (ms-sw-sign "T_TM" "Priority Over Oncoming Vehicles" "Priority Over On Coming Veh + End" (- ts (/ d 3.0)) T)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts (/ d 3.0) e) T))
+              ((= lay "Signals")
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
+               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (- ts (* d (/ 2.0 3.0))) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (/ d 3.0)) nil)
+               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (- ts 15.0) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (+ xe e) nil)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
+               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (+ xe (* d (/ 2.0 3.0))) T)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (/ d 3.0)) T)
+               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (+ xe 15.0) T)
+               (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts e) T)
+               (ms-sw-signal a w nil)
+               (ms-sw-signal lw *sw-rw* T)))
+            ;; what the Code limits
+            (setq np (- xe ts))
+            (cond ((and (= lay "GiveTake") (> speed 30))
+                   (setq warn (cons "Give and take is only for roads with a speed limit of 30 mph or less." warn)))
+                  ((and (= lay "GiveTake") (> np 50.0))
+                   (setq warn (cons (strcat "The coned area is " (ms-sw-num (atof (rtos np 2 1))) " m long: give and take allows 50 m at most.") warn)))
+                  ((and (= lay "Priority") (> np 80.0))
+                   (setq warn (cons (strcat "The coned area is " (ms-sw-num (atof (rtos np 2 1))) " m long: priority signs allow 80 m at most.") warn)))
+                  ((and (= lay "Signals") (> (+ np 30.0) 300.0))
+                   (setq warn (cons "The WAIT HERE signs are more than 300 m apart." warn))))
+            (if (and drawn (or (< (+ *sw-c0* (* *sw-dir* (- ts d) *sw-sc*)) 0) (> (+ *sw-c0* (* *sw-dir* (- ts d) *sw-sc*)) *sw-tot*)
+                               (< (+ *sw-c0* (* *sw-dir* (+ xe d) *sw-sc*)) 0) (> (+ *sw-c0* (* *sw-dir* (+ xe d) *sw-sc*)) *sw-tot*)))
+              (setq warn (cons "The signs run past the ends of the kerb: they follow its end directions." warn)))
+            (setq txt (list (strcat (strcase lname) " (Safety at Street Works and Road Works, 2013)")
+                            (strcat (cadr row) ", " (itoa (fix speed)) " mph")
+                            (strcat "D " (ms-sw-num d) " m, "
+                                    (if two (strcat "taper 45 deg (" (ms-sw-num w) " m)")
+                                            (strcat "T " (ms-sw-num tl) " m with " (itoa ncones) " cones"))
+                                    ", L " (ms-sw-num lc) " m, S " (ms-sw-num s) " m, "
+                                    (if (or (= lay "GiveTake")) "" (strcat "E " (ms-sw-num e) " m, "))
+                                    (if veh (strcat "C " (ms-sw-num cc) " m, ") "")
+                                    "signs " (itoa sz) " mm minimum"
+                                    (if (> *sw-pct* 0) (strcat " (drawn at " (ms-sw-num *sw-pct*) "%)") ""))
+                            (strcat "Works " (ms-sw-num (atof (rtos lw 2 1))) " m long, " (ms-sw-num ww) " m wide; carriageway "
+                                    (ms-sw-num (atof (rtos *sw-rw* 2 1))) " m, "
+                                    (ms-sw-num (atof (rtos (- *sw-rw* w) 2 1))) " m left past the works")))
+            (if note
+              (progn
+                (setq pt (getpoint "\nPick where the note goes <none>: "))
+                (if pt
+                  (progn
+                    (setq th (ms-label-setup))
+                    (T_TM)
+                    (command "_.mtext" pt "_H" th "_J" "_TL" "_W" (* 70 th)
+                             (ms-tab-join txt "\\P") "")))))
+            (princ (strcat "\n" lname ": " (itoa (length (append taper rest))) " cones, " (itoa (length lit)) " lamps, "
+                           (itoa *sw-signs*) " signs."))
+            (foreach t1 txt (princ (strcat "\n  " t1)))
+            (foreach w1 (reverse warn) (princ (strcat "\nCHECK: " w1)))))))))
+  (oldback))
+
+;;; --------------------------------------------------------------------------
+;;;  Dual carriageways of 40 mph or less (pages 41 and 42 of the book): a lane
+;;;  closure along the nearside kerb, the carriageway out to the central reserve.
+;;;    Right  works in the right lane, beside the central reserve (page 41)
+;;;    Left   works in the left lane, traffic first merged left past a guide
+;;;           island in the right lane, then moved right past the works (page 42)
+;;;  Sizes from the table's dual carriageway row. Options in *MS-SW-OPTS*.
+;;; --------------------------------------------------------------------------
+(defun ms-dw-cones (pts / f)
+  (setq f (ms-sw-f "T_TM" "Cone"))
+  (foreach p pts (ms-sw-ins "T_TM" "Cone" nil (ms-sw-p (car p) (cadr p)) f 0.0)))
+;; the cones a taper of n has lit, spread along it as the table's number
+(defun ms-dw-lit (taper n / k i out)
+  (setq k (min n (length taper)) i 0)
+  (while (< i k)
+    (setq out (cons (nth (if (> k 1) (fix (+ 0.5 (* i (/ (1- (length taper)) (float (1- k)))))) 0) taper) out) i (1+ i)))
+  out)
+;; the signs for the traffic, on the verge and the central reserve alike
+(defun ms-dw-signs (cw ts xe d e st)
+  (foreach o (list (list -0.5 nil) (list (+ cw 0.5) T))
+    (ms-sw-sign-at "T_TM" "Road Works Ahead" "Road Works" (- ts d) (car o) (cadr o) nil (ms-sw-yds d))
+    (ms-sw-sign-at "T_TM" "Temporary Lane Availability" st (- ts (* d (/ 2.0 3.0))) (car o) (cadr o) nil
+                   (ms-sw-yds (* d (/ 2.0 3.0))))
+    (ms-sw-sign-at "T_TM" "Temporary Lane Availability" st (- ts (/ d 3.0)) (car o) (cadr o) nil
+                   (ms-sw-yds (/ d 3.0)))
+    (ms-sw-sign-at "T_TM" "Road Works Ahead" "Road Works + End" (+ xe e) (car o) (cadr o) nil nil)))
+
+(defun c:MSDualWorks (/ lay row speed ww s w col tl ncones nlights d e lc sz lamps note es kerb z drawn
+                        p1 p2 pf u1 u2 c1 c2 pr q tg lw cw ln a te ts xe oc taper rest isl itaper i0 i1 i3
+                        lit f k warn txt th pt lname n1)
+  (oldstuff)
+  (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
+        *sw-pct* (ms-sw-n "signpct" 0.0))
+  (setq lay (ms-sw-o "layout" nil))
+  (if (not (member lay '("Right" "Left")))
+    (progn (initget "Right Left")
+           (setq lay (getkword "\nWorks in the [Right lane (beside the central reserve)/Left lane] <Right>: "))
+           (if (null lay) (setq lay "Right"))))
+  (setq row (assoc "D40" *ms-sw-roads*)
+        speed (ms-sw-n "speed" 40.0)
+        ww (ms-sw-n "works" nil))
+  (if (null ww)
+    (progn (initget 6) (setq ww (getreal (strcat "\nWidth of the works area out from the "
+                                                 (if (= lay "Right") "central reserve" "kerb") ", m <2.5>: ")))
+           (if (null ww) (setq ww 2.5))))
+  (setq s (ms-sw-n "S" (float (nth 8 row))) w (+ ww s)
+        col (fix (ms-sw-n "col" (float (min 7 (max 1 (fix (+ w 0.999)))))))
+        tl (ms-sw-n "T" (float (nth (1- col) (nth 5 row))))
+        ncones (fix (ms-sw-n "N" (float (nth (1- col) (nth 6 row)))))
+        nlights (fix (ms-sw-n "lights" (float (nth (1- col) (nth 7 row)))))
+        d (ms-sw-n "D" 275.0) e (ms-sw-n "E" (float (nth 10 row)))
+        lc (ms-sw-n "L" (ms-sw-lclear speed))
+        sz (fix (ms-sw-n "size" (float (nth 11 row))))
+        lamps (ms-sw-o "lamps" "Table") note (/= (ms-sw-o "note" "Yes") "No")
+        lname (if (= lay "Right") "Dual carriageway, works in the right lane"
+                                  "Dual carriageway, works in the left lane"))
+  ;; the nearside kerb: selected, or drawn now
+  (setq z T)
+  (while z
+    (setq es (entsel "\nSelect the nearside kerb (the left of the traffic) or <Enter> to draw it: "))
+    (cond ((null es) (setq z nil))
+          ((member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE")) (setq kerb (car es) z nil))
+          (T (princ "\nThe kerb must be a polyline or a line."))))
+  (if (not kerb)
+    (progn
+      (setq z nil kerb (entlast))
+      (vl-cmdf "_.pline")
+      (while (not (zerop (getvar "cmdactive")))
+        (princ "\nDraw the kerb [Arc/Halfwidth/Length/Undo]: ")
+        (vl-cmdf pause)
+        (if (not z) (progn (setq z T) (vl-cmdf "w" 0 0))))
+      (if (eq kerb (entlast)) (setq kerb nil) (setq kerb (entlast) drawn T))))
+  (if kerb
+    (progn
+      (setq *sw-segs* (ms-al-segs kerb) *sw-tot* (ms-al-chain *sw-segs* (float (length *sw-segs*))))
+      (setq p1 (getpoint "\nPick one end of the works along the kerb: "))))
+  (if p1 (setq p2 (getpoint p1 "\nPick the other end of the works: ")))
+  (if p2 (setq pf (getpoint p2 "\nPick a point on the central reserve kerb (the far side of the carriageway): ")))
+  (if pf
+    (progn
+      (setq u1 (car (ms-lt-param *sw-segs* (ms-2d p1))) u2 (car (ms-lt-param *sw-segs* (ms-2d p2)))
+            c1 (ms-al-chain *sw-segs* u1) c2 (ms-al-chain *sw-segs* u2)
+            pr (ms-lt-param *sw-segs* (ms-2d pf))
+            q (ms-lt-at *sw-segs* (car pr)) tg (ms-lt-dirat *sw-segs* (car pr))
+            *sw-side* (if (> (- (* (cos tg) (- (cadr pf) (cadr q))) (* (sin tg) (- (car pf) (car q)))) 0) 1.0 -1.0)
+            *sw-dir* (- *sw-side*)
+            *sw-c0* (if (> *sw-dir* 0) (min c1 c2) (max c1 c2))
+            *sw-rw* (/ (cadr pr) *sw-sc*) cw *sw-rw* ln (/ cw 2.0)
+            lw (/ (abs (- c2 c1)) *sw-sc*))
+      (cond
+        ((< lw 0.5) (princ "\nPick the two ends of the works further apart."))
+        ((<= cw (+ w 2.0))
+         (princ (strcat "\nThe carriageway (" (ms-sw-num cw) " m) leaves too little room past the works and the safety zone ("
+                        (ms-sw-num w) " m): pick the central reserve kerb.")))
+        (T
+         (setvar "osmode" 0)
+         (T_TM)
+         ;; along the works from their start: barrier 0.5 m before them, the
+         ;; longways clearance L, the lead-in taper T; the exit taper at 45 degrees
+         (setq a 0.0 te (- a 0.5 lc) ts (- te tl) xe (+ lw w)
+               oc (if (= lay "Right") (- cw w) w))
+         (if (= lay "Right")
+           (setq taper (ms-sw-line ts cw te oc ncones)
+                 rest (append (cdr (ms-sw-line te oc lw oc (ms-sw-nsp te oc lw oc 9.0)))
+                              (cdr (ms-sw-line lw oc xe cw (ms-sw-nsp lw oc xe cw 1.2)))))
+           (setq taper (ms-sw-line ts 0.0 te oc ncones)
+                 rest (append (cdr (ms-sw-line te oc lw oc (ms-sw-nsp te oc lw oc 9.0)))
+                              (cdr (ms-sw-line lw oc xe 0.0 (ms-sw-nsp lw oc xe 0.0 1.2))))
+                 ;; the guide island in the right lane: a taper T out from the central
+                 ;; reserve to the lane line, 100 m along it, and back over T as the
+                 ;; traffic moves right past the works
+                 i1 (- ts 100.0) i0 (- i1 tl) i3 (+ ts tl)
+                 itaper (ms-sw-line i0 cw i1 ln ncones)
+                 isl (append (cdr (ms-sw-line i1 ln ts ln (ms-sw-nsp i1 ln ts ln 9.0)))
+                             (cdr (ms-sw-line ts ln i3 cw (ms-sw-nsp ts ln i3 cw 9.0))))))
+         ;; the works area, green with a red edge
+         (if (= lay "Right")
+           (progn (ms-sw-fill a lw (- cw ww) cw "RGB:150,200,150")
+                  (setvar "cecolor" "1") (ms-sw-area a lw (- cw ww) cw 0.12))
+           (progn (ms-sw-fill a lw 0.0 ww "RGB:150,200,150")
+                  (setvar "cecolor" "1") (ms-sw-area a lw 0.0 ww 0.12)))
+         (setvar "cecolor" "BYLAYER")
+         (if (= lay "Right") (ms-sw-barrier (- a 0.5) oc cw) (ms-sw-barrier (- a 0.5) 0.0 oc))
+         (if itaper (ms-sw-barrier (+ i1 0.5) ln cw))
+         (ms-dw-cones (append itaper isl taper rest))
+         ;; lamps: each taper as the table, along the works and the island at 40 mph
+         (setq lit nil)
+         (cond ((= lamps "All") (setq lit (append itaper isl taper rest)))
+               ((= lamps "Table")
+                (setq lit (append (ms-dw-lit itaper nlights) (ms-dw-lit taper nlights)))
+                (if (>= speed 40) (setq lit (append lit isl rest)))))
+         (if lit
+           (progn
+             (setvar "cecolor" "30")
+             (foreach p lit (command "_.donut" (* 0.55 *sw-sc*) (* 0.75 *sw-sc*) (ms-sw-p (car p) (cadr p)) ""))
+             (setvar "cecolor" "BYLAYER")))
+         ;; keep left (past the works in the right lane, or the guide island) and
+         ;; keep right (past the works in the left lane), facing the traffic
+         (setq f (ms-sw-sf "T_TM" "Directional Arrow"))
+         (if (= lay "Right")
+           (progn
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Left" (ms-sw-p ts cw) f (ms-sw-in ts))
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Left" (ms-sw-p te (+ oc 0.8)) f (ms-sw-in te)))
+           (progn
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Left" (ms-sw-p i0 cw) f (ms-sw-in i0))
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Left" (ms-sw-p i1 (+ ln 0.8)) f (ms-sw-in i1))
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Right" (ms-sw-p ts 0.0) f (ms-sw-in ts))
+             (ms-sw-ins "T_TM" "Directional Arrow" "Keep Right" (ms-sw-p te (- oc 0.8)) f (ms-sw-in te))))
+         ;; the signs, from the start of the first taper
+         (setq n1 (if i0 i0 ts))
+         (ms-dw-signs cw n1 xe d e (if (= lay "Right") "Right lane closed" "Left lane closed"))
+         ;; what to check
+         (if (< (- cw w) 3.0)
+           (setq warn (cons (strcat (ms-sw-num (atof (rtos (- cw w) 2 1))) " m is left for the traffic past the works: see the book's page 52.") warn)))
+         (if (and itaper (< ln 3.0))
+           (setq warn (cons (strcat (ms-sw-num (atof (rtos ln 2 1))) " m is left for the traffic past the guide island.") warn)))
+         (if (> speed 40) (setq warn (cons "The book's dual carriageway layouts are for 40 mph or less." warn)))
+         (if (and drawn (or (< (+ *sw-c0* (* *sw-dir* (- n1 d) *sw-sc*)) 0) (> (+ *sw-c0* (* *sw-dir* (+ xe e) *sw-sc*)) *sw-tot*)))
+           (setq warn (cons "The signs run past the ends of the kerb: they follow its end directions." warn)))
+         (setq txt (list (strcat (strcase lname) " (Safety at Street Works and Road Works, 2013)")
+                         (strcat (cadr row) ", " (itoa (fix speed)) " mph")
+                         (strcat "D " (ms-sw-num d) " m, T " (ms-sw-num tl) " m with " (itoa ncones) " cones, L "
+                                 (ms-sw-num lc) " m, S " (ms-sw-num s) " m, E " (ms-sw-num e) " m, "
+                                 (if itaper "guide island 100 m, " "")
+                                 "signs " (itoa sz) " mm minimum"
+                                 (if (> *sw-pct* 0) (strcat " (drawn at " (ms-sw-num *sw-pct*) "%)") ""))
+                         (strcat "Works " (ms-sw-num (atof (rtos lw 2 1))) " m long, " (ms-sw-num ww) " m wide; carriageway "
+                                 (ms-sw-num (atof (rtos cw 2 1))) " m, "
+                                 (ms-sw-num (atof (rtos (- cw w) 2 1))) " m left past the works")))
+         (if note
+           (progn
+             (setq pt (getpoint "\nPick where the note goes <none>: "))
+             (if pt
+               (progn
+                 (setq th (ms-label-setup))
+                 (T_TM)
+                 (command "_.mtext" pt "_H" th "_J" "_TL" "_W" (* 70 th) (ms-tab-join txt "\\P") "")))))
+         (princ (strcat "\n" lname ": " (itoa (length (append itaper isl taper rest))) " cones, " (itoa (length lit))
+                        " lamps, " (itoa *sw-signs*) " signs."))
+         (foreach t1 txt (princ (strcat "\n  " t1)))
+         (foreach w1 (reverse warn) (princ (strcat "\nCHECK: " w1)))))))
+  (oldback))
+
 (defun T_TempSigns () (ms-layer (ReturnTempSignsLayer) 1))
 (defun ms-temp-sign (base) (oldstuff) (T_TempSigns) (ms-insert "T_Temp" base nil nil) (oldback))
 ;; New Signals Ahead: on the Temporary Signs tab and layer; the block is kept with the furniture

@@ -131,6 +131,54 @@ Each kind of sign has a size in Settings, as a percentage of the normal size: Si
 Temporary, Advisory and Traffic Management (Signs page) and box signs (Signals page). It applies to signs as they are placed, not to ones
 already on the drawing. Cones and barriers are not changed.
 
+## Safety at Street Works
+
+**Street Works Layout** (`MSStreetWorks`, Safety at Street Works tab) draws one of four layouts of
+*Safety at Street Works and Road Works, A Code of Practice* (2013) along a kerb: the basic layout
+with a works vehicle (page 21), traffic control by give and take (page 57), by priority signs
+(page 59) and by portable traffic signals (page 65). A window picks the layout from a picture of
+each, the road from a list (single carriageway 30 mph or less, 40 mph, 50 mph or more, or an all-purpose dual carriageway of 40 mph or
+less), the speed limit and the width of the works area, and shows the book's Setting out site table
+(inside the back cover) for that road: click a width column (it starts at the works width plus the
+sideways safety zone S, rounded up) and choose D and E within the table's ranges. L and C come from
+the speed limit. Then select the kerb beside the works, or press Enter and draw it, pick the two ends
+of the works along it and a point on the opposite kerb, which sets the carriageway width and the
+side. Traffic keeps left, so the works direction follows from the side. Everything is measured along
+the kerb, so the layout follows a curved kerb, and signs beyond its ends follow its end directions.
+It uses the existing blocks on the Traffic Management layer: Cone, Traffic Barrier, Sign Symbolic for
+each post, the Road Works Ahead (with End), Road Narrows Ahead (with the single file plate), Keep
+Right, Give Way to Oncoming and Priority Over Oncoming signs, Signals Ahead, Wait Here (red light),
+and a standard pole with a primary head for each portable signal. The lead-in taper of the basic
+layout has the table's length and cones; with two-way control both tapers are at 45 degrees with
+cones 1.2 m apart, as note 3 of the table says, and cones along the works are at most 9 m apart.
+Lamps are orange rings on the cones: on the lead-in taper as the table, and along the works at
+40 mph and over (or on every cone, or none). The far side gets no signs on a dual carriageway, and
+the traffic control layouts are for single carriageways only. A note of the sizes can be placed,
+and the command line warns when give and take is over 50 m or above 30 mph, priority signs over
+80 m, or the WAIT HERE signs over 300 m apart. The information board is not drawn.
+The works are drawn as the book draws them: the works area green with a red edge (and the working
+space inside it in the basic layout), the works vehicle a yellow van seen from above with its amber beacon, facing the traffic at the front of the
+works area with the clearance C to the working space. The barrier stands 0.5 m before the works area
+(and 0.5 m after it with traffic control). Each sign is turned to face the traffic it is for, its top pointing the way that
+traffic goes. The signs are drawn at the Settings sizes for their kind of sign, or at a percentage
+typed in the window for this layout only (Settings are not changed); cones, barriers and signals keep
+their real size.
+
+**Dual Carriageway Layout** (`MSDualWorks`, Safety at Street Works tab) draws the book's lane
+closures on an all-purpose dual carriageway of 40 mph or less: works in the right lane, beside the
+central reserve (page 41), or works in the left lane with a guide island (page 42). Its window has a
+picture of each, and the table's dual carriageway row (D starts at 275 m, as in the book). Select the
+nearside kerb (or draw it), pick the two ends of the works and a point on the central reserve kerb;
+the carriageway is taken as two lanes. Right lane: a lead-in taper T out from the central reserve
+with Keep Left signs, L, a barrier 0.5 m before the works, the works along the reserve and an exit
+taper at 45 degrees. Left lane: a guide island in the right lane (taper T from the reserve to the
+lane line with a barrier and Keep Left signs, 100 m along it, and a taper back), then the left lane
+closed by a taper T with Keep Right signs. Road Works Ahead at D, Right or Left Lane Closed
+(Temporary Lane Availability) at 2D/3 and D/3, each with a distance plate in yards (the Distance
+Plate block for 100, 200 or 500 yds, otherwise a plate drawn with its distance), and Road Works with
+the End plate at E stand on both the verge and the central reserve. The command line warns when
+less than 3 m is left past the works or the island.
+
 ## Tables and schedules
 
 The Tables and Schedules tab has the key (below), the equipment schedule, the intergreen matrix and:

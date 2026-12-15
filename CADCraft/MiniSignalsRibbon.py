@@ -3358,6 +3358,458 @@ class AutoLoopsPicker(tk.Toplevel):
         self.on_pick(r)
 
 
+class StreetWorksPicker(tk.Toplevel):
+    """The layouts of Safety at Street Works and Road Works (2013), drawn along a
+    kerb, sized from its Setting out site table (inside the back cover): pick the
+    layout, the road and the column for the width of the works."""
+
+    LAYOUTS = [("Basic", "Basic layout with a works vehicle", "page 21"),
+               ("GiveTake", "Traffic control by give and take", "page 57, 30 mph or less"),
+               ("Priority", "Traffic control by priority signs", "page 59"),
+               ("Signals", "Traffic control by portable traffic signals", "page 65")]
+    # as *ms-sw-roads* in MiniSignals.lsp: name, visibility, D from-to, taper
+    # lengths, cones and lights for works 1 to 7 m wide, S, E from-to, signs, speeds
+    ROADS = [("S30", "Single carriageway, 30 mph or less", 60, (20, 45), (13, 26, 39, 52, 65, 78, 91),
+              (4, 4, 6, 7, 9, 10, 12), (0, 0, 0, 0, 0, 0, 0), 0.5, (10, 30), 600, (30, 20)),
+             ("S40", "Single carriageway, 40 mph", 60, (45, 110), (20, 40, 60, 80, 100, 120, 140),
+              (4, 6, 8, 10, 13, 15, 17), (3, 5, 7, 9, 12, 14, 16), 0.5, (30, 45), 750, (40,)),
+             ("S50", "Single carriageway, 50 mph or more", 75, (275, 450), (25, 50, 75, 100, 125, 150, 175),
+              (4, 7, 10, 13, 15, 18, 21), (3, 6, 9, 12, 14, 17, 20), 1.2, (30, 45), 750, (50, 60)),
+             ("D40", "All-purpose dual carriageway, 40 mph or less", 60, (110, 275),
+              (25, 50, 75, 100, 125, 150, 175), (4, 7, 10, 13, 15, 18, 21), (3, 6, 9, 12, 14, 17, 20), 0.5,
+              (30, 45), 750, (40, 30, 20))]
+    LAMPS = [("Table", "As the table (and along the works at 40 mph and over)"), ("All", "On every cone"),
+             ("None", "None")]
+    TITLE = "Safety at Street Works"
+    WIDTH_LABEL = "Works area width from the kerb (m)"
+    HINT = ("Then select the kerb beside the works (or press Enter and draw it), pick the two ends\n"
+            "of the works along it and a point on the opposite kerb. The kerb can be curved; signs\n"
+            "beyond its ends follow its end directions. Uses the Traffic Management, Temporary\n"
+            "Signs and Signals blocks, sized by Settings. An information board is not drawn.")
+
+    @staticmethod
+    def lclear(v):
+        return 0.5 if v <= 30 else 15.0 if v <= 40 else 30.0 if v <= 50 else 60.0
+
+    @staticmethod
+    def cclear(v):
+        return 2.0 if v <= 30 else 5.0
+
+    def __init__(self, master, last, on_pick):
+        super().__init__(master)
+        self.title(self.TITLE)
+        self.transient(master)
+        self.resizable(False, False)
+        self.on_pick = on_pick
+        last = dict(last or {})
+        if last.get("layout") not in [k for k, _n, _p in self.LAYOUTS]:
+            last.pop("layout", None)
+        if last.get("road") not in [r[0] for r in self.ROADS]:
+            last.pop("road", None)
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Return>", lambda e: self.ok())
+        self.layout = tk.StringVar(value=last.get("layout", self.LAYOUTS[0][0]))
+        self.road = tk.StringVar(value=last.get("road", self.ROADS[0][0]))
+        self.speed = tk.StringVar(value=last.get("speed", ""))
+        self.works = tk.StringVar(value=last.get("works", "2.5"))
+        self.col = tk.IntVar(value=int(last.get("col", 3) or 3))
+        self.col_set = last.get("colset") == "Yes"
+        self.D = tk.StringVar(value=last.get("D", ""))
+        self.E = tk.StringVar(value=last.get("E", ""))
+        self.vehicle = tk.BooleanVar(value=last.get("vehicle", "Yes") != "No")
+        self.lamps = tk.StringVar(value=dict(self.LAMPS).get(last.get("lamps", "Table"), self.LAMPS[0][1]))
+        self.note = tk.BooleanVar(value=last.get("note", "Yes") != "No")
+        self.sign_pct_on = tk.BooleanVar(value=float(last.get("signpct", 0) or 0) > 0)
+        self.sign_pct = tk.StringVar(value=last.get("signpct") if float(last.get("signpct", 0) or 0) > 0 else "100")
+        lf = ttk.LabelFrame(self, text="Layout: click a picture", padding=4)
+        lf.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 4))
+        self.tiles = {}
+        for i, (k, name, page) in enumerate(self.LAYOUTS):
+            f = tk.Frame(lf, highlightthickness=3, cursor="hand2")
+            f.grid(row=i // 2, column=i % 2, padx=3, pady=2, sticky="n")
+            c = tk.Canvas(f, width=270, height=104, highlightthickness=0, cursor="hand2")
+            c.pack(padx=2, pady=2)
+            lb = tk.Label(f, text=name, font=("TkDefaultFont", 9, "bold"))
+            lb.pack()
+            hl = tk.Label(f, text="The book's " + page, font=("TkDefaultFont", 8))
+            hl.pack(pady=(0, 2))
+            for w in (f, c, lb, hl):
+                w.bind("<Button-1>", lambda e, k=k: self.pick_layout(k))
+                w.bind("<Double-Button-1>", lambda e, k=k: (self.pick_layout(k), self.ok()))
+            self.tiles[k] = (f, c)
+        self.veh_box = ttk.Checkbutton(lf, text="With the works vehicle in front of the works (clearance C)",
+                                       variable=self.vehicle, command=self.show_tiles)
+        self.veh_box.grid(row=2, column=0, columnspan=2, sticky="w", padx=4, pady=(2, 0))
+        rf = ttk.LabelFrame(self, text="Road", padding=6)
+        rf.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
+        names = {r[0]: r[1] for r in self.ROADS}
+        self.road_name = tk.StringVar(value=names.get(self.road.get(), self.ROADS[0][1]))
+        rc = ttk.Combobox(rf, textvariable=self.road_name, values=[r[1] for r in self.ROADS], state="readonly",
+                          width=44)
+        rc.grid(row=0, column=0, columnspan=4, sticky="w")
+        rc.bind("<<ComboboxSelected>>", lambda e: (self.road.set(next(r[0] for r in self.ROADS
+                                                                       if r[1] == self.road_name.get())),
+                                                  self.road_changed()))
+        ttk.Label(rf, text="Speed limit (mph)").grid(row=4, column=0, sticky="w", pady=(6, 0))
+        self.speed_box = ttk.Combobox(rf, textvariable=self.speed, width=5, state="readonly")
+        self.speed_box.grid(row=4, column=1, sticky="w", padx=6, pady=(6, 0))
+        self.speed_box.bind("<<ComboboxSelected>>", lambda e: self.changed())
+        ttk.Label(rf, text=self.WIDTH_LABEL).grid(row=5, column=0, sticky="w", pady=(4, 0))
+        e = ttk.Entry(rf, textvariable=self.works, width=6)
+        e.grid(row=5, column=1, sticky="w", padx=6, pady=(4, 0))
+        self.works.trace_add("write", lambda *a: self.width_changed())
+        tf = ttk.LabelFrame(self, text="Setting out site (the table inside the back cover): click the width column",
+                            padding=6)
+        tf.grid(row=2, column=0, sticky="ew", padx=8, pady=4)
+        self.tf = tf
+        ttk.Label(tf, text="Width of works including\nsideways safety zone", justify="left").grid(
+            row=0, column=0, sticky="w")
+        self.col_btns, self.cells = [], {}
+        for c in range(7):
+            b = ttk.Radiobutton(tf, text="%d m" % (c + 1), value=c + 1, variable=self.col, style="Toolbutton",
+                                command=self.col_clicked, width=5)
+            b.grid(row=0, column=c + 1, padx=1, sticky="ew")
+            self.col_btns.append(b)
+        for r, name in enumerate(("T  taper length (m)", "No of cones", "No of lights"), 1):
+            ttk.Label(tf, text=name).grid(row=r, column=0, sticky="w")
+            for c in range(7):
+                l = ttk.Label(tf, text="", anchor="center", width=5)
+                l.grid(row=r, column=c + 1)
+                self.cells[(r, c)] = l
+        self.facts = ttk.Label(tf, text="", justify="left")
+        self.facts.grid(row=4, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        df = ttk.Frame(tf)
+        df.grid(row=5, column=0, columnspan=8, sticky="w", pady=(6, 0))
+        ttk.Label(df, text="D, first sign to the lead-in taper (m)").grid(row=0, column=0, sticky="w")
+        self.D_box = ttk.Spinbox(df, textvariable=self.D, width=6, increment=5)
+        self.D_box.grid(row=0, column=1, padx=6)
+        self.D_range = ttk.Label(df, style="Hint.TLabel")
+        self.D_range.grid(row=0, column=2, sticky="w")
+        ttk.Label(df, text="E, last cone to the End sign (m)").grid(row=1, column=0, sticky="w")
+        self.E_box = ttk.Spinbox(df, textvariable=self.E, width=6, increment=5)
+        self.E_box.grid(row=1, column=1, padx=6)
+        self.E_range = ttk.Label(df, style="Hint.TLabel")
+        self.E_range.grid(row=1, column=2, sticky="w")
+        of = ttk.LabelFrame(self, text="Drawing", padding=6)
+        of.grid(row=3, column=0, sticky="ew", padx=8, pady=4)
+        ttk.Label(of, text="Warning lamps").grid(row=0, column=0, sticky="w")
+        ttk.Combobox(of, textvariable=self.lamps, values=[n for _k, n in self.LAMPS], state="readonly",
+                     width=48).grid(row=0, column=1, sticky="w", padx=6)
+        sf = ttk.Frame(of)
+        sf.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(sf, text="Draw the signs at", variable=self.sign_pct_on,
+                        command=self.pct_changed).pack(side="left")
+        self.pct_box = ttk.Spinbox(sf, from_=10, to=1000, increment=25, width=6, textvariable=self.sign_pct)
+        self.pct_box.pack(side="left", padx=4)
+        ttk.Label(sf, text="% of their normal size, not the Settings sizes").pack(side="left")
+        ttk.Label(of, text="Settings now: Traffic Management %s%%, Temporary Signs %s%%, Signs General %s%% "
+                           "(Signals Ahead). Cones, barriers and signals keep their size." % (
+                               get_setting("TMSignsScale", "100") or "100", get_setting("TempSignsScale", "100") or "100",
+                               get_setting("SignsScale", "100") or "100"),
+                  style="Hint.TLabel").grid(row=2, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(of, text="Add a note of the sizes used (pick where it goes, Enter for none)",
+                        variable=self.note).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(self, text=self.HINT, style="Hint.TLabel", justify="left").grid(row=4, column=0, padx=10, pady=4, sticky="w")
+        b = ttk.Frame(self)
+        b.grid(row=5, column=0, pady=6)
+        ttk.Button(b, text="Draw", command=self.ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left", padx=4)
+        self.road_changed(first=True)
+        self.pct_changed()
+        self.geometry("+%d+%d" % (master.winfo_pointerx() - 40, max(0, master.winfo_pointery() - 200)))
+        theme_tk(self)
+        self.show_tiles()
+        self.focus_force()
+
+    def pct_changed(self):
+        self.pct_box.state(["!disabled"] if self.sign_pct_on.get() else ["disabled"])
+
+    def pick_layout(self, k):
+        self.layout.set(k)
+        self.changed()
+        self.show_tiles()
+
+    def show_tiles(self):
+        for k, (f, c) in self.tiles.items():
+            col = THEME["accent"] if k == self.layout.get() else THEME["bg"]
+            f.configure(highlightbackground=col, highlightcolor=col)
+            self.paint(c, k)
+
+    def paint(self, c, kind):
+        """A small plan of the layout, as the book draws it: the works in the top lane, the
+        traffic beside them going right, the opposing traffic's signs below the road."""
+        c.delete("all")
+        W, y0, y1 = 270, 34, 70                      # the carriageway
+        c.create_rectangle(0, y0, W, y1, fill="#b4b4b4", outline="")
+        c.create_line(0, y0, W, y0, fill="#505050")
+        c.create_line(0, y1, W, y1, fill="#505050")
+        for x in range(4, W, 16):
+            c.create_line(x, 52, x + 8, 52, fill="white", width=2)
+        basic = kind == "Basic"
+        a, b = (112, 196) if basic else (118, 172)   # the works area
+        ts, te, xe = (52, 104, 206) if basic else (104, 114, 182)
+        cy = 47                                      # the cone line
+        c.create_rectangle(a, y0 + 1, b, cy - 3, fill="#96c896", outline="#d01010", width=2)
+        if basic and self.vehicle.get():
+            c.create_polygon(a + 4, y0 + 4, a + 3, (y0 + cy) / 2 - 1, a + 4, cy - 6, a + 24, cy - 6,
+                             a + 25, (y0 + cy) / 2 - 1, a + 24, y0 + 4, fill="#ffec00", outline="#404040",
+                             smooth=False)            # the van, front to the traffic
+            c.create_polygon(a + 7, y0 + 5, a + 6, (y0 + cy) / 2 - 1, a + 7, cy - 7, a + 10, cy - 7, a + 10,
+                             y0 + 5, fill="#c4ced4", outline="#404040")
+            c.create_rectangle(a + 18, y0 + 5, a + 19, cy - 7, fill="#f59628", outline="")
+        if basic:
+            c.create_rectangle(a + 30, y0 + 4, b - 4, cy - 6, outline="#d01010")
+        for k_ in range(6):                          # cones
+            t = k_ / 5.0
+            x, y = ts + t * (te - ts), y0 + t * (cy - y0)
+            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#e02020", outline="")
+        for x in range(int(te), int(b), 12):
+            c.create_oval(x - 2, cy - 2, x + 2, cy + 2, fill="#e02020", outline="")
+        for k_ in range(4):
+            t = k_ / 3.0
+            x, y = b + 2 + t * (xe - b - 2), cy + t * (y0 - cy)
+            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#e02020", outline="")
+        c.create_line(a - 3, y0, a - 3, cy, fill="#d01010", width=3, dash=(3, 2))   # barriers, 0.5 m off
+        if not basic:
+            c.create_line(b + 3, y0, b + 3, cy, fill="#d01010", width=3, dash=(3, 2))
+
+        def tri(x, y, up=True):
+            d = -1 if up else 1
+            c.create_polygon(x, y + 7 * d, x - 7, y - 5 * d, x + 7, y - 5 * d, fill="white", outline="#e01010",
+                             width=2)
+
+        def disc(x, y, col, outline=None):
+            c.create_oval(x - 6, y - 6, x + 6, y + 6, fill=col, outline=outline or col, width=2)
+
+        def square(x, y, col):
+            c.create_rectangle(x - 6, y - 6, x + 6, y + 6, fill=col, outline="white")
+
+        def signal(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x + 12 * d, y, fill="#d01010", arrow="last", width=2)
+        top, bot = 18, 86                            # the near and far signs
+        if kind == "Basic":
+            near = [(10, tri), (32, tri)]
+            far = [(260, tri), (238, tri)]
+            tri(232, top); tri(36, bot, False)
+        elif kind == "GiveTake":
+            near, far = [(30, tri), (66, tri)], [(250, tri), (214, tri)]
+        elif kind == "Priority":
+            near, far = [(16, tri), (44, tri)], [(256, tri), (228, tri)]
+            disc(76, top, "white", "#e01010")
+            square(204, bot, "#1060d0")
+        else:
+            near, far = [(12, tri), (34, tri), (56, tri)], [(258, tri), (236, tri), (214, tri)]
+            square(86, top, "#e01010")
+            square(194, bot, "#e01010")
+            signal(a + 2, cy + 6, -1)
+            signal(b - 2, y1 + 6, 1)
+        for x, f in near:
+            f(x, top)
+        for x, f in far:
+            f(x, bot, False)
+        c.create_line(150, 62, 176, 62, fill="white", width=2, arrow="last")
+
+    def row(self):
+        return next(r for r in self.ROADS if r[0] == self.road.get())
+
+    def road_changed(self, first=False):
+        r = self.row()
+        speeds = [str(v) for v in sorted(r[10])]
+        self.speed_box.configure(values=speeds)
+        if self.speed.get() not in speeds:
+            self.speed.set(str(r[10][0]))
+        (d0, d1), (e0, e1) = r[3], r[8]
+        self.D_box.configure(from_=d0, to=d1)
+        self.E_box.configure(from_=e0, to=e1)
+        self.D_range.configure(text="the table gives %d to %d" % (d0, d1))
+        self.E_range.configure(text="the table gives %d to %d" % (e0, e1))
+        def inside(v, lo, hi):
+            try:
+                return lo <= float(v) <= hi
+            except ValueError:
+                return False
+        if not first or not inside(self.D.get(), d0, d1):
+            self.D.set(str(d1))
+        if not first or not inside(self.E.get(), e0, e1):
+            self.E.set(str(e1))
+        self.width_changed(keep=first and self.col_set)
+
+    def works_width(self):
+        try:
+            v = float(self.works.get())
+            return v if v > 0 else None
+        except ValueError:
+            return None
+
+    def width_changed(self, keep=False):
+        ww = self.works_width()
+        if ww is not None and not keep:
+            self.col.set(min(7, max(1, math.ceil(ww + self.row()[7] - 1e-9))))
+            self.col_set = False
+        self.changed()
+
+    def col_clicked(self):
+        self.col_set = True
+        self.changed()
+
+    def changed(self):
+        r = self.row()
+        lay = self.layout.get()
+        for c in range(7):
+            on = c + 1 == self.col.get()
+            for k, vals in ((1, r[4]), (2, r[5]), (3, r[6])):
+                v = vals[c]
+                self.cells[(k, c)].configure(text=str(v) if v else "-",
+                                             font=("TkDefaultFont", 9, "bold") if on else ("TkDefaultFont", 9))
+        try:
+            sp = int(self.speed.get())
+        except ValueError:
+            sp = r[10][0]
+        ww = self.works_width()
+        w = (ww or 0) + r[7]
+        two = lay != "Basic"
+        self.facts.configure(text=(
+            "Visibility to the first sign %d m.  S, sideways safety zone %g m.  L, longways clearance %g m.\n"
+            "C, clearance to the works vehicle %g m.  Signs %d mm at least.  Coned width %s m%s." % (
+                r[2], r[7], self.lclear(sp), self.cclear(sp), r[9], ("%g" % w) if ww else "?",
+                ": both tapers at 45 degrees (two-way control), cones 1.2 m apart" if two else
+                "; the exit taper at 45 degrees")))
+        if ww and w > 7 and not two:
+            self.facts.configure(text=self.facts.cget("text") + "\nThe works are wider than the table's 7 m: "
+                                 "the 7 m column is used.")
+        self.veh_box.state(["!disabled"] if lay == "Basic" else ["disabled"])
+        if hasattr(self, "tiles"):
+            self.show_tiles()
+
+    def ok(self):
+        r = self.row()
+        lay = self.layout.get()
+        ww = self.works_width()
+        if ww is None:
+            messagebox.showwarning("Safety at Street Works", "Type the width of the works area from the kerb, "
+                                   "in metres.", parent=self)
+            return
+        try:
+            d, e = float(self.D.get()), float(self.E.get())
+            if d <= 0 or e < 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Safety at Street Works", "Type the distances D and E in metres.", parent=self)
+            return
+        sp = int(self.speed.get())
+        if lay in ("GiveTake", "Priority", "Signals") and r[0] == "D40":
+            messagebox.showwarning("Safety at Street Works", "Give and take, priority signs and portable signals "
+                                   "are for single carriageway roads.", parent=self)
+            return
+        if lay == "GiveTake" and sp > 30:
+            messagebox.showwarning("Safety at Street Works", "Give and take is only for roads with a speed limit "
+                                   "of 30 mph or less.", parent=self)
+            return
+        c = self.col.get()
+        res = {"layout": lay, "road": r[0], "speed": str(sp), "works": "%g" % ww, "col": str(c),
+               "colset": "Yes" if self.col_set else "No",
+               "T": str(r[4][c - 1]), "N": str(r[5][c - 1]), "lights": str(r[6][c - 1]), "S": "%g" % r[7],
+               "L": "%g" % self.lclear(sp), "C": "%g" % self.cclear(sp), "size": str(r[9]),
+               "D": "%g" % d, "E": "%g" % e, "vehicle": "Yes" if self.vehicle.get() else "No",
+               "lamps": next(k for k, n in self.LAMPS if n == self.lamps.get()),
+               "note": "Yes" if self.note.get() else "No", "signpct": "0"}
+        if self.sign_pct_on.get():
+            try:
+                pct = float(self.sign_pct.get())
+                if not 1 <= pct <= 2000:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning("Safety at Street Works", "Type the sign size as a percentage, such as "
+                                       "150 for half as big again.", parent=self)
+                return
+            res["signpct"] = "%g" % pct
+        self.destroy()
+        self.on_pick(res)
+
+
+class DualWorksPicker(StreetWorksPicker):
+    """The dual carriageway layouts of Safety at Street Works (pages 41 and 42): a lane
+    closure on an all-purpose dual carriageway of 40 mph or less, sized from the table's
+    dual carriageway row."""
+
+    LAYOUTS = [("Right", "Works in the right lane", "page 41"),
+               ("Left", "Works in the left lane, with a guide island", "page 42")]
+    ROADS = [r for r in StreetWorksPicker.ROADS if r[0] == "D40"]
+    TITLE = "Safety at Street Works: dual carriageway"
+    WIDTH_LABEL = "Works area width from its kerb (m)"
+    HINT = ("Then select the nearside kerb, on the traffic's left (or press Enter and draw it), pick\n"
+            "the two ends of the works along it and a point on the central reserve kerb. The\n"
+            "carriageway is taken as two lanes, the lane line half way across. The signs go on the\n"
+            "verge and the central reserve. An information board is not drawn.")
+
+    def __init__(self, master, last, on_pick):
+        last = dict(last or {})
+        last["vehicle"] = "No"
+        super().__init__(master, last, on_pick)
+        self.veh_box.grid_remove()
+
+    def paint(self, c, kind):
+        """A small plan: the carriageway with the works, the central reserve below it
+        and the other carriageway, traffic going right; signs on the verge and reserve."""
+        c.delete("all")
+        W, y0, y1 = 270, 24, 60                      # the carriageway, lane line at ym
+        ym = (y0 + y1) / 2
+        c.create_rectangle(0, y0, W, y1, fill="#b4b4b4", outline="")
+        c.create_rectangle(0, y1, W, y1 + 6, fill="#b4d88c", outline="")   # the central reserve
+        c.create_rectangle(0, y1 + 6, W, 100, fill="#b4b4b4", outline="")
+        for x in range(4, W, 16):
+            c.create_line(x, ym, x + 8, ym, fill="white", width=2)
+            c.create_line(x, 84, x + 8, 84, fill="white", width=2)
+        c.create_line(150, 44, 176, 44, fill="white", width=2, arrow="last")
+        c.create_line(176, 93, 150, 93, fill="white", width=2, arrow="last")
+
+        def cone(x, y):
+            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#e02020", outline="")
+
+        def run(x0, ya, x1, yb, n):
+            for k_ in range(n + 1):
+                t = k_ / float(n)
+                cone(x0 + t * (x1 - x0), ya + t * (yb - ya))
+
+        def tri(x, y):
+            c.create_polygon(x + 7, y, x - 5, y - 7, x - 5, y + 7, fill="white", outline="#e01010", width=2)
+
+        def lane(x, y):
+            c.create_rectangle(x - 6, y - 6, x + 6, y + 6, fill="#ffd200", outline="#404040")
+
+        for y in (14, 74):                           # verge and central reserve signs
+            tri(10, y); lane(40, y); lane(68, y); tri(258, y)
+        if kind == "Right":
+            a, b = 160, 214
+            c.create_rectangle(a, ym + 4, b, y1 - 1, fill="#96c896", outline="#d01010", width=2)
+            run(104, y1, 150, ym + 2, 5); run(150, ym + 2, b, ym + 2, 6); run(b, ym + 2, b + 12, y1, 3)
+            c.create_line(a - 4, ym + 3, a - 4, y1, fill="#d01010", width=3, dash=(3, 2))
+        else:
+            a, b = 196, 240
+            run(92, y1, 120, ym + 2, 4); run(120, ym + 2, 160, ym + 2, 4); run(160, ym + 2, 188, y1, 4)
+            c.create_line(124, ym + 3, 124, y1, fill="#d01010", width=3, dash=(3, 2))
+            c.create_rectangle(a, y0 + 1, b, ym - 4, fill="#96c896", outline="#d01010", width=2)
+            run(160, y0, 186, ym - 2, 4); run(186, ym - 2, b, ym - 2, 5); run(b, ym - 2, b + 12, y0, 3)
+            c.create_line(a - 4, y0, a - 4, ym - 3, fill="#d01010", width=3, dash=(3, 2))
+
+    def changed(self):
+        super().changed()
+        r = self.row()
+        try:
+            sp = int(self.speed.get())
+        except ValueError:
+            sp = r[10][0]
+        ww = self.works_width()
+        w = (ww or 0) + r[7]
+        self.facts.configure(text=(
+            "Visibility to the first sign %d m.  S, sideways safety zone %g m.  L, longways clearance %g m.\n"
+            "Signs %d mm at least, with distance plates.  Coned width %s m; the exit taper at 45 degrees.%s" % (
+                r[2], r[7], self.lclear(sp), r[9], ("%g" % w) if ww else "?",
+                "\nThe guide island is 100 m long, with a taper T at each end." if self.layout.get() == "Left"
+                else "")))
+
+
 class ZigZagPicker(tk.Toplevel):
     """The options of Zig-Zags, as pictures: terminal lines at the far end only
     or at both ends, and the number of marks fitted to the kerb or set."""
@@ -5196,6 +5648,16 @@ class Ribbon(tk.Tk):
                 self.last_states["AutoLoops"] = r
                 self.runner.run_command(cmd, "(setq *MS-AL-OPTS* %s)" % lisp_alist(r))
             AutoLoopsPicker(self, self.last_states.get("AutoLoops"), go_al)
+        elif u == "MSSTREETWORKS":
+            def go_sw(r):
+                self.last_states["StreetWorks"] = r
+                self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
+            StreetWorksPicker(self, self.last_states.get("StreetWorks"), go_sw)
+        elif u == "MSDUALWORKS":
+            def go_dw(r):
+                self.last_states["DualWorks"] = r
+                self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
+            DualWorksPicker(self, self.last_states.get("DualWorks"), go_dw)
         elif u == "MSSWEPTPATH" and self.askstate.get():
             def go_sp(r):
                 self.last_states["SweptPath"] = r
