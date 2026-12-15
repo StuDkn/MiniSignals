@@ -13,6 +13,7 @@ then run
 """
 
 import argparse
+import itertools
 import csv
 import glob
 import json
@@ -887,13 +888,15 @@ def save_csv(parent, title, name, rows, folder=""):
     return path
 
 
-def tree(parent, cols, widths, height=12):
-    """A themed list with a scroll bar; returns (frame, treeview)."""
+def tree(parent, cols, widths, height=12, stretch_all=False):
+    """A themed list with a scroll bar; returns (frame, treeview). stretch_all: every column
+    shares any extra width, not just the last (and very wide) ones."""
     f = ttk.Frame(parent)
     tv = ttk.Treeview(f, columns=cols, show="headings", height=height, selectmode="browse")
     for c, w in zip(cols, widths):
         tv.heading(c, text=c, anchor="w")
-        tv.column(c, width=w, minwidth=40, stretch=(w == widths[-1] or w > 200), anchor="w")
+        tv.column(c, width=w, minwidth=40, stretch=(stretch_all or w == widths[-1] or w > 200),
+                  anchor="w")
     sb = ttk.Scrollbar(f, orient="vertical", command=tv.yview)
     tv.configure(yscrollcommand=sb.set)
     tv.pack(side="left", fill="both", expand=True)
@@ -1523,6 +1526,8 @@ class CapacityWindow(tk.Toplevel):
         ttk.Button(b, text="Read the drawing again", command=self.run).pack(side="left", padx=4)
         ttk.Button(b, text="Reset...", command=self.reset).pack(side="left", padx=4)
         ttk.Button(b, text="Save as PDF...", command=self.export).pack(side="left", padx=4)
+        ttk.Button(b, text="Save data...", command=self.save_data).pack(side="left", padx=4)
+        ttk.Button(b, text="Open data...", command=self.open_data).pack(side="left", padx=4)
         ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
         self.nb = ttk.Notebook(self)
         self.nb.grid(row=4, column=0, sticky="nsew", padx=8, pady=4)
@@ -1535,12 +1540,15 @@ class CapacityWindow(tk.Toplevel):
             summary = ttk.Label(f, text="Type the flows and press Calculate.", justify="left")
             summary.grid(row=0, column=0, sticky="w")
             sf_, st = tree(f, ("Stage", "Phases", "y", "Effective green (s)", "Green shown (s)"),
-                           (60, 120, 70, 130, 120), height=4)
+                           (60, 120, 70, 130, 120), height=4, stretch_all=True)
             sf_.grid(row=1, column=0, sticky="nsew", pady=4)
             pf_, ptv = tree(f, ("Phase", "Flow (pcu/h)", "Sat. flow (pcu/h)", "y", "Eff. green (s)",
                                 "Capacity (pcu/h)", "Deg. of sat.", "Delay (s/pcu)", "Queue (pcu)",
-                                "Queue a lane (m)"), (50, 80, 100, 50, 90, 100, 80, 90, 80, 110), height=6)
+                                "Queue a lane (m)"), (50, 80, 100, 50, 90, 100, 80, 90, 80, 110), height=6,
+                           stretch_all=True)
             pf_.grid(row=2, column=0, sticky="nsew", pady=4)
+            f.rowconfigure(1, weight=2)         # the tables share any extra height, the phases more
+            f.rowconfigure(2, weight=3)
             self.tabs[key] = (summary, st, ptv)
         gf = ttk.Frame(self.nb, padding=6)
         self.nb.add(gf, text="Cycle time graph")
@@ -1670,7 +1678,7 @@ class CapacityWindow(tk.Toplevel):
         v["lanes"] = tk.StringVar(value=k.get("lanes", "1") if traffic else "")
         v["sat"] = tk.StringVar(value=k.get("sat", "1940") if traffic else "")
         for key, dflt in (("rr67", "0"), ("width", "3.25"), ("grad", "0"), ("turn", "0"), ("radius", ""), ("near", "1"),
-                          ("opp", ""), ("store", "1"), ("cross", "")):
+                          ("opp", ""), ("store", "1"), ("cross", ""), ("demand", "1")):
             v[key] = tk.StringVar(value=k.get(key, dflt))
         for key in ("lanes", "rr67", "width", "grad", "turn", "radius", "near", "opp"):
             v[key].trace_add("write", lambda *a, p=p, key=key: self.lanes_changed(p, key))
@@ -1695,7 +1703,8 @@ class CapacityWindow(tk.Toplevel):
         for w in self.pf.winfo_children():
             w.destroy()
         self.entries = {}
-        heads = ["Phase", "Type"] + [n for _k, n in self.PERIODS] + ["Lanes", "Sat. flow", "Crossing (m)", ""]
+        heads = ["Phase", "Type"] + [n for _k, n in self.PERIODS] + ["Lanes", "Sat. flow", "Crossing (m)",
+                                                                      "Runs 1 in (cycles)", ""]
         for c, t in enumerate(heads):
             ttk.Label(self.pf, text=t, font=("TkDefaultFont", 9, "bold")).grid(row=0, column=c, sticky="w", padx=4)
         for i, p in enumerate(self.phases, 1):
@@ -1705,24 +1714,24 @@ class CapacityWindow(tk.Toplevel):
             ttk.Combobox(self.pf, textvariable=v["type"], values=types, width=12, state="readonly").grid(
                 row=i, column=1, sticky="w", padx=4, pady=1)
             self.entries[p] = {}
-            for c, key in enumerate([k_ for k_, _n in self.PERIODS] + ["lanes", "sat", "cross"], 2):
-                e = ttk.Entry(self.pf, textvariable=v[key], width=9)
+            for c, key in enumerate([k_ for k_, _n in self.PERIODS] + ["lanes", "sat", "cross", "demand"], 2):
+                e = ttk.Entry(self.pf, textvariable=v[key], width=6 if key == "demand" else 9)
                 e.grid(row=i, column=c, sticky="w", padx=4, pady=1)
                 self.entries[p][key] = e
             if p in self.extra:
                 ttk.Button(self.pf, text="Remove", width=8, command=lambda p=p: self.remove_phase(p)).grid(
-                    row=i, column=8, sticky="w", padx=4)
+                    row=i, column=9, sticky="w", padx=4)
             self.type_changed(p, defaults=False)
         self.build_sat()
         theme_tk(self)
 
     def type_changed(self, p, defaults=True):
-        """A pedestrian phase has no lanes or saturation flow: those boxes are off for it."""
+        """A pedestrian phase has no flows, lanes or saturation flow: those boxes are off for it."""
         if p not in self.vars or p not in self.entries:
             return
         v = self.vars[p]
         traffic = self.is_traffic(v["type"].get())
-        for key in ("lanes", "sat"):
+        for key in [k_ for k_, _n in self.PERIODS] + ["lanes", "sat"]:
             e = self.entries[p][key]
             if traffic and not (key == "sat" and v["rr67"].get() == "1"):
                 e.state(["!disabled"])
@@ -1730,12 +1739,15 @@ class CapacityWindow(tk.Toplevel):
                 if not traffic:
                     v[key].set("")
                 e.state(["disabled"])
-        e = self.entries[p]["cross"]
-        if traffic:
-            v["cross"].set("")
-            e.state(["disabled"])
-        else:
-            e.state(["!disabled"])
+        for key in ("cross", "demand"):
+            e = self.entries[p][key]
+            if traffic:
+                v[key].set("")
+                e.state(["disabled"])
+            else:
+                if key == "demand" and not v[key].get().strip():
+                    v[key].set("1")
+                e.state(["!disabled"])
         if hasattr(self, "satrows"):
             self.build_sat()
         if traffic and defaults and not v["lanes"].get():
@@ -2049,6 +2061,13 @@ class CapacityWindow(tk.Toplevel):
                     messagebox.showwarning("Capacity Check", "Phase %s: type its crossing length in metres, or leave "
                                            "it blank." % p, parent=self)
                     return None
+            if not self.is_traffic(v["type"].get()):
+                d = self.num(v["demand"].get() or "1")
+                if d is None or d < 1:
+                    messagebox.showwarning("Capacity Check", "Phase %s: type how often it is called, as 1 in so many "
+                                           "cycles: 1 for every cycle, 2 for every other cycle, and so on." % p,
+                                           parent=self)
+                    return None
         for p, ops in self.opposed().items():
             v = self.vars[p]
             bad = [q for q in ops if q not in self.phases or q == p]
@@ -2221,6 +2240,43 @@ class CapacityWindow(tk.Toplevel):
                 lost += fixed[k] + o["end"] - o["start"]
         for k, (_need, note) in sorted(cross.items()):
             notes.append(note)
+        # stages with no flows that run only when a pedestrian (toucan, equestrian) phase is called:
+        # the share of cycles each runs, and the cycles with and without them
+        share = {}
+        for k in fixed:
+            ds = [self.num(self.vars[p]["demand"].get() or "1", 1.0) for p in stages[k]
+                  if not self.is_traffic(self.vars[p]["type"].get())]
+            if ds and min(ds) > 1:
+                share[k] = 1.0 / min(ds)
+        if len(share) > 4 or len(share) >= n - 1:
+            share = {}
+            notes.append("Too many stages called on demand to average: every stage is taken to run every cycle.")
+        combos = []                               # (stages left out, share of cycles)
+        for left in itertools.product((False, True), repeat=len(share)):
+            out_ = {k for k, l in zip(sorted(share), left) if l}
+            pr = 1.0
+            for k in share:
+                pr *= (1 - share[k]) if k in out_ else share[k]
+            combos.append((out_, pr))
+        cases = []                                # (kept stages, their interstages, lost time, share)
+        for out_, pr in combos:
+            kept = [k for k in range(n) if k not in out_]
+            if not out_:
+                ic, lc = inter, lost
+            else:
+                ic = self.interstages([stages[k] for k in kept], notes,
+                                      [k if kept[(i + 1) % len(kept)] == (k + 1) % n else None
+                                       for i, k in enumerate(kept)])
+                lc = sum(max(0.0, it["len"] + o["start"] - o["end"]) if it["len"] > 0 else 0.0 for it in ic)
+                lc += sum(fixed[k] + o["end"] - o["start"] for k in kept if k in fixed)
+            cases.append((kept, ic, lc, pr))
+        if share:
+            lost_all = lost
+            lost = sum(lc * pr for _k, _i, lc, pr in cases)
+            for k in sorted(share):
+                notes.append("Stage %d (no flows, called by %s) runs 1 in %g cycles: the lost time is averaged over "
+                             "the cycles with and without it, %.0f s with every stage and %.1f s on average."
+                             % (k + 1, "+".join(stages[k]), round(1 / share[k], 2), lost_all, lost))
         Y = sum(ys)
         if Y <= 0:
             return {"lines": ["No flows on the phases that decide a stage."], "notes": notes, "stages": [], "phases": [],
@@ -2272,7 +2328,17 @@ class CapacityWindow(tk.Toplevel):
             notes.append("Stage%s %s given %s minimum green." % (
                 "s" if len(pinned) > 1 else "", ", ".join(str(k + 1) for k in sorted(pinned)),
                 "their" if len(pinned) > 1 else "its"))
-        tl = self.timeline(stages, inter, [geff[k] - o["end"] + o["start"] for k in range(n)])
+        shown_all = [geff[k] - o["end"] + o["start"] for k in range(n)]
+        tl = self.timeline(stages, inter, shown_all)
+        # each phase's effective green: each green period on the cycle, less the start lost time, plus
+        # the end gain; with stages on demand, the average over the cycles with and without them
+        gpav = {}
+        for kept, ic, _lc, pr in cases:
+            tlc = tl if len(kept) == n else self.timeline([stages[k] for k in kept], ic, [shown_all[k] for k in kept])
+            for p in self.phases:
+                gpav[p] = gpav.get(p, 0.0) + pr * sum(
+                    (b - a) + (0.0 if b - a >= tlc["total"] - 1e-6 else o["end"] - o["start"])
+                    for a, b in tlc["periods"].get(p, []))
         worst, prows, total_delay, xs, gs = 0.0, [], 0.0, {}, {}
         for p in self.phases:
             ks = [k for k, s in enumerate(stages) if p in s]
@@ -2280,9 +2346,7 @@ class CapacityWindow(tk.Toplevel):
             if not ks:
                 notes.append("Phase %s is in no stage." % p)
                 continue
-            # effective green: each green period on the cycle, less the start lost time, plus the end gain
-            gp = sum((b - a) + (0.0 if b - a >= tl["total"] - 1e-6 else o["end"] - o["start"])
-                     for a, b in tl["periods"].get(p, []))
+            gp = gpav.get(p, 0.0)
             gs[p] = gp
             cap = s * gp / cyc if cyc > 0 else 0
             x = q / cap if cap > 0 and q > 0 else None
@@ -2306,8 +2370,8 @@ class CapacityWindow(tk.Toplevel):
                           "%.1f" % queue if queue is not None else ("over" if x is not None else "-"),
                           "%.0f" % qm if qm is not None else ("over" if x is not None else "-")))
         prc = (0.9 / worst - 1) * 100 if worst > 0 else None
-        lines = ["Lost time L = %.0f s,  Y = %.3f,  optimum cycle = %s,  cycle used = %.0f s" % (
-                     lost, Y, "%.1f s" % opt if Y < 1 else "none", cyc),
+        lines = ["Lost time L = %s s,  Y = %.3f,  optimum cycle = %s,  cycle used = %.0f s" % (
+                     ("%.1f" % lost) if share else ("%.0f" % lost), Y, "%.1f s" % opt if Y < 1 else "none", cyc),
                  "Highest degree of saturation %.0f%%,  practical reserve capacity %s,  total delay %s" % (
                      100 * worst, "%+.0f%%" % prc if prc is not None else "-",
                      "%.1f pcu-h/h" % total_delay if worst < 1 else "- (over capacity)"),
@@ -2315,22 +2379,26 @@ class CapacityWindow(tk.Toplevel):
                                              for k, it in enumerate(inter))]
         return {"lines": lines, "notes": list(dict.fromkeys(notes)), "stages": srows, "phases": prows,
                 "worst": worst if worst > 0 and cyc > lost and fits else None, "cycle": cyc, "lost": lost,
-                "x": xs, "g": gs, "timeline": tl}
+                "x": xs, "g": gs, "timeline": tl,
+                "demand": {k: 1.0 / f for k, f in share.items()}}
 
-    def interstages(self, stages, notes):
+    def interstages(self, stages, notes, keys=None):
         """Each change of stage k to k+1: the losing phases stop at their losing delay after the
         interstage starts (0 without one); each gaining phase starts when its last intergreen from a
         losing phase is over, or at its gaining delay if later. The interstage ends when the last
-        gaining phase starts. A missing intergreen counts as 5 s."""
+        gaining phase starts. A missing intergreen counts as 5 s. keys: for a sequence with a stage
+        left out, the stage number each change's phase delays are kept under (None: no delays)."""
         n, out = len(stages), []
         for k in range(n):
             a, b = stages[k], stages[(k + 1) % n]
+            dk = keys[k] if keys else k
+            pd = (lambda kind, x: 0.0) if dk is None else (lambda kind, x, dk=dk: self.pdelay.get((dk, kind, x), 0.0))
             losers = [x for x in a if x not in b]
             gainers = [y for y in b if y not in a]
-            ends = {x: self.pdelay.get((k, "L", x), 0.0) for x in losers}
+            ends = {x: pd("L", x) for x in losers}
             starts, links = {}, []
             for y in gainers:
-                gd = self.pdelay.get((k, "G", y), 0.0)
+                gd = pd("G", y)
                 perm = []
                 for x in losers:
                     if (x, y) in self.ig:
@@ -2344,8 +2412,7 @@ class CapacityWindow(tk.Toplevel):
             length = max(list(starts.values()) + list(ends.values()) + [0.0])
             out.append({"len": length, "ends": ends, "starts": starts, "links": links,
                         "ldelay": {x: d for x, d in ends.items() if d > 0},
-                        "gdelay": {y: self.pdelay.get((k, "G", y), 0.0) for y in gainers
-                                   if self.pdelay.get((k, "G", y), 0.0) > 0}})
+                        "gdelay": {y: pd("G", y) for y in gainers if pd("G", y) > 0}})
         return out
 
     def timeline(self, stages, inter, shown):
@@ -2431,17 +2498,90 @@ class CapacityWindow(tk.Toplevel):
             messagebox.showwarning("Capacity Check", "Type the flows of the traffic phases for at least one period.",
                                    parent=self)
             return False
-        keep = self.saved()
-        keep["stages"] = self.stages.get()
-        keep["opts"] = {k: v.get() for k, v in self.opts.items()}
-        keep["phases"] = {p: {k: v[k].get() for k in v} for p, v in self.vars.items()}
-        keep["extra"] = list(self.extra)
-        keep["delays"] = [{k: row[k].get().strip() for k in ("from", "to", "phase", "delay")}
-                          for row in self.delayrows if any(row[k].get().strip() for k in ("from", "to", "phase", "delay"))]
-        keep["ig"] = {"%s>%s" % pr: var.get().strip() for pr, var in self.igvars.items() if self.ig_typed(pr)}
+        self.saved().update(self.collect())
         save_ribbon_settings(self.app.settings)
         self.mark(True)
         return True
+
+    def collect(self):
+        """Everything typed in the window, as it is kept for the drawing."""
+        return {"stages": self.stages.get(),
+                "opts": {k: v.get() for k, v in self.opts.items()},
+                "phases": {p: {k: v[k].get() for k in v} for p, v in self.vars.items()},
+                "extra": list(self.extra),
+                "delays": [{k: row[k].get().strip() for k in ("from", "to", "phase", "delay")}
+                           for row in self.delayrows
+                           if any(row[k].get().strip() for k in ("from", "to", "phase", "delay"))],
+                "ig": {"%s>%s" % pr: var.get().strip() for pr, var in self.igvars.items() if self.ig_typed(pr)}}
+
+    # ---------------------------------------------------------------- data files
+
+    DATA_KIND = "Mini Signals capacity check"
+
+    def save_data(self):
+        """Save the phases and intergreens read from the drawing, and everything typed here,
+        to a file, so the check can be opened again without the drawing or retyping."""
+        if not getattr(self, "rows", None):
+            messagebox.showwarning("Capacity Check", "Wait for the phases to be read from the drawing.", parent=self)
+            return
+        name = "Capacity Data" + (" - " + os.path.splitext(self.dwg)[0] if self.dwg else "")
+        folder = self.app.settings.get("capacity_data_folder") or self.app.settings.get("capacity_folder", "")
+        path = filedialog.asksaveasfilename(parent=self, title="Save the capacity check data", initialdir=folder or None,
+                                            initialfile=re.sub(r'[\\/:*?"<>|]', "-", name) + ".json",
+                                            defaultextension=".json",
+                                            filetypes=[("Capacity check data", "*.json"), ("All files", "*")])
+        if not path:
+            return
+        data = {"kind": self.DATA_KIND, "version": 1, "saved": time.strftime("%Y-%m-%d %H:%M"),
+                "drawing": self.dwg, "rows": self.rows, "values": self.collect()}
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1)
+        except OSError as e:
+            messagebox.showwarning("Capacity Check", "Could not write %s:\n%s" % (path, e), parent=self)
+            return
+        self.app.settings["capacity_data_folder"] = os.path.dirname(path)
+        save_ribbon_settings(self.app.settings)
+        self.status.configure(text="Saved the data to %s." % os.path.basename(path))
+
+    def open_data(self):
+        """Open a file from Save data: its phases and intergreens and everything typed take the place
+        of what is in the window, and the check is calculated again."""
+        folder = self.app.settings.get("capacity_data_folder") or self.app.settings.get("capacity_folder", "")
+        path = filedialog.askopenfilename(parent=self, title="Open capacity check data", initialdir=folder or None,
+                                          filetypes=[("Capacity check data", "*.json"), ("All files", "*")])
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            rows, values = data["rows"], data["values"]
+            if data.get("kind") != self.DATA_KIND or not isinstance(rows, list) or not isinstance(values, dict):
+                raise ValueError
+            rows = [[str(c) for c in r] for r in rows]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            messagebox.showwarning("Capacity Check", "%s is not capacity check data saved by Mini Signals%s." % (
+                os.path.basename(path), (":\n" + str(e)) if isinstance(e, OSError) else ""), parent=self)
+            return
+        dwg = next((r[1] for r in rows if r[0] == "Drawing" and len(r) > 1), "")
+        if getattr(self, "rows", None) is not None and not messagebox.askyesno(
+                "Capacity Check", "Open %s?\n\nIts phases, intergreens, flows, stages and timings (from %s, saved %s) "
+                "take the place of those in this window." % (os.path.basename(path), dwg or "an unsaved drawing",
+                                                             data.get("saved", "")), parent=self):
+            return
+        self.app.settings.setdefault("capacity", {})[dwg or "(unsaved)"] = values
+        save_ribbon_settings(self.app.settings)
+        self.app.settings["capacity_data_folder"] = os.path.dirname(path)
+        for summary, st, ptv in self.tabs.values():
+            summary.configure(text="Type the flows and press Calculate.")
+            for t in (st, ptv):
+                t.delete(*t.get_children())
+        self.fill(rows)
+        msg = "Opened %s." % os.path.basename(path)
+        if any(str(v.get(k, "")).strip() for v in values.get("phases", {}).values() for k, _n in self.PERIODS):
+            if self.calc():
+                msg = "Opened %s and calculated." % os.path.basename(path)
+        self.status.configure(text=msg + "  " + self.status.cget("text"))
 
     # ---------------------------------------------------------------- graph
 
@@ -2643,6 +2783,8 @@ class CapacityWindow(tk.Toplevel):
                 cv.create_rectangle(X(a), top, X(a + ln), y_end, fill=shade, outline="")
         cv.create_text(8, 10, text="Phase", anchor="nw", fill=t["fg"], font=bold)
         cv.create_text(40, 10, text="Type", anchor="nw", fill=t["fg"], font=bold)
+        if res.get("demand"):
+            cv.create_text(x0, y_end + 10, anchor="nw", fill=t["fg"], font=font, text=self.demand_text(res))
         # time axis
         step = 5 if T <= 100 else 10
         v = 0
@@ -2743,6 +2885,12 @@ class CapacityWindow(tk.Toplevel):
 
     # ---------------------------------------------------------------- report
 
+    def demand_text(self, res):
+        """The cycle the staging diagram shows when a stage runs only on demand."""
+        return "A cycle with every stage: %.0f s (%.0f s on average: %s)" % (
+            res["timeline"]["total"], res["cycle"], ", ".join("stage %d runs 1 in %g" % (k + 1, round(n_, 2))
+                                                             for k, n_ in sorted(res["demand"].items())))
+
     def ig_matrix(self):
         """(phases, rows) of the intergreen matrix, from losing (rows) to gaining (columns); * marks a typed value."""
         names = list(self.phases)
@@ -2769,15 +2917,19 @@ class CapacityWindow(tk.Toplevel):
                  "model the junction in LinSig or TRANSYT for the design.", 9)
         rep.heading("Phases")
         opp = self.opposed()
-        rep.table(["Phase", "Type", "AM Peak", "PM Peak", "Off Peak", "Lanes", "Sat. flow", "Crossing (m)"],
+        rep.table(["Phase", "Type", "AM Peak", "PM Peak", "Off Peak", "Lanes", "Sat. flow", "Crossing (m)", "Runs 1 in"],
                   [[p, self.vars[p]["type"].get() + (" (added)" if p in self.extra else "")] +
                    [self.vars[p][k].get() or "-" for k, _n in self.PERIODS] +
                    [self.vars[p]["lanes"].get() or "-",
                     "opposed" if p in opp else self.vars[p]["sat"].get() or "-",
-                    self.vars[p]["cross"].get() or "-"] for p in self.phases],
-                  [40, 130, 55, 55, 55, 40, 60, 70])
-        rep.para("Flows and saturation flows in pcu an hour.%s" % (
-            " Added: a phase typed here, not on the drawing." if self.extra else ""), 8.5)
+                    self.vars[p]["cross"].get() or "-",
+                    "-" if self.is_traffic(self.vars[p]["type"].get()) else (self.vars[p]["demand"].get() or "1")]
+                   for p in self.phases],
+                  [40, 110, 50, 50, 50, 40, 55, 65, 55])
+        rep.para("Flows and saturation flows in pcu an hour. Runs 1 in: how often a pedestrian, toucan or equestrian "
+                 "phase is called, in cycles (1: every cycle). A stage with no flows whose phases are all called "
+                 "less often runs only in that share of cycles, and its lost time is averaged.%s" % (
+                     " Added: a phase typed here, not on the drawing." if self.extra else ""), 8.5)
         rr = [p for p in self.phases if self.vars[p]["rr67"].get() == "1" and self.is_traffic(self.vars[p]["type"].get())]
         if rr:
             rep.heading("Saturation flows (TRL RR67)")
@@ -2867,6 +3019,8 @@ class CapacityWindow(tk.Toplevel):
             rep.para("%s: cycle %.0f s, interstages %s." % (pname, tl["total"], ", ".join(
                 "%d to %d %.0f s" % (k + 1, (k + 1) % len(tl["inter"]) + 1, ln) for k, (_a, ln) in enumerate(tl["inter"]))),
                      9, True)
+            if res.get("demand"):
+                rep.para(self.demand_text(res) + ".", 8.5)
             rep.staging(tl, rows, lambda ty: tuple(int(self.type_colour(ty, "light")[i:i + 2], 16) / 255.0
                                                     for i in (1, 3, 5)),
                         (("losing", tl["ldelay"]), ("gaining", tl["gdelay"])))
