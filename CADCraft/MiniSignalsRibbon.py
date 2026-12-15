@@ -3388,7 +3388,8 @@ class SweptPathPicker(tk.Toplevel):
         self.on_pick = on_pick
         last = dict(last or {})
         self.v = {"vehicle": last.get("vehicle", "Bus"), "body": last.get("body", "Yes"),
-                  "often": last.get("every", 10) > 0 if "every" in last else True,
+                  "often": "ends" if last.get("ends") == "Yes" else
+                           (last.get("every", 10) > 0 if "every" in last else True),
                   "block": get_setting("SweptPathBlock", "No").strip().lower() == "yes"}
         self.every = tk.IntVar(value=int(last.get("every") or 10))
         self.tiles = {}
@@ -3415,10 +3416,12 @@ class SweptPathPicker(tk.Toplevel):
                   lambda c: self.p_tracks(c, True), wide=True)
         of = ttk.LabelFrame(self, text="Vehicle outlines", padding=4)
         of.grid(row=2, column=0, sticky="ew", padx=6, pady=2)
-        self.tile(of, 0, ("often", False), "At the clicks", "At the start and each point picked",
-                  lambda c: self.p_outlines(c, False), wide=True)
-        f = self.tile(of, 1, ("often", True), "And at a spacing", "Also every so many metres driven",
-                      lambda c: self.p_outlines(c, True), wide=True)
+        self.tile(of, 0, ("often", "ends"), "Start and end only", "Where it sets off and where it stops",
+                  lambda c: self.p_outlines(c, "ends"))
+        self.tile(of, 1, ("often", False), "At the clicks", "At the start and each point picked",
+                  lambda c: self.p_outlines(c, False))
+        f = self.tile(of, 2, ("often", True), "And at a spacing", "Also every so many metres driven",
+                      lambda c: self.p_outlines(c, True))
         row = ttk.Frame(f)
         row.pack(pady=(0, 4))
         sp = ttk.Spinbox(row, from_=2, to=50, width=4, textvariable=self.every, state="readonly",
@@ -3434,7 +3437,7 @@ class SweptPathPicker(tk.Toplevel):
                   lambda c: self.p_tracks(c, True, box=True), wide=True)
         ttk.Label(self, text="Then pick the middle of the front axle at the start and the way the vehicle faces, and click\n"
                              "the points it drives through. Circles show its tightest turns: it cannot reach inside them.\n"
-                             "Type U to undo the last point, S to drive a distance straight on; Enter to finish.",
+                             "Type U to undo the last point, S to drive a distance straight on; Enter or Esc to finish.",
                   style="Hint.TLabel").grid(row=4, column=0, padx=8, pady=4, sticky="w")
         self.msg = ttk.Label(self, text="", foreground="#c0392b")
         self.msg.grid(row=5, column=0, padx=8, sticky="w")
@@ -3524,16 +3527,19 @@ class SweptPathPicker(tk.Toplevel):
             c.create_text(250, 30, text="one block", fill=THEME["accent"], font=("TkDefaultFont", 8))
 
     def p_outlines(self, c, often):
+        """A path of three clicks (circles) on a small canvas: the outlines where
+        each choice draws them."""
         fg = THEME["fg"]
-        xs = (40, 270) if not often else (40, 117, 193, 270)
-        c.create_line(20, 31, 290, 31, fill=THEME["fg_dim"], dash=(4, 3))
+        clicks = (22, 72, 124)
+        xs = {"ends": (22, 124), False: clicks, True: (22, 47, 72, 98, 124)}[often]
+        c.create_line(10, 31, 136, 31, fill=THEME["fg_dim"], dash=(4, 3))
         for x in xs:
-            self.outline(c, x, 31, 0.0, "Car", 6.0, fg, wheels=False)
-        for x in (40, 270):
+            self.outline(c, x, 31, 0.0, "Car", 3.6, fg, wheels=False)
+        for x in clicks:
             c.create_oval(x - 3, 28, x + 3, 34, outline=THEME["accent"], width=2)
-        if often:
-            c.create_line(117, 52, 193, 52, fill=THEME["accent"], arrow="both")
-            c.create_text(155, 58, text="%d m" % self.every.get(), fill=THEME["accent"], font=("TkDefaultFont", 8),
+        if often is True:
+            c.create_line(72, 52, 98, 52, fill=THEME["accent"], arrow="both")
+            c.create_text(85, 60, text="%d m" % self.every.get(), fill=THEME["accent"], font=("TkDefaultFont", 8),
                           anchor="s")
 
     def ok(self):
@@ -3545,7 +3551,8 @@ class SweptPathPicker(tk.Toplevel):
                                % self.v["vehicle"])
             return
         r = {"vehicle": self.v["vehicle"], "body": self.v["body"],
-             "every": int(self.every.get()) if self.v["often"] else 0}
+             "every": int(self.every.get()) if self.v["often"] is True else 0,
+             "ends": "Yes" if self.v["often"] == "ends" else "No"}
         want = "Yes" if self.v["block"] else "No"
         try:
             if get_setting("SweptPathBlock", "No").strip().lower() != want.lower():

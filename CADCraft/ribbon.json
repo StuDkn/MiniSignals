@@ -117,7 +117,7 @@
     {
      "text": "Swept Path",
      "cmd": "^C^C_MSSweptPath",
-     "help": "Drive a vehicle along points you click, one at a time, never turning tighter than it can; draws its wheel and body tracks",
+     "help": "Drive a vehicle along points you click, one at a time, never turning tighter than it can; draws its wheel and body tracks, with the vehicle along the path or at the start and end only. Enter or Esc to finish",
      "icon": "MSSWEPT.png",
      "size": "LargeWithoutText"
     }
@@ -323,7 +323,7 @@
     {
      "text": "Adjust Line Length",
      "cmd": "^C^C_Mrsz",
-     "help": "Pick a line to adjust its length to suit its marks and gaps",
+     "help": "Pick a line near the end to shorten, to fit its marks and gaps (broken and give way lines); a line that already fits loses one dash there. Pick each line of a double line in turn",
      "icon": "MRSZ.png",
      "size": "SmallWithoutText"
     },

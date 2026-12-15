@@ -188,5 +188,48 @@
     <SetPSLTSCALE>True</SetPSLTSCALE>
     <ScaleList>MS 1:100,100,1</ScaleList>
     <SweptPathBlock>Yes</SweptPathBlock>
+    <LoopLaneWidth>3.0</LoopLaneWidth>
+    <LoopSpeedDepth>1.8</LoopSpeedDepth>
+    <LoopSpeedSpacing>3.66</LoopSpeedSpacing>
+    <LoopsSystemD>X 39, Y 25, Z 12</LoopsSystemD>
+    <LoopsSA>SA 151, X 39, Y 25, Z 12</LoopsSA>
+    <LoopsSDE2>SD 79, X 39, Y 25, Z 12</LoopsSDE2>
+    <LoopsSDE3>SD2 159, SD1 91, X 39, Y 25, Z 12</LoopsSDE3>
+    <LoopsMOVA>IN 100, X 40</LoopsMOVA>
+    <LoopsCustom>A 40</LoopsCustom>
+    <SweptPathLayer>MS_SweptPath</SweptPathLayer>
+    <SweptPathColour>(6) Magenta</SweptPathColour>
+    <SweptPathVehicleColour>(132)</SweptPathVehicleColour>
+    <SweptPathOutlines>10</SweptPathOutlines>
+    <SweptPathTextHeight>500</SweptPathTextHeight>
+    <SPCarLength>5</SPCarLength>
+    <SPCarWidth>1.9</SPCarWidth>
+    <SPCarWheelbase>2.9</SPCarWheelbase>
+    <SPCarFrontOverhang>0.9</SPCarFrontOverhang>
+    <SPCarSteering>35</SPCarSteering>
+    <SPBusLength>12</SPBusLength>
+    <SPBusWidth>2.55</SPBusWidth>
+    <SPBusWheelbase>5.9</SPBusWheelbase>
+    <SPBusFrontOverhang>2.7</SPBusFrontOverhang>
+    <SPBusSteering>37</SPBusSteering>
+    <SPRefuseLength>10</SPRefuseLength>
+    <SPRefuseWidth>2.5</SPRefuseWidth>
+    <SPRefuseWheelbase>4.9</SPRefuseWheelbase>
+    <SPRefuseFrontOverhang>1.7</SPRefuseFrontOverhang>
+    <SPRefuseSteering>28</SPRefuseSteering>
+    <SPRigidLength>10</SPRigidLength>
+    <SPRigidWidth>2.5</SPRigidWidth>
+    <SPRigidWheelbase>6</SPRigidWheelbase>
+    <SPRigidFrontOverhang>1.4</SPRigidFrontOverhang>
+    <SPRigidSteering>34</SPRigidSteering>
+    <SPArticLength>6</SPArticLength>
+    <SPArticWidth>2.55</SPArticWidth>
+    <SPArticWheelbase>3.8</SPArticWheelbase>
+    <SPArticFrontOverhang>1.35</SPArticFrontOverhang>
+    <SPArticSteering>20.5</SPArticSteering>
+    <SPArticFifthWheel>0.6</SPArticFifthWheel>
+    <SPArticTrailerLength>13.6</SPArticTrailerLength>
+    <SPArticTrailerKingpin>1.6</SPArticTrailerKingpin>
+    <SPArticTrailerAxle>8.1</SPArticTrailerAxle>
 
 </MiniSignals>

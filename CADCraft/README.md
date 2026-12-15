@@ -80,12 +80,14 @@ and box corners instead.
 
 **Swept Path** (`MSSweptPath`, Signals tab, next to Signal Visibility) is a basic low-speed check that a vehicle fits a turn.
 A window of pictures sets the vehicle (car, bus, refuse vehicle, rigid HGV or articulated HGV), the tracks (wheels
-only, or wheels and body corners), how often the outline is drawn, and **Draw as** separate lines
+only, or wheels and body corners), where the vehicle outline is drawn (start and end only, at the
+clicks, or at the clicks and a spacing), and **Draw as** separate lines
 or one block. Pick the middle of the front axle at the start and the way the vehicle faces, then
 click the points it drives through. Grey circles show its tightest turns left and right: a point
 inside them cannot be reached and is refused. A point within the turning limit is reached on one
 steady turn; one further round is reached at full lock, then straight. Type `U` to undo a point,
-`S` to drive a distance straight on, and Enter to finish. The rear axle follows the front one
+`S` to drive a distance straight on, and Enter or Esc to finish: Esc finishes it the same way, so it
+still gets its end outline and becomes one block when that is chosen. The rear axle follows the front one
 wheelbase behind. The articulated HGV is a tractor unit and a semi-trailer: the trailer turns on
 the kingpin over the fifth wheel and its axles follow the kingpin the same way. Its tracks add the
 trailer's wheels and corners, the note gives the trailer's settled inside radius, and the command

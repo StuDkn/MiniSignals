@@ -1039,11 +1039,13 @@
 ;; (linetype mark repeat) in metres at scale 1
 (setq *ms-lt-pat* '(("4-2" 4 6) ("6-3" 6 9) ("1-5" 1 6) ("1-1" 1 2) ("2-4" 2 6) ("1-3" 1 4)
                     ("2-7" 2 9) ("3-6" 3 9) ("600-300" 0.6 0.9) ("300-150" 0.3 0.45)
-                    ("TRAM2" 0.1 2.0)))
+                    ("TRAM2" 0.1 2.0) ("GIVEWAY" 0.6 0.9) ("5-5" 0.5 1.0)))
 (defun ms-lt-total (lt len sc / r d p)
   (if (setq r (assoc (strcase lt) *ms-lt-pat*))
     (progn (setq d (cadr r) p (caddr r))
-           (+ (* (fix (/ (- len (* sc d)) (* sc p))) (* sc p)) (* sc d))))
+           ;; 1 mm short still counts as a whole repeat, so a line already the
+           ;; right length (give or take rounding) keeps its last dash
+           (+ (* (fix (+ (/ (- len (* sc d)) (* sc p)) (/ 0.001 p))) (* sc p)) (* sc d))))
 )
 
 (defun ms-ltype-of (e / v)
@@ -1051,16 +1053,32 @@
   (if v v (cdr (assoc 6 (tblsearch "LAYER" (cdr (assoc 8 (entget e)))))))
 )
 
-(defun ms-fix-length (e pick scale / v)
-  (setq v (ms-lt-total (ms-ltype-of e) (ms-curve-length e) scale))
+(defun ms-fix-length (e pick scale step / v r len)
+  (setq len (ms-curve-length e) v (ms-lt-total (ms-ltype-of e) len scale))
+  ;; step (Mrsz): a line already the right length loses one mark and gap at
+  ;; the end picked, down to a single mark
+  (if (and v step (<= (abs (- v len)) (* 0.001 scale))
+           (setq r (assoc (strcase (ms-ltype-of e)) *ms-lt-pat*))
+           (> (- v (* scale (caddr r))) (* scale (cadr r) 0.5)))
+    (setq v (- v (* scale (caddr r)))))
   (if v
     (progn
-      (if (> v 0) (command "_.lengthen" "_total" v (list e pick) ""))
+      (if (and (> v 0) (> (abs (- v len)) (* 0.001 scale)))
+        (command "_.lengthen" "_total" v (list e (ms-pick-end e pick)) ""))
       (ms-plinegen e)
       (if (> L_Scale 0) (command "_.chprop" e "" "_S" scale ""))
       T)
     (progn (alert "No matching Linetypes!") nil))
 )
+
+;; the end of a line or polyline on the side of pick, measured along it (arcs
+;; included): LENGTHEN changes the end nearest its pick in a straight line,
+;; which on a bending line can be the far end, so it is given the end itself
+(defun ms-pick-end (e pick / segs u)
+  (setq segs (ms-al-segs e) u (car (ms-lt-param segs (ms-2d pick))))
+  (if (< (ms-al-chain segs u) (/ (ms-curve-length e) 2.0))
+    (ms-start-point e)
+    (ms-end-point e)))
 
 ;; draw a lining polyline, then round its length to the linetype pattern
 (defun Draw_Lt (a b / z prev-ent scale)
@@ -1075,7 +1093,7 @@
     (if (not z) (progn (setq z T) (vl-cmdf "w" (ms-lw scale) (ms-lw scale))))
   )
   (if (not (eq prev-ent (entlast)))
-    (progn (ms-fix-length (entlast) (getvar "lastpoint") scale)
+    (progn (ms-fix-length (entlast) (getvar "lastpoint") scale nil)
            (if *ms-lcol* (command "_.chprop" (entlast) "" "_C" *ms-lcol* ""))))
   (princ)
 )
@@ -1194,11 +1212,14 @@
 )
 
 ;; adjust line length
+;; one line at a time: each line of a double (give way, broken lines) is
+;; picked and rounded on its own, at the end picked; a line already the right
+;; length loses one mark and gap there, so each pick takes a dash off
 (defun c:Mrsz (/ es scale)
   (setq scale (ReturnScale))
   (while (setq es (entsel "\nSelect *line: "))
     (if (member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE"))
-      (ms-fix-length (car es) (cadr es) scale)))
+      (ms-fix-length (car es) (cadr es) scale T)))
   (princ)
 )
 
@@ -6302,7 +6323,7 @@
   (if *ms-sp-body*
     (foreach i (if tp '(0 1 8 9 10 11) '(0 1 2 3))
       (setq ents (cons (ms-sp-pl (mapcar (function (lambda (x) (nth i x))) tr) nil "300-150") ents))))
-  (setq ents (append (ms-sp-outline f a tp) ents))
+  (if (not *ms-sp-ends*) (setq ents (append (ms-sp-outline f a tp) ents)))
   (list (list f r run (cadr route) tp) (vl-remove nil ents) mx art))
 (defun ms-sp-angdiff (a b / d)
   (setq d (- a b))
@@ -6310,7 +6331,36 @@
   (while (< d (- pi)) (setq d (+ d (* 2 pi))))
   d)
 
-(defun ms-sp-trap (msg) (setq *ms-sp-col* nil) (ms-sp-unguide) (trap1 msg))
+;; Esc while the points are being picked finishes the swept path as Enter
+;; does (the end outline, the block, the note); then the usual tidy up
+(defun ms-sp-trap (msg)
+  (setq *ms-sp-col* nil)
+  (ms-sp-unguide)
+  (if (and *ms-sp-run* (wcmatch (strcase msg) "*CANCEL*,*QUIT*,*EXIT*,*BREAK*"))
+    (ms-sp-finish))
+  (setq *ms-sp-run* nil)
+  (trap1 msg))
+
+;; finish: with Start and end only, the outline where the vehicle stops; then
+;; everything into one block if asked, and the summary.
+;; *ms-sp-run* is (vn p0 all hist st mx art).
+(defun ms-sp-finish (/ vn p0 all hist st mx art)
+  (setq vn (nth 0 *ms-sp-run*) p0 (nth 1 *ms-sp-run*) all (nth 2 *ms-sp-run*) hist (nth 3 *ms-sp-run*)
+        st (nth 4 *ms-sp-run*) mx (nth 5 *ms-sp-run*) art (nth 6 *ms-sp-run*) *ms-sp-run* nil)
+  (ms-sp-unguide)
+  (if (and *ms-sp-ends* hist)
+    (setq all (append (ms-sp-outline (car st) (angle (cadr st) (car st)) (nth 4 st)) all)))
+  (foreach x hist (setq all (append (cadr x) all)))
+  (setq all (vl-remove-if-not (function (lambda (e) (and e (entget e)))) all))
+  (if (and all (= (ms-spo "block" (ms-getd "SweptPathBlock" "No")) "Yes"))
+    (ms-combine all p0 0.0))
+  (princ (strcat "\nSwept path: " vn ", " (ms-cr-m (caddr st)) " driven, steering up to "
+                 (rtos (ms-deg mx) 2 0) " of " (rtos (nth 5 (ms-sp-vehicle vn)) 2 0)
+                 " degrees"
+                 (if (ms-sp-artic) (strcat ", trailer at up to " (rtos (ms-deg art) 2 0) " degrees to the tractor") "")
+                 ". A basic low speed check: not a substitute for full swept path software."))
+  (if (> art (/ pi 2))
+    (princ "\nThe trailer folded past 90 degrees to the tractor: a real one would jack-knife. Take the turn wider.")))
 
 ;; turning radii of the scaled vehicle v: (kerb-to-kerb wall-to-wall).
 ;; Kerb to kerb is the path of the outer front wheel, taken at the full body
@@ -6358,9 +6408,9 @@
     (entlast))
   (list (mk l1 j1) (mk l2 j2)))
 
-(defun c:MSSweptPath (/ vn p0 p1 h st hist all pt res pts mx art used done ok ent v0 tp0)
+(defun c:MSSweptPath (/ vn p0 p1 h st hist all pt res pts mx art used done ok ent v0 tp0 k)
   (oldstuff)
-  (setq *error* ms-sp-trap)
+  (setq *error* ms-sp-trap *ms-sp-run* nil)
   (ms-sp-unguide)
   (setq *ms-sp-o* *MS-SP-OPTS* *MS-SP-OPTS* nil)
   (setq vn (cdr (assoc "vehicle" *ms-sp-o*)))
@@ -6368,12 +6418,17 @@
     (progn (initget "Car Bus Refuse Rigid Artic")
            (setq vn (getkword "\nVehicle [Car/Bus/Refuse/Rigid/Artic] <Bus>: "))))
   (if (not (assoc vn *ms-sp-vehicles*)) (setq vn "Bus"))
+  (if (null *ms-sp-o*)                       ; typed, not from the ribbon's picture window
+    (progn (initget "Along Ends")
+           (setq k (getkword "\nVehicle outlines along the path, or at the start and end only [Along/Ends] <Along>: "))
+           (if (= k "Ends") (setq *ms-sp-o* (list (cons "ends" "Yes"))))))
   (setq *ms-sp-v* (ms-sp-vehicle vn)
         *ms-sp-every* (* (ms-scale) (ms-spo "every" (ms-num "SweptPathOutlines" 10.0)))
         *ms-sp-body* (/= (ms-spo "body" "Yes") "No")
+        *ms-sp-ends* (= (ms-spo "ends" "No") "Yes")
         *ms-sp-layer* (ms-getd "SweptPathLayer" "MS_SweptPath")
         *ms-sp-glayer* (strcat *ms-sp-layer* "_Guides"))
-  (if (<= *ms-sp-every* 0) (setq *ms-sp-every* 1e99))
+  (if (or *ms-sp-ends* (<= *ms-sp-every* 0)) (setq *ms-sp-every* 1e99))
   (cond
     ((or (<= (nth 3 *ms-sp-v*) 0) (<= (nth 5 *ms-sp-v*) 0) (>= (nth 5 *ms-sp-v*) 80)
          (< (- (nth 1 *ms-sp-v*) (nth 3 *ms-sp-v*) (nth 4 *ms-sp-v*)) 0)
@@ -6408,6 +6463,7 @@
          (princ (strcat "\n" vn ": tightest turn of the front axle " (ms-cr-m *ms-sp-rmin*) " radius ("
                         (rtos (nth 5 (ms-sp-vehicle vn)) 2 0) " degree lock). The circles show where it cannot reach."))
          (while (not done)
+           (setq *ms-sp-run* (list vn p0 all hist st mx art))
            (ms-sp-guide (car st) (cadddr st))
            (initget "Undo Straight")
            (setq pt (getpoint (car st) "\nNext point for the front axle [Undo/Straight] <finish>: "))
@@ -6431,17 +6487,8 @@
                  (setq ok *ms-sp-next* res (ms-sp-drive st pts))
                  (setq hist (cons (list st (cadr res) ok) hist)
                        st (car res) mx (max mx (caddr res)) art (max art (cadddr res))))))))
-         (ms-sp-unguide)
-         (foreach x hist (setq all (append (cadr x) all)))
-         (if (and all (= (ms-spo "block" (ms-getd "SweptPathBlock" "No")) "Yes"))
-           (ms-combine all p0 0.0))
-         (princ (strcat "\nSwept path: " vn ", " (ms-cr-m (caddr st)) " driven, steering up to "
-                        (rtos (ms-deg mx) 2 0) " of " (rtos (nth 5 (ms-sp-vehicle vn)) 2 0)
-                        " degrees"
-                        (if (ms-sp-artic) (strcat ", trailer at up to " (rtos (ms-deg art) 2 0) " degrees to the tractor") "")
-                        ". A basic low speed check: not a substitute for full swept path software."))
-         (if (> art (/ pi 2))
-           (princ "\nThe trailer folded past 90 degrees to the tractor: a real one would jack-knife. Take the turn wider."))))))
+         (setq *ms-sp-run* (list vn p0 all hist st mx art))
+         (ms-sp-finish)))))
   (oldback))
 
 (princ (strcat "\nMini Signals " *MS-VERSION* " loaded."))
