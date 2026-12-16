@@ -372,7 +372,25 @@ class Bridge:
             if r.get("id") == self.i:
                 return r
 
-    def tool(self, name, **args):
+    # the bridge's connection to CADCraft was dropped (Windows aborts or resets an idle one:
+    # os error 10053 or 10054) and the call's reply lost
+    LOST = re.compile(r"connection was aborted|connection was reset|connection reset|broken pipe|reply was lost|"
+                      r"os error 1005[34]|bridge closed", re.I)
+
+    def tool(self, name, retry=False, **args):
+        """Call a CADCraft tool. retry: the call only reads, or doing it twice does no harm, so
+        when the connection was lost, start the bridge again and make it once more."""
+        try:
+            return self._tool(name, args)
+        except (RuntimeError, ConnectionError, OSError) as e:
+            if not (retry and self.LOST.search(str(e))):
+                raise
+            self.close()
+            self.p = None
+            time.sleep(0.3)
+            return self._tool(name, args)
+
+    def _tool(self, name, args):
         if self.p is None or self.p.poll() is not None:
             self._start()
         r = self._rpc("tools/call", {"name": name, "arguments": args})
@@ -387,12 +405,15 @@ class Bridge:
         except ValueError:
             return txt
 
-    def lisp(self, code):
-        return self.tool("execute", command="lisp", params={"code": code})
+    def lisp(self, code, retry=False):
+        return self.tool("execute", retry=retry, command="lisp", params={"code": code})
 
     def close(self):
         if self.p:
-            self.p.terminate()
+            try:
+                self.p.terminate()
+            except OSError:
+                pass
 
 
 class Runner:
@@ -426,7 +447,7 @@ class Runner:
     def prepare(self):
         b = self.bridge
         try:
-            v = b.lisp('(if (and (boundp (quote c:Mpri)) c:Mpri) "Y" "N")')
+            v = b.lisp('(if (and (boundp (quote c:Mpri)) c:Mpri) "Y" "N")', retry=True)
         except RuntimeError as e:
             if "already running" not in str(e):
                 raise
@@ -1592,18 +1613,29 @@ class CapacityWindow(tk.Toplevel):
         runner = self.app.runner
 
         def job():
-            runner.bridge.tool("cancel")
-            runner.prepare()
             try:
-                os.remove(path)
-            except OSError:
-                pass
-            r = runner.bridge.lisp("(ms-cap-run)")
-            if isinstance(r, dict) and r.get("error"):
-                raise RuntimeError("Capacity check: " + r["error"])
+                runner.bridge.tool("cancel", retry=True)
+                runner.prepare()
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                r = runner.bridge.lisp("(ms-cap-run)", retry=True)
+                if isinstance(r, dict) and r.get("error"):
+                    raise RuntimeError("Capacity check: " + r["error"])
+            except Exception as e:
+                self.after(0, lambda e=e: self.read_failed(e))
+                raise
             rows = read_csv_rows(path)
             self.after(0, lambda: self.fill(rows))
         runner.submit(job, "Read the phases for the capacity check")
+
+    def read_failed(self, e):
+        """The phases could not be read from the drawing: say so, and let them be typed instead."""
+        if not self.winfo_exists():
+            return
+        self.status.configure(text="Could not read the phases from the drawing (%s). Add phases here, or close "
+                                   "this window and open it again to read them." % str(e)[:160])
 
     def is_traffic(self, ty):
         return not any(k in ty for k in self.NOT_TRAFFIC)
@@ -2521,8 +2553,9 @@ class CapacityWindow(tk.Toplevel):
     def save_data(self):
         """Save the phases and intergreens read from the drawing, and everything typed here,
         to a file, so the check can be opened again without the drawing or retyping."""
-        if not getattr(self, "rows", None):
-            messagebox.showwarning("Capacity Check", "Wait for the phases to be read from the drawing.", parent=self)
+        if not self.phases:
+            messagebox.showwarning("Capacity Check", "There are no phases to save: add them here, or wait for them "
+                                   "to be read from the drawing.", parent=self)
             return
         name = "Capacity Data" + (" - " + os.path.splitext(self.dwg)[0] if self.dwg else "")
         folder = self.app.settings.get("capacity_data_folder") or self.app.settings.get("capacity_folder", "")
@@ -2533,7 +2566,7 @@ class CapacityWindow(tk.Toplevel):
         if not path:
             return
         data = {"kind": self.DATA_KIND, "version": 1, "saved": time.strftime("%Y-%m-%d %H:%M"),
-                "drawing": self.dwg, "rows": self.rows, "values": self.collect()}
+                "drawing": self.dwg, "rows": self.rows or [["Drawing", self.dwg]], "values": self.collect()}
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=1)
@@ -3055,7 +3088,7 @@ class CapacityWindow(tk.Toplevel):
         no stage boxes, (None, reason) when it could not be drawn."""
         bridge = self.app.runner.bridge
         try:
-            v = str(bridge.lisp(self.STAGE_BOXES).get("value") or "")
+            v = str(bridge.lisp(self.STAGE_BOXES, retry=True).get("value") or "")
         except Exception as e:
             return None, "CADCraft could not be reached (%s)" % e
         m_ = re.match(r'\("([^"]*)"', v)
@@ -3073,12 +3106,12 @@ class CapacityWindow(tk.Toplevel):
             args["height"] = max(16, int(width * (win[1][1] - win[0][1]) / (win[1][0] - win[0][0])))
         try:
             if ctab.upper() != "MODEL":
-                bridge.tool("execute", command="layout.set", params={"name": "Model"})
+                bridge.tool("execute", retry=True, command="layout.set", params={"name": "Model"})
             try:
-                bridge.tool("render", **args)
+                bridge.tool("render", retry=True, **args)
             finally:
                 if ctab and ctab.upper() != "MODEL":
-                    bridge.tool("execute", command="layout.set", params={"name": ctab})
+                    bridge.tool("execute", retry=True, command="layout.set", params={"name": ctab})
             with open(args["path"], "rb") as f:
                 data = f.read()
             os.remove(args["path"])
