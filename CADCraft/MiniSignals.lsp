@@ -202,8 +202,12 @@
 ;; length of a LINE or LWPOLYLINE, arcs included (replaces vla-get-length)
 (defun ms-curve-length (e / d pts bul tot i p1 p2 c b th)
   (setq d (entget e) tot 0.0)
-  (if (= (cdr (assoc 0 d)) "LINE")
-    (distance (cdr (assoc 10 d)) (cdr (assoc 11 d)))
+  (cond
+   ((= (cdr (assoc 0 d)) "LINE")
+    (distance (cdr (assoc 10 d)) (cdr (assoc 11 d))))
+   ((= (cdr (assoc 0 d)) "ARC")
+    (* (cdr (assoc 40 d)) (ms-arc-sweep (cdr (assoc 50 d)) (cdr (assoc 51 d)))))
+   (T
     (progn
       (setq pts '() bul '())
       (foreach x d
@@ -223,12 +227,119 @@
         (setq i (1+ i))
       )
       tot
-    )
+    ))
   )
 )
+;; an arc's sweep from start angle a1 anticlockwise to a2, 0 to 2 pi
+(defun ms-arc-sweep (a1 a2 / s)
+  (setq s (rem (- a2 a1) (* 2 pi)))
+  (if (< s 0) (setq s (+ s (* 2 pi))))
+  (if (<= s 1e-12) (+ s (* 2 pi)) s))
 
-(defun ms-start-point (e) (car (ms-pline-pts e)))
-(defun ms-end-point (e) (last (ms-pline-pts e)))
+(defun ms-start-point (e / d)
+  (setq d (entget e))
+  (if (= (cdr (assoc 0 d)) "ARC")
+    (ms-2d (polar (cdr (assoc 10 d)) (cdr (assoc 50 d)) (cdr (assoc 40 d))))
+    (car (ms-pline-pts e))))
+(defun ms-end-point (e / d)
+  (setq d (entget e))
+  (if (= (cdr (assoc 0 d)) "ARC")
+    (ms-2d (polar (cdr (assoc 10 d)) (cdr (assoc 51 d)) (cdr (assoc 40 d))))
+    (last (ms-pline-pts e))))
+
+;; Set the length of a line, arc or open polyline to len by moving the end
+;; nearest pt (CADCraft's LENGTHEN will not change a polyline whose end
+;; segment is an arc). A polyline is trimmed back through its vertices, or its
+;; end segment carried on: straight on, or round its arc.
+(defun ms-set-length (e len pt / d typ atend del r)
+  (setq d (entget e) typ (cdr (assoc 0 d))
+        atend (< (distance (ms-2d pt) (ms-end-point e)) (distance (ms-2d pt) (ms-start-point e)))
+        del (- len (ms-curve-length e)))
+  (cond
+    ((= typ "LINE")
+     (if atend
+       (entmod (subst (cons 11 (polar (cdr (assoc 10 d)) (angle (cdr (assoc 10 d)) (cdr (assoc 11 d))) len))
+                      (assoc 11 d) d))
+       (entmod (subst (cons 10 (polar (cdr (assoc 11 d)) (angle (cdr (assoc 11 d)) (cdr (assoc 10 d))) len))
+                      (assoc 10 d) d))))
+    ((= typ "ARC")
+     (setq r (cdr (assoc 40 d)))
+     (if (>= (/ len r) (- (* 2 pi) 1e-6))
+       (princ "\nThe arc would close on itself: not lengthened.")
+       (if atend
+         (entmod (subst (cons 51 (+ (cdr (assoc 50 d)) (/ len r))) (assoc 51 d) d))
+         (entmod (subst (cons 50 (- (cdr (assoc 51 d)) (/ len r))) (assoc 50 d) d)))))
+    ((= typ "LWPOLYLINE") (ms-pl-set-end e del atend)))
+  (entupd e))
+
+;; a polyline's vertices as (point bulge start-width end-width), and back
+(defun ms-pl-verts (d / out v)
+  (foreach x d
+    (cond ((= (car x) 10) (if v (setq out (cons v out))) (setq v (list (ms-2d (cdr x)) 0.0 nil nil)))
+          ((and v (= (car x) 42)) (setq v (list (car v) (cdr x) (caddr v) (cadddr v))))
+          ((and v (= (car x) 40)) (setq v (list (car v) (cadr v) (cdr x) (cadddr v))))
+          ((and v (= (car x) 41)) (setq v (list (car v) (cadr v) (caddr v) (cdr x))))))
+  (if v (setq out (cons v out)))
+  (reverse out))
+;; the polyline e (entget d) with its vertices replaced by vs
+(defun ms-pl-put (e d vs / head)
+  (foreach x d
+    (if (and (not (member (car x) '(10 40 41 42 91))) (not (assoc 10 (list x))))
+      (setq head (cons x head))))
+  (setq head (reverse head))
+  (setq head (subst (cons 90 (length vs)) (assoc 90 head) head))
+  (entmod (append head
+                  (apply 'append
+                         (mapcar '(lambda (v) (append (list (cons 10 (car v)))
+                                                      (if (caddr v) (list (cons 40 (caddr v))))
+                                                      (if (cadddr v) (list (cons 41 (cadddr v))))
+                                                      (list (cons 42 (cadr v)))))
+                                 vs)))))
+;; the vertices the other way round: each bulge moves to the vertex before and
+;; changes sign, and the widths swap
+(defun ms-pl-reverse (vs / pts)
+  (setq pts (reverse vs))
+  (mapcar '(lambda (v n) (list (car v) (- (cadr n)) (cadddr n) (caddr n)))
+          pts (append (cdr pts) (list (list nil 0.0 nil nil)))))
+;; the length of a segment from p1 (bulge b) to p2
+(defun ms-seg-len (p1 p2 b / c th)
+  (setq c (distance p1 p2))
+  (if (< (abs b) 1e-9) c
+    (progn (setq th (* 4.0 (abs (atan b)))) (/ (* c th) (* 2.0 (sin (/ th 2.0))))))))
+;; the radius of that segment's arc
+(defun ms-seg-rad (p1 p2 b) (/ (distance p1 p2) (* 2.0 (sin (* 2.0 (abs (atan b)))))))
+;; the point at distance l along that segment from p1 (straight on past p2, or
+;; round its arc), and the bulge from p1 to it
+(defun ms-seg-at (p1 p2 b l / th r cen sl)
+  (if (< (abs b) 1e-9)
+    (list (polar p1 (angle p1 p2) l) 0.0)
+    (progn
+      (setq th (* 4.0 (atan b)) r (ms-seg-rad p1 p2 b)
+            cen (polar p1 (- (+ (angle p1 p2) (if (> th 0) (/ pi 2) (/ pi -2))) (/ th 2.0)) r)
+            sl (* (/ l r) (if (> th 0) 1.0 -1.0)))
+      (list (ms-2d (polar cen (+ (angle cen p1) sl) r)) (/ (sin (/ sl 4.0)) (cos (/ sl 4.0)))))))
+;; move a polyline's end (atend, else its start) del along it: back (del < 0)
+;; through its vertices, or on (del > 0) along its end segment
+(defun ms-pl-set-end (e del atend / d vs n p1 pe b l q)
+  (setq d (entget e) vs (ms-pl-verts d))
+  (if (not atend) (setq vs (ms-pl-reverse vs)))
+  ;; whole end segments trimmed off
+  (while (and (< del 0) (> (length vs) 2)
+              (<= (setq l (ms-seg-len (car (nth (- (length vs) 2) vs)) (car (last vs))
+                                      (cadr (nth (- (length vs) 2) vs))))
+                  (- del)))
+    (setq del (+ del l) vs (reverse (cdr (reverse vs)))))
+  (setq n (length vs) p1 (nth (- n 2) vs) pe (last vs) b (cadr p1)
+        l (ms-seg-len (car p1) (car pe) b))
+  (if (and (> (abs b) 1e-9) (>= (/ (+ l del) (ms-seg-rad (car p1) (car pe) b)) (- (* 2 pi) 1e-6)))
+    (princ "\nThe end arc would close on itself: not lengthened.")
+    (progn
+      (setq q (ms-seg-at (car p1) (car pe) b (max 0.0 (+ l del))))
+      (setq vs (append (reverse (cddr (reverse vs)))
+                       (list (list (car p1) (cadr q) (caddr p1) (cadddr p1))
+                             (list (car q) 0.0 (caddr pe) (cadddr pe)))))
+      (if (not atend) (setq vs (ms-pl-reverse vs)))
+      (ms-pl-put e d vs))))
 
 ;; set PLINEGEN on a lightweight polyline (replaces PEDIT Ltype gen)
 (defun ms-plinegen (e / d f)
@@ -1064,7 +1175,7 @@
   (if v
     (progn
       (if (and (> v 0) (> (abs (- v len)) (* 0.001 scale)))
-        (command "_.lengthen" "_total" v (list e (ms-pick-end e pick)) ""))
+        (ms-set-length e v (ms-pick-end e pick)))
       (ms-plinegen e)
       (if (> L_Scale 0) (command "_.chprop" e "" "_S" scale ""))
       T)
@@ -1075,10 +1186,15 @@
 ;; included): LENGTHEN changes the end nearest its pick in a straight line,
 ;; which on a bending line can be the far end, so it is given the end itself
 (defun ms-pick-end (e pick / segs u)
-  (setq segs (ms-al-segs e) u (car (ms-lt-param segs (ms-2d pick))))
-  (if (< (ms-al-chain segs u) (/ (ms-curve-length e) 2.0))
-    (ms-start-point e)
-    (ms-end-point e)))
+  (if (= (cdr (assoc 0 (entget e))) "ARC")
+    (if (< (distance (ms-2d pick) (ms-start-point e)) (distance (ms-2d pick) (ms-end-point e)))
+      (ms-start-point e)
+      (ms-end-point e))
+    (progn
+      (setq segs (ms-al-segs e) u (car (ms-lt-param segs (ms-2d pick))))
+      (if (< (ms-al-chain segs u) (/ (ms-curve-length e) 2.0))
+        (ms-start-point e)
+        (ms-end-point e)))))
 
 ;; draw a lining polyline, then round its length to the linetype pattern
 (defun Draw_Lt (a b / z prev-ent scale)
@@ -1215,11 +1331,20 @@
 ;; one line at a time: each line of a double (give way, broken lines) is
 ;; picked and rounded on its own, at the end picked; a line already the right
 ;; length loses one mark and gap there, so each pick takes a dash off
-(defun c:Mrsz (/ es scale)
+(defun c:Mrsz (/ es scale l0 typ)
   (setq scale (ReturnScale))
-  (while (setq es (entsel "\nSelect *line: "))
-    (if (member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE"))
-      (ms-fix-length (car es) (cadr es) scale T)))
+  (while (setq es (entsel "\nSelect a line, polyline or arc near the end to shorten: "))
+    (setq typ (cdr (assoc 0 (entget (car es)))))
+    (cond
+      ((not (member typ '("LWPOLYLINE" "LINE" "ARC")))
+       (princ (strcat "\nThat is a " typ ": pick a line, polyline or arc.")))
+      ((and (= typ "LWPOLYLINE") (= 1 (logand 1 (cdr (assoc 70 (entget (car es)))))))
+       (princ "\nThat polyline is closed: it has no end to shorten."))
+      (T
+       (setq l0 (ms-curve-length (car es)))
+       (if (ms-fix-length (car es) (cadr es) scale T)
+         (princ (strcat "\nLength " (rtos (/ l0 scale) 2 2) " m, now "
+                        (rtos (/ (ms-curve-length (car es)) scale) 2 2) " m (" (ms-ltype-of (car es)) ")."))))))
   (princ)
 )
 
