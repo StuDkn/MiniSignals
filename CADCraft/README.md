@@ -131,9 +131,9 @@ Each kind of sign has a size in Settings, as a percentage of the normal size: Si
 Temporary, Advisory and Traffic Management (Signs page) and box signs (Signals page). It applies to signs as they are placed, not to ones
 already on the drawing. Cones and barriers are not changed.
 
-## Safety at Street Works
+## Street Works
 
-**Street Works Layout** (`MSStreetWorks`, Safety at Street Works tab) draws one of four layouts of
+**Street Works Layout** (`MSStreetWorks`, Street Works tab) draws one of four layouts of
 *Safety at Street Works and Road Works, A Code of Practice* (2013) along a kerb: the basic layout
 with a works vehicle (page 21), traffic control by give and take (page 57), by priority signs
 (page 59) and by portable traffic signals (page 65). A window picks the layout from a picture of
@@ -164,7 +164,7 @@ traffic goes. The signs are drawn at the Settings sizes for their kind of sign, 
 typed in the window for this layout only (Settings are not changed); cones, barriers and signals keep
 their real size.
 
-**Dual Carriageway Layout** (`MSDualWorks`, Safety at Street Works tab) draws the book's lane
+**Dual Carriageway Layout** (`MSDualWorks`, Street Works tab) draws the book's lane
 closures on an all-purpose dual carriageway of 40 mph or less: works in the right lane, beside the
 central reserve (page 41), or works in the left lane with a guide island (page 42). Its window has a
 picture of each, and the table's dual carriageway row (D starts at 275 m, as in the book). Select the
@@ -178,6 +178,34 @@ closed by a taper T with Keep Right signs. Road Works Ahead at D, Right or Left 
 Plate block for 100, 200 or 500 yds, otherwise a plate drawn with its distance), and Road Works with
 the End plate at E stand on both the verge and the central reserve. The command line warns when
 less than 3 m is left past the works or the island.
+
+**Shuttle Works** (`MSShuttle`, Street Works tab) draws section 10 of the *ARTSM Guidance on the
+Use of Portable Signals* (page 17): 2-way shuttle works under portable signals, with one signal for
+each approach as drawn, or two. It sizes the tapers and signs like Street Works Layout, puts a
+WAIT HERE sign before each signal and a barrier after the works, and can draw the all red
+clearance distance between the WAIT HERE signs and the datum distances to a datum point at the
+middle of the works, for setting the controller's clearance times.
+
+**Shuttle Works with Pedestrian Crossing** (`MSShuttleWorks`, Street Works tab) draws section 14 of
+the *ARTSM Guidance on the Use of Portable Signals* (page 33): 2-way shuttle works on a single
+carriageway under portable signals, with a signalled pedestrian crossing at the start of the coned
+area (as the guidance draws it) or at its end. The window has a picture of each, the crossing width W
+(typically 3 to 4 m, 2.4 m to 10 m), the WAIT HERE distance before the signals (3 m at least), and the
+same road, width column and lamps as Street Works Layout; the tapers are at 45 degrees. It draws the
+crossing as a pale green band across the carriageway with traffic barriers across the closed lane on
+either side, two signals for each approach (a primary at the stop point and a secondary across the
+road), a pedestrian signal and push button behind each kerb at the ends of the crossing, and a WAIT
+HERE sign before each signal; the advance signs of Safety at Street Works page 65 can be added at D
+and E. It warns above 30 mph, when the crossing is outside 2.4 m to 10 m wide or more than 15 m from
+the primary signal, and when the WAIT HERE signs are less than 3 m before the signals.
+
+**Stand-Alone Pedestrian Crossing** (`MSPedCrossing`, Street Works tab) draws section 13 of the
+ARTSM guidance (page 29) at a point picked on a kerb: the crossing W wide from kerb to kerb, two
+vehicle signals for each approach (at least 2.5 m before it, facing each other across the road), a
+pedestrian signal and push button at each end, the pedestrian WAIT HERE sign (7011.2) 3 m to 10 m
+before it and Signals Ahead (543) before that. The Marked picture adds the stop lines and studs of
+ARTSM 13.8 (zig-zags are not drawn). It warns above 30 mph and when W or the distances are outside
+the guidance.
 
 ## Tables and schedules
 

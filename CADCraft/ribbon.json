@@ -1804,7 +1804,7 @@
   ]
  },
  {
-  "name": "Safety at Street Works",
+  "name": "Street Works",
   "rows": [
    [
     {
@@ -1819,6 +1819,27 @@
      "cmd": "^C^C_MSDualWorks",
      "help": "Draw a lane closure on a dual carriageway of 40 mph or less from Safety at Street Works and Road Works (2013), pages 41 and 42, along a kerb",
      "icon": "MSDUALWORKS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Shuttle Works",
+     "cmd": "^C^C_MSShuttle",
+     "help": "Draw 2-way shuttle works with portable signals and the clearance distances (ARTSM Guidance on the Use of Portable Signals, page 17) along a kerb",
+     "icon": "MSSHUTTLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Shuttle Works with Pedestrian Crossing",
+     "cmd": "^C^C_MSShuttleWorks",
+     "help": "Draw 2-way shuttle works with portable signals and a pedestrian crossing (ARTSM Guidance on the Use of Portable Signals, page 33) along a kerb",
+     "icon": "MSSHUTTLEWORKS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stand-Alone Pedestrian Crossing",
+     "cmd": "^C^C_MSPedCrossing",
+     "help": "Draw a stand-alone pedestrian crossing with portable signals (ARTSM Guidance on the Use of Portable Signals, page 29) at a point on a kerb",
+     "icon": "MSPEDCROSSING.png",
      "size": "LargeWithoutText"
     }
    ]

@@ -3414,6 +3414,7 @@ class StreetWorksPicker(tk.Toplevel):
     LAMPS = [("Table", "As the table (and along the works at 40 mph and over)"), ("All", "On every cone"),
              ("None", "None")]
     TITLE = "Safety at Street Works"
+    PAGE_FROM = "The book's "
     WIDTH_LABEL = "Works area width from the kerb (m)"
     HINT = ("Then select the kerb beside the works (or press Enter and draw it), pick the two ends\n"
             "of the works along it and a point on the opposite kerb. The kerb can be curved; signs\n"
@@ -3464,7 +3465,7 @@ class StreetWorksPicker(tk.Toplevel):
             c.pack(padx=2, pady=2)
             lb = tk.Label(f, text=name, font=("TkDefaultFont", 9, "bold"))
             lb.pack()
-            hl = tk.Label(f, text="The book's " + page, font=("TkDefaultFont", 8))
+            hl = tk.Label(f, text=self.PAGE_FROM + page, font=("TkDefaultFont", 8))
             hl.pack(pady=(0, 2))
             for w in (f, c, lb, hl):
                 w.bind("<Button-1>", lambda e, k=k: self.pick_layout(k))
@@ -3841,6 +3842,312 @@ class DualWorksPicker(StreetWorksPicker):
                 r[2], r[7], self.lclear(sp), r[9], ("%g" % w) if ww else "?",
                 "\nThe guide island is 100 m long, with a taper T at each end." if self.layout.get() == "Left"
                 else "")))
+
+
+class ShuttleWorksPicker(StreetWorksPicker):
+    """2-way shuttle works with portable signals and a pedestrian crossing, from the ARTSM
+    Guidance on the Use of Portable Signals (section 14, page 33), sized from the Safety at
+    Street Works table like the other layouts."""
+
+    LAYOUTS = [("Start", "Crossing at the start of the works", "page 33, as drawn"),
+               ("End", "Crossing at the end of the works", "page 33, at the other end")]
+    ROADS = [r for r in StreetWorksPicker.ROADS if r[0] != "D40"]
+    TITLE = "Street Works: shuttle works with a pedestrian crossing"
+    CROSSING = True
+    PAGE_FROM = "ARTSM guidance "
+    HINT = ("Then select the kerb beside the works (or press Enter and draw it), pick the two ends\n"
+            "of the works along it and a point on the opposite kerb. Two portable signals for each\n"
+            "approach, a pedestrian signal and push button at each end of the crossing, barriers\n"
+            "either side of it. ARTSM: the crossing within 15 m of the primary signal, 30 mph roads.")
+
+    def __init__(self, master, last, on_pick):
+        last = dict(last or {})
+        last["vehicle"] = "No"
+        self.W = tk.StringVar(value=last.get("W", "3.5"))
+        self.wait = tk.StringVar(value=last.get("wait", "3"))
+        self.advance = tk.BooleanVar(value=last.get("advance", "Yes") != "No")
+        self.picked = on_pick
+        super().__init__(master, last, self.add_extra)
+        lf = self.veh_box.master
+        self.veh_box.grid_remove()
+        xf = ttk.Frame(lf)
+        xf.grid(row=2, column=0, columnspan=2, sticky="w", padx=4, pady=(4, 0))
+        self.clear = tk.BooleanVar(value=last.get("clear", "Yes") != "No")
+        if self.CROSSING:
+            ttk.Label(xf, text="Crossing width W (m)").grid(row=0, column=0, sticky="w")
+            ttk.Spinbox(xf, from_=2.4, to=10, increment=0.5, width=6, textvariable=self.W).grid(
+                row=0, column=1, padx=6)
+            ttk.Label(xf, text="typically 3 to 4 m, 2.4 m to 10 m (ARTSM 14.10)", style="Hint.TLabel").grid(
+                row=0, column=2, sticky="w")
+        else:
+            ttk.Checkbutton(xf, text="Draw the all red clearance and datum distances (ARTSM 10.2 to 10.4)",
+                            variable=self.clear).grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        ttk.Label(xf, text="WAIT HERE sign before the signal (m)").grid(row=1, column=0, sticky="w")
+        ttk.Spinbox(xf, from_=3, to=50, increment=1, width=6, textvariable=self.wait).grid(row=1, column=1, padx=6)
+        ttk.Label(xf, text="3 m at least", style="Hint.TLabel").grid(row=1, column=2, sticky="w")
+        ttk.Checkbutton(xf, text="Add the advance signs (Road Works, Signals Ahead, Road Narrows, End) at D and E, "
+                                 "as Safety at Street Works page 65", variable=self.advance).grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.road_name.set(next((r[1] for r in self.ROADS if r[0] == self.road.get()), self.ROADS[0][1]))
+        theme_tk(self)
+
+    def ok(self):
+        try:
+            w, wt = float(self.W.get()), float(self.wait.get())
+            if w <= 0 or wt < 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning(self.TITLE, "Type the crossing width W and the WAIT HERE distance in metres.",
+                                   parent=self)
+            return
+        self.extra_opts = {"W": "%g" % w, "wait": "%g" % wt, "advance": "Yes" if self.advance.get() else "No"}
+        if not self.CROSSING:
+            self.extra_opts = {"wait": "%g" % wt, "advance": self.extra_opts["advance"],
+                               "clear": "Yes" if self.clear.get() else "No"}
+        super().ok()
+
+    def add_extra(self, res):
+        res.update(self.extra_opts)
+        self.picked(res)
+
+    def changed(self):
+        super().changed()
+        try:
+            sp = int(self.speed.get())
+        except ValueError:
+            sp = 30
+        if sp > 30 and self.CROSSING:
+            self.facts.configure(text=self.facts.cget("text") + "\nARTSM 14.4: portable pedestrian facilities "
+                                 "should only be used at 30 mph; above that consider a TTRO.")
+
+    def paint(self, c, kind):
+        """A small plan as ARTSM draws it: the works in the top lane, the crossing beside them
+        between barriers, two signals for each approach, the pedestrian signals."""
+        c.delete("all")
+        W, y0, y1 = 270, 30, 78
+        ym = (y0 + y1) / 2
+        c.create_rectangle(0, y0 - 10, W, y0, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y1, W, y1 + 10, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y0, W, y1, fill="#9a9a9a", outline="")
+        for x in range(4, W, 18):
+            c.create_line(x, ym, x + 9, ym, fill="white", width=2)
+        start = kind == "Start"
+        ts, te = (40, 62) if start else (40, 62)
+        cx1, cx2 = (62, 84) if start else (192, 214)
+        a, b = (96, 182) if start else (70, 182)
+        e0 = 214 if not start else 192
+        xe = e0 + 22
+        c.create_rectangle(cx1, y0, cx2, y1, fill="#b2d2b9", outline="")
+        c.create_rectangle(a, y0 + 3, b, ym - 4, fill="#00923f", outline="#e01010", width=2)
+
+        def cone(x, y):
+            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#e02020", outline="")
+        for k_ in range(5):
+            t = k_ / 4.0
+            cone(ts + t * (te - ts), y0 + t * (ym - 2 - y0))
+            cone(e0 + t * (xe - e0), ym - 2 + t * (y0 - ym + 2))
+        for x in range(int(te), int(e0), 14):
+            cone(x, ym - 2)
+        for x in (cx1, cx2):
+            c.create_line(x, y0, x, ym - 2, fill="#e01010", width=3, dash=(3, 2))
+        if not start:
+            c.create_line(a - 3, y0, a - 3, ym - 2, fill="#e01010", width=3, dash=(3, 2))
+
+        def sig(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x - 12 * d, y, fill="#202020", width=2, arrow="last")
+        sig(ts - 4, y0 - 4, 1); sig(ts + 12, y1 + 4, 1)
+        sig(xe + 4, y1 + 4, -1); sig(e0 + 4, ym - 8, -1)
+
+        def ped(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x, y + 9 * d, fill="#202020")
+            c.create_polygon(x - 3, y + 9 * d, x + 3, y + 9 * d, x, y + 13 * d, fill="white", outline="#202020")
+        ped(cx1 + 4, y0 - 4, 1); ped(cx2 - 4, y1 + 4, -1)
+        for x, y in ((8, y0 - 6), (W - 8, y1 + 6)):
+            c.create_rectangle(x - 4, y - 6, x + 4, y + 6, fill="#e01010", outline="")
+        c.create_line(150, 70, 176, 70, fill="white", width=2, arrow="first")
+
+
+class PlainShuttlePicker(ShuttleWorksPicker):
+    """2-way shuttle works with portable signals (ARTSM section 10, page 17): the
+    shuttle works layout without the crossing, with the clearance distances."""
+
+    LAYOUTS = [("One", "One signal for each approach", "page 17, as drawn"),
+               ("Two", "Two signals for each approach", "page 17 with secondaries (ARTSM 9.1)")]
+    TITLE = "Street Works: 2-way shuttle works with portable signals"
+    CROSSING = False
+    HINT = ("Then select the kerb beside the works (or press Enter and draw it), pick the two ends\n"
+            "of the works along it and a point on the opposite kerb. A portable signal (or two) for\n"
+            "each approach, a WAIT HERE sign before each, a barrier after the works, and the\n"
+            "all red clearance distance and the datum distances to the middle of the works.")
+
+    def paint(self, c, kind):
+        c.delete("all")
+        W, y0, y1 = 270, 30, 78
+        ym = (y0 + y1) / 2
+        c.create_rectangle(0, y0 - 10, W, y0, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y1, W, y1 + 10, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y0, W, y1, fill="#9a9a9a", outline="")
+        for x in range(4, W, 18):
+            c.create_line(x, ym, x + 9, ym, fill="white", width=2)
+        ts, te, a, b, e0, xe = 50, 72, 82, 182, 188, 210
+        c.create_rectangle(a, y0 + 3, b, ym - 4, fill="#00923f", outline="#e01010", width=2)
+
+        def cone(x, y):
+            c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#e02020", outline="")
+        for k_ in range(5):
+            t = k_ / 4.0
+            cone(ts + t * (te - ts), y0 + t * (ym - 2 - y0))
+            cone(e0 + t * (xe - e0), ym - 2 + t * (y0 - ym + 2))
+        for x in range(te, e0, 14):
+            cone(x, ym - 2)
+        c.create_line(e0 - 3, y0, e0 - 3, ym - 2, fill="#e01010", width=3, dash=(3, 2))
+
+        def sig(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x - 12 * d, y, fill="#202020", width=2, arrow="last")
+        sig(ts - 4, y0 - 4, 1); sig(xe + 4, y1 + 4, -1)
+        if kind == "Two":
+            sig(ts + 12, y1 + 4, 1); sig(e0 + 4, ym - 8, -1)
+        for x, y in ((26, y0 - 6), (W - 26, y1 + 6)):
+            c.create_rectangle(x - 4, y - 6, x + 4, y + 6, fill="#e01010", outline="")
+        c.create_line(26, 10, W - 26, 10, fill="#606060", arrow="both", arrowshape=(5, 5, 2))
+        c.create_line((a + b) / 2, 10, (a + b) / 2, ym + 8, fill="#606060", dash=(2, 2))
+        c.create_oval((a + b) / 2 - 2, ym + 6, (a + b) / 2 + 2, ym + 10, fill="#202020")
+        c.create_line(140, 70, 166, 70, fill="white", width=2, arrow="first")
+
+
+class PedCrossingPicker(StreetWorksPicker):
+    """A stand-alone pedestrian crossing with portable signals (ARTSM section 13, page 29):
+    no works, so the Setting out site table and the lamps are hidden."""
+
+    LAYOUTS = [("Plain", "Crossing as drawn", "page 29"),
+               ("Marked", "With stop lines and studs", "page 29 with 13.8's markings")]
+    ROADS = [r for r in StreetWorksPicker.ROADS if r[0] != "D40"]
+    TITLE = "Street Works: stand-alone pedestrian crossing"
+    PAGE_FROM = "ARTSM guidance "
+    HINT = ("Then select the kerb at the crossing (or press Enter and draw it), pick the middle of\n"
+            "the crossing on it and a point on the opposite kerb. Two vehicle signals for each\n"
+            "approach, a pedestrian signal and push button at each end of the crossing, the\n"
+            "pedestrian WAIT HERE signs (7011.2) and Signals Ahead (543). Zig-zags are not drawn.")
+
+    def __init__(self, master, last, on_pick):
+        last = dict(last or {})
+        last["vehicle"] = "No"
+        self.W = tk.StringVar(value=last.get("W", "3.5"))
+        self.sig = tk.StringVar(value=last.get("sig", "2.5"))
+        self.wait = tk.StringVar(value=last.get("wait", "4"))
+        self.adv_d = tk.StringVar(value=last.get("D", "45"))
+        self.advance = tk.BooleanVar(value=last.get("advance", "Yes") != "No")
+        super().__init__(master, last, on_pick)
+        lf = self.veh_box.master
+        self.veh_box.grid_remove()
+        self.tf.grid_remove()
+        for w in self.works_row():
+            w.grid_remove()
+        for w in self.lamps_row():
+            w.grid_remove()
+        xf = ttk.Frame(lf)
+        xf.grid(row=2, column=0, columnspan=2, sticky="w", padx=4, pady=(4, 0))
+        rows = (("Crossing width W (m)", self.W, 2.4, 10, 0.5, "typically 3 to 4 m, 2.4 m to 10 m (ARTSM 13.6)"),
+                ("Signals before the crossing (m)", self.sig, 2.5, 10, 0.5, "2.5 m at least"),
+                ("WAIT HERE sign before the crossing (m)", self.wait, 3, 10, 0.5, "3 m to 10 m"),
+                ("Signals Ahead sign before WAIT HERE (m)", self.adv_d, 10, 200, 5, ""))
+        for i, (t, v, lo, hi, inc, h) in enumerate(rows):
+            ttk.Label(xf, text=t).grid(row=i, column=0, sticky="w")
+            ttk.Spinbox(xf, from_=lo, to=hi, increment=inc, width=6, textvariable=v).grid(row=i, column=1, padx=6)
+            ttk.Label(xf, text=h, style="Hint.TLabel").grid(row=i, column=2, sticky="w")
+        ttk.Checkbutton(xf, text="Add the Signals Ahead signs (543)", variable=self.advance).grid(
+            row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.road_name.set(next((r[1] for r in self.ROADS if r[0] == self.road.get()), self.ROADS[0][1]))
+        theme_tk(self)
+
+    def works_row(self):
+        rf = self.speed_box.master
+        return [w for w in rf.grid_slaves(row=5)]
+
+    def lamps_row(self):
+        of = self.pct_box.master.master
+        return [w for w in of.grid_slaves(row=0)]
+
+    def changed(self):
+        super().changed()
+        try:
+            sp = int(self.speed.get())
+        except ValueError:
+            sp = 30
+        if hasattr(self, "warn_lbl"):
+            self.warn_lbl.destroy()
+        if sp > 30:
+            self.warn_lbl = ttk.Label(self.speed_box.master, style="Hint.TLabel",
+                                      text="ARTSM 13: portable pedestrian facilities should only be used at "
+                                           "30 mph; above that consider a TTRO.")
+            self.warn_lbl.grid(row=6, column=0, columnspan=4, sticky="w", pady=(4, 0))
+
+    def ok(self):
+        try:
+            w, sg, wt, d = (float(v.get()) for v in (self.W, self.sig, self.wait, self.adv_d))
+            if min(w, sg, wt) <= 0 or d < 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning(self.TITLE, "Type the crossing width and the distances in metres.", parent=self)
+            return
+        if wt <= sg:
+            messagebox.showwarning(self.TITLE, "The WAIT HERE sign goes before the signals: make its distance "
+                                   "from the crossing bigger than theirs.", parent=self)
+            return
+        r = self.row()
+        res = {"layout": self.layout.get(), "road": r[0], "speed": self.speed.get(), "W": "%g" % w,
+               "sig": "%g" % sg, "wait": "%g" % wt, "D": "%g" % d, "advance": "Yes" if self.advance.get() else "No",
+               "size": str(r[9]), "note": "Yes" if self.note.get() else "No", "signpct": "0"}
+        if self.sign_pct_on.get():
+            try:
+                pct = float(self.sign_pct.get())
+                if not 1 <= pct <= 2000:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning(self.TITLE, "Type the sign size as a percentage, such as 150 for half "
+                                       "as big again.", parent=self)
+                return
+            res["signpct"] = "%g" % pct
+        self.destroy()
+        self.on_pick(res)
+
+    def paint(self, c, kind):
+        c.delete("all")
+        W, y0, y1 = 270, 30, 78
+        ym = (y0 + y1) / 2
+        c.create_rectangle(0, y0 - 10, W, y0, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y1, W, y1 + 10, fill="#e8e8e8", outline="")
+        c.create_rectangle(0, y0, W, y1, fill="#9a9a9a", outline="")
+        for x in range(4, W, 18):
+            if not 112 < x < 158:
+                c.create_line(x, ym, x + 9, ym, fill="white", width=2)
+        cx1, cx2 = 120, 150
+        c.create_rectangle(cx1, y0, cx2, y1, fill="#b2d2b9", outline="")
+        if kind == "Marked":
+            for x in (cx1, cx2):
+                for y in range(y0 + 3, y1, 6):
+                    c.create_rectangle(x - 1, y - 1, x + 1, y + 1, fill="white", outline="")
+            c.create_line(90, y0, 90, ym, fill="white", width=3)
+            c.create_line(180, ym, 180, y1, fill="white", width=3)
+
+        def sig(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x - 12 * d, y, fill="#202020", width=2, arrow="last")
+        sig(108, y0 - 4, 1); sig(108, y1 + 4, 1); sig(162, y1 + 4, -1); sig(162, y0 - 4, -1)
+
+        def ped(x, y, d):
+            c.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#202020")
+            c.create_line(x, y, x, y + 9 * d, fill="#202020")
+            c.create_polygon(x - 3, y + 9 * d, x + 3, y + 9 * d, x, y + 13 * d, fill="white", outline="#202020")
+        ped(cx1 + 4, y0 - 4, 1); ped(cx2 - 4, y1 + 4, -1)
+        for x, y in ((88, y0 - 14), (182, y1 + 14)):
+            c.create_rectangle(x - 4, y - 7, x + 4, y + 7, fill="#e01010", outline="")
+        for x, y, d in ((30, y0 - 14, 1), (240, y1 + 14, -1)):
+            c.create_polygon(x + 7 * d, y, x - 5 * d, y - 7, x - 5 * d, y + 7, fill="white", outline="#e01010",
+                             width=2)
 
 
 class ZigZagPicker(tk.Toplevel):
@@ -5691,6 +5998,21 @@ class Ribbon(tk.Tk):
                 self.last_states["DualWorks"] = r
                 self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
             DualWorksPicker(self, self.last_states.get("DualWorks"), go_dw)
+        elif u == "MSSHUTTLEWORKS":
+            def go_sh(r):
+                self.last_states["ShuttleWorks"] = r
+                self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
+            ShuttleWorksPicker(self, self.last_states.get("ShuttleWorks"), go_sh)
+        elif u == "MSSHUTTLE":
+            def go_s2(r):
+                self.last_states["Shuttle"] = r
+                self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
+            PlainShuttlePicker(self, self.last_states.get("Shuttle"), go_s2)
+        elif u == "MSPEDCROSSING":
+            def go_pc(r):
+                self.last_states["PedCrossing"] = r
+                self.runner.run_command(cmd, "(setq *MS-SW-OPTS* %s)" % lisp_alist(r))
+            PedCrossingPicker(self, self.last_states.get("PedCrossing"), go_pc)
         elif u == "MSSWEPTPATH" and self.askstate.get():
             def go_sp(r):
                 self.last_states["SweptPath"] = r
