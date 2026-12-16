@@ -40,7 +40,6 @@ The Crossings tab, with dimensions and limits from the Traffic Signs Manual chap
 
 | Button | Command | What it does |
 |---|---|---|
-| Advanced Stop Line | `MSASL` | Stop lines 4 to 7.5 m apart with the cycle symbol, and a nearside or central cycle lane, a gate, or neither |
 | Signal Crossing | `MSCrossing` | Studs, stop lines and widths of a pedestrian, Toucan, equestrian or parallel (Pegasus) crossing. Add zig-zags, tactile paving and signals with their own buttons. A window of pictures sets the kind, the road and stop lines, the widths and the dimensions, then you pick the points |
 | Complete Crossing | `MSFullCrossing` | Everything Signal Crossing draws, with zig-zags, blister paving and dropped kerbs at both kerbs. The kerbs are taken as straight and square to the crossing. Signals and push buttons are added with their own buttons. A window of pictures sets the kind, road, widths, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
 | Zebra Crossing | `MSZebra` | Stripes fitted to the road width, give way lines, zig-zags, a yellow globe at each end, blister paving and dropped kerbs. The kerbs are taken as straight and square to the crossing. Only the white stripes are drawn. Stripe width, road studs and the globe's layer and colour are in Settings. A window of pictures sets the width, road and give way lines, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
@@ -54,6 +53,17 @@ The Crossings tab, with dimensions and limits from the Traffic Signs Manual chap
 Cycle, tram and bus heads are types of the primary and secondary head; equestrian signals are
 types of the pedestrian signal. `Tools/make_crossing_blocks.py` draws them. There is no
 prescribed bus signal, so the BUS head is only a label for the drawing.
+
+## Advanced stop lines
+
+**Advanced Stop Line** (`MSASL`, Lining tab) draws an advanced stop line for cyclists (TSM chapter 6,
+12.14). Its window has a picture of each approach: a nearside cycle lane (diagram 1001.2), a central
+cycle lane, a gate (1001.2A) or neither (1001.2B). Set the distance between the stop lines (4 to
+7.5 m), the stop line width (200 or 300 mm), the lane or gate width, the lane length, an advisory or
+mandatory lane, coloured surfacing (none, green or red) and the line along the centre of the road;
+it starts from the Settings values and remembers your last choices. Then pick the front stop line
+at the nearside kerb and at the centre line (and, for a central lane, its middle). With Pick type
+from pictures turned off in the ☰ menu it asks on the command line as before.
 
 ## Trimming yellow and red lines
 
@@ -133,10 +143,10 @@ already on the drawing. Cones and barriers are not changed.
 
 ## Street Works
 
-**Street Works Layout** (`MSStreetWorks`, Street Works tab) draws one of four layouts of
+**Street Works Layout** (`MSStreetWorks`, Street Works tab) draws one of five layouts of
 *Safety at Street Works and Road Works, A Code of Practice* (2013) along a kerb: the basic layout
 with a works vehicle (page 21), traffic control by give and take (page 57), by priority signs
-(page 59) and by portable traffic signals (page 65). A window picks the layout from a picture of
+(page 59), by portable traffic signals (page 65) and by Stop/Go boards (page 61). A window picks the layout from a picture of
 each, the road from a list (single carriageway 30 mph or less, 40 mph, 50 mph or more, or an all-purpose dual carriageway of 40 mph or
 less), the speed limit and the width of the works area, and shows the book's Setting out site table
 (inside the back cover) for that road: click a width column (it starts at the works width plus the
@@ -155,7 +165,10 @@ Lamps are orange rings on the cones: on the lead-in taper as the table, and alon
 40 mph and over (or on every cone, or none). The far side gets no signs on a dual carriageway, and
 the traffic control layouts are for single carriageways only. A note of the sizes can be placed,
 and the command line warns when give and take is over 50 m or above 30 mph, priority signs over
-80 m, or the WAIT HERE signs over 300 m apart. The information board is not drawn.
+80 m, or the WAIT HERE signs over 300 m apart. Stop/Go boards stand at the start of each taper with
+a WAIT HERE (stop sign) 15 m before them; the note gives the manual boards' flow limit for the coned
+length (page 60), and it warns when the boards are over 200 m apart (no remote boards) or the coned
+area is over 500 m. The information board is not drawn.
 The works are drawn as the book draws them: the works area green with a red edge (and the working
 space inside it in the basic layout), the works vehicle a yellow van seen from above with its amber beacon, facing the traffic at the front of the
 works area with the clearance C to the working space. The barrier stands 0.5 m before the works area
@@ -184,7 +197,12 @@ Use of Portable Signals* (page 17): 2-way shuttle works under portable signals, 
 each approach as drawn, or two. It sizes the tapers and signs like Street Works Layout, puts a
 WAIT HERE sign before each signal and a barrier after the works, and can draw the all red
 clearance distance between the WAIT HERE signs and the datum distances to a datum point at the
-middle of the works, for setting the controller's clearance times.
+middle of the works, for setting the controller's clearance times. Two more pictures add a side
+road: unsignalled (section 11, page 21: pick where it joins at its traffic's left kerb and where its
+Road Works sign goes; it adds Traffic Under Signal Control (7021) there and Joining Traffic Not
+Signal Controlled (7022) to the advance signs), or signalled as multi-phase control (section 12,
+page 25: pick its stop point and a point up it; it adds its signal, 3-way WAIT HERE signs and datum
+distance 3). The notes of the ARTSM layouts give the section 19 timings for the distances drawn.
 
 **Shuttle Works with Pedestrian Crossing** (`MSShuttleWorks`, Street Works tab) draws section 14 of
 the *ARTSM Guidance on the Use of Portable Signals* (page 33): 2-way shuttle works on a single
@@ -204,8 +222,23 @@ ARTSM guidance (page 29) at a point picked on a kerb: the crossing W wide from k
 vehicle signals for each approach (at least 2.5 m before it, facing each other across the road), a
 pedestrian signal and push button at each end, the pedestrian WAIT HERE sign (7011.2) 3 m to 10 m
 before it and Signals Ahead (543) before that. The Marked picture adds the stop lines and studs of
-ARTSM 13.8 (zig-zags are not drawn). It warns above 30 mph and when W or the distances are outside
+ARTSM 13.8, and Zig-zags too adds 8 zig-zag marks each side of the crossing along both kerbs and
+the centre line. It warns above 30 mph and when W or the distances are outside
 the guidance.
+
+**Footway Works** (`MSFootwayWorks`, Street Works tab) draws the footway layouts of Safety at Street
+Works: works entirely on the footway (page 33), at the back of it behind continuous barriers, with a
+warning when less than 1.5 m (or 1.0 m) of footway is left; or works across the footway with a
+walkway in the carriageway (page 34), 1.2 m wide, with wheelchair ramps, continuous barriers,
+Temporary Footway Closure signs, the coned lead-in taper from the Setting out site table, an exit
+taper at 45 degrees and the basic layout's signs. Select the kerb, pick the ends of the works, a
+point on the back of the footway and, for the walkway, a point on the opposite kerb.
+
+**Signal Timings** (`MSTimings`, Street Works tab) opens a calculator for ARTSM section 19: the all
+red clearance from the WAIT HERE to WAIT HERE distance (and each datum distance), adjusted for no
+line of sight, a 20 mph road, an uphill gradient and turning movements; the max green for a 2-way
+shuttle; the min green; and the pedestrian invitation, blackout and clearance times from the
+crossing length P (TSM or TfL). Draw the table places the results as a note (`MSTimingsText`).
 
 ## Tables and schedules
 

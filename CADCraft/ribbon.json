@@ -446,6 +446,13 @@
      "help": "Stop line, 300 mm wide",
      "icon": "MSTP3.png",
      "size": "SmallWithoutText"
+    },
+    {
+     "text": "Advanced Stop Line",
+     "cmd": "^C^C_MSASL",
+     "help": "Advanced stop line for cyclists, with a cycle lane, gate or neither",
+     "icon": "MSASL.png",
+     "size": "LargeWithoutText"
     }
    ],
    [
@@ -813,15 +820,6 @@
  {
   "name": "Crossings",
   "rows": [
-   [
-    {
-     "text": "Advanced Stop Line",
-     "cmd": "^C^C_MSASL",
-     "help": "Advanced stop line for cyclists, with a cycle lane, gate or neither",
-     "icon": "MSASL.png",
-     "size": "LargeWithoutText"
-    }
-   ],
    [
     {
      "text": "Signal Crossing",
@@ -1840,6 +1838,20 @@
      "cmd": "^C^C_MSPedCrossing",
      "help": "Draw a stand-alone pedestrian crossing with portable signals (ARTSM Guidance on the Use of Portable Signals, page 29) at a point on a kerb",
      "icon": "MSPEDCROSSING.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Footway Works",
+     "cmd": "^C^C_MSFootwayWorks",
+     "help": "Draw works on the footway, or a walkway in the carriageway with ramps and barriers (Safety at Street Works pages 33 and 34) along a kerb",
+     "icon": "MSFOOTWAY.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Signal Timings",
+     "cmd": "^C^C_MSTimings",
+     "help": "Work out portable signal timings from the WAIT HERE and datum distances and the crossing length (ARTSM section 19), and put the table in the drawing",
+     "icon": "MSTIMINGS.png",
      "size": "LargeWithoutText"
     }
    ]
