@@ -61,8 +61,11 @@ prescribed bus signal, so the BUS head is only a label for the drawing.
 cycle lane, a gate (1001.2A) or neither (1001.2B). Set the distance between the stop lines (4 to
 7.5 m), the stop line width (200 or 300 mm), the lane or gate width, the lane length, an advisory or
 mandatory lane, coloured surfacing (none, green or red) and the line along the centre of the road;
-it starts from the Settings values and remembers your last choices. Then pick the front stop line
-at the nearside kerb and at the centre line (and, for a central lane, its middle). With Pick type
+it starts from the Settings values and remembers your last choices. Then select the nearside kerb
+(a line or polyline, curved or straight; press Enter for a straight kerb) and pick the front stop
+line at the nearside kerb and at the centre line (and, for a central lane, its middle). With a kerb
+selected, the stop lines are square to it and the cycle lane, centre line, gate and surfacing follow
+its curve, at their distances out from it. With Pick type
 from pictures turned off in the ☰ menu it asks on the command line as before.
 
 ## Trimming yellow and red lines

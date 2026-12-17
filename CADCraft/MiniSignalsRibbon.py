@@ -99,7 +99,7 @@ def _cli_candidates():
 
 
 DEFAULT_CLI = _cli_candidates()
-TESTED_CADCRAFT = "0.21.0"     # the CADCraft this version of Mini Signals was tested with
+TESTED_CADCRAFT = "0.22.1"     # the CADCraft this version of Mini Signals was tested with
 
 
 def _version(path):
@@ -149,7 +149,26 @@ def cli_for_app(app):
               os.path.join(os.path.dirname(app), "bin", "cadcraft-cli" + EXE)):
         if os.path.exists(c):
             return c
+    if app.endswith(".AppImage") and os.path.isfile(app):
+        return cli_from_appimage(app)
     return None
+
+
+def cli_from_appimage(app):
+    """An AppImage keeps cadcraft-cli inside it: unpack just that file, once per
+    CADCraft version, into ~/.cache/mini-signals/<AppImage name>/."""
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                         "mini-signals", os.path.basename(app)[:-len(".AppImage")])
+    cli = os.path.join(cache, "squashfs-root", "usr", "bin", "cadcraft-cli")
+    if os.path.exists(cli):
+        return cli
+    try:
+        os.makedirs(cache, exist_ok=True)
+        subprocess.run([app, "--appimage-extract", "usr/bin/cadcraft-cli"], cwd=cache,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return cli if os.path.exists(cli) else None
 
 
 def load_ribbon_settings():
@@ -4204,6 +4223,8 @@ class FootwayWorksPicker(StreetWorksPicker):
     def __init__(self, master, last, on_pick):
         last = dict(last or {})
         last["vehicle"] = "No"
+        # footway works are about 1 m wide, not the 2.5 m of works in the carriageway
+        last.setdefault("works", "1.2" if last.get("layout") == "Walkway" else "1.0")
         super().__init__(master, last, on_pick)
         self.veh_box.grid_remove()
         self.road_name.set(next((r[1] for r in self.ROADS if r[0] == self.road.get()), self.ROADS[0][1]))
@@ -4609,9 +4630,11 @@ class ASLPicker(tk.Toplevel):
                 else:
                     w.grid_remove()
         self.rows["width"][0].configure(text="Gate width (m)" if k == "Gate" else "Lane width (m)")
-        self.hint.configure(text="Then pick the front stop line at the nearside kerb and at the centre line (or offside\n"
-                                 "edge)" + (", then the middle of the central lane (Enter for the middle of the approach)."
-                                            if k == "Central" else "."))
+        self.hint.configure(text="Then select the nearside kerb for the lines to follow it, curved or straight (or press\n"
+                                 "Enter for a straight kerb), and pick the front stop line at the nearside kerb and at the\n"
+                                 "centre line (or offside edge)" +
+                                 (", then the middle of the central lane (Enter for the middle\nof the approach)."
+                                  if k == "Central" else "."))
 
     def ok(self):
         d = self.f(self.v["depth"].get(), None)

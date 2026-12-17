@@ -126,6 +126,10 @@
   (command "_.undo" "_BE")
 )
 
+;; picks on a kerb: no Center object snap, which would take a pick on an arc
+;; kerb to the arc's centre (oldback and the error trap put osmode back)
+(defun ms-kerb-snaps () (setvar "osmode" (logand (getvar "osmode") (~ 4))))
+
 (defun ms-restore ()
   (if oldsnap (setvar "osmode" oldsnap))
   (if (and oldlayer (tblsearch "LAYER" oldlayer)) (setvar "clayer" oldlayer))
@@ -846,7 +850,7 @@
 
 (defun c:MSInformation ()
   (princ (strcat "\nMini Signals " *MS-VERSION* " by Deakin Enterprises"
-                 "\nTested with CADCraft 0.21.0"))
+                 "\nTested with CADCraft 0.22.1"))
   (princ)
 )
 
@@ -2608,7 +2612,7 @@
 
 (defun c:MSAutoLoops (/ sc set loops kind lanes w lab pre es kerb segs ps pu u0 c0 s1 dir side n tot
                         miss d c u q tg nv l p0 a k lp txt th pair pd psp i0 i1)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-al-o* *MS-AL-OPTS* *MS-AL-OPTS* nil sc (ms-scale))
   (setq set (ms-al-opt "set" nil))
   (if (null set)
@@ -3347,7 +3351,7 @@
 (defun c:MSStreetWorks (/ inner vr le lay road row speed ww s w col tl ncones nlights d e lc cc veh lamps note es kerb z drawn
                           p1 p2 pf u1 u2 c1 c2 pr q tg lw two a te ts xe taper rest pts i k lit sz far lname
                           warn th np txt fl o1 f pt)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
   (setq lay (ms-sw-o "layout" nil))
@@ -3603,7 +3607,7 @@
 (defun c:MSDualWorks (/ lay row speed ww s w col tl ncones nlights d e lc sz lamps note es kerb z drawn
                         p1 p2 pf u1 u2 c1 c2 pr q tg lw cw ln a te ts xe oc taper rest isl itaper i0 i1 i3
                         lit f k warn txt th pt lname n1)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
   (setq lay (ms-sw-o "layout" nil))
@@ -3784,7 +3788,7 @@
 (defun c:MSShuttleWorks (/ ped two clr dc wn wf dims sp1 sp2 st pw pd pn pfw ar ths lay road row speed ww s w col nlights d e lc sz lamps note adv cw wt es kerb z drawn
                            p1 p2 pf u1 u2 c1 c2 pr q tg lw a te ts xe e0 cx1 cx2 taper rest lit f k warn txt th pt
                            lname np)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
   (setq lay (ms-sw-o "layout" nil))
@@ -4099,7 +4103,7 @@
 
 (defun c:MSPedCrossing (/ zz lay road row speed cw sg wt d adv sz note es kerb z drawn pc pf u pr q tg cx1 cx2
                           bd warn txt th pt mk sc)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
   (setq lay (ms-sw-o "layout" nil))
@@ -4307,7 +4311,7 @@
 (defun c:MSFootwayWorks (/ lay road row speed ww wk s w col tl ncones nlights d e lc sz lamps note es kerb z drawn
                            p1 p2 pb pf u1 u2 c1 c2 pr q tg sb lw fw o1 a te ts xe r1 r2 taper rest lit f warn txt
                            th pt lname left k i)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
   (setq lay (ms-sw-o "layout" nil))
@@ -4369,7 +4373,7 @@
         ((< lw 0.5) (princ "\nPick the two ends of the works further apart."))
         ((and (= lay "Footway") (>= ww fw))
          (princ (strcat "\nThe works (" (ms-sw-num ww) " m) are as wide as the footway (" (ms-sw-num (atof (rtos fw 2 1)))
-                        " m): use the walkway layout.")))
+                        " m): make the works narrower, pick the back of the footway again, or use the walkway layout.")))
         ((and (= lay "Walkway") (<= *sw-rw* w))
          (princ "\nThe carriageway is no wider than the walkway and the safety zone: pick the opposite kerb."))
         (T
@@ -6033,12 +6037,37 @@
 ;; (diagram 1057), and an approach lane (near side or central), a 45 degree
 ;; gate of 600 marks and 300 gaps, or neither. The points are picked on the
 ;; second (front) stop line; it is drawn with its middle on them.
-(defun ms-asl-fill (o a x0 x1 y0 y1 / k e)     ; optional coloured surfacing
+;; The ASL is laid out across the approach (x, from the nearside kerb) and
+;; along it (y, 0 at the front stop line, negative back towards the traffic).
+;; With a kerb selected the lines along the approach follow it: x is measured
+;; square to the kerb, y along it; otherwise the kerb is the straight line
+;; square to the front stop line.
+(defun ms-asl-base (y / c u q tg n)      ; kerb point and direction of travel at y
+  (setq c (+ *asl-c0* (* *asl-s* y)) n (float (length *asl-segs*)))
+  (cond ((< c 0.0) (setq tg (ms-lt-dirat *asl-segs* 0.0) q (polar (ms-lt-at *asl-segs* 0.0) tg c)))
+        ((> c *asl-tot*) (setq tg (ms-lt-dirat *asl-segs* n) q (polar (ms-lt-at *asl-segs* n) tg (- c *asl-tot*))))
+        (T (setq u (ms-al-param *asl-segs* c))
+           (if (null u) (setq u n))
+           (setq q (ms-lt-at *asl-segs* u) tg (ms-lt-dirat *asl-segs* u))))
+  (list q (+ tg (if (< *asl-s* 0) pi 0.0))))
+;; the direction across the approach (from the kerb into the road) at y
+(defun ms-asl-a (y) (if *asl-segs* (- (cadr (ms-asl-base y)) (/ pi 2)) *asl-a*))
+(defun ms-asl-p (x y / b)
+  (if *asl-segs*
+    (progn (setq b (ms-asl-base y)) (polar (car b) (- (cadr b) (/ pi 2)) x))
+    (ms-cr-pt *asl-o* *asl-a* x y)))
+;; the points of a line from (x0, y0) to (x1, y1): a curve along a curved kerb
+(defun ms-asl-run (x0 y0 x1 y1 / n i f out)
+  (setq n (if *asl-segs* (max 1 (fix (+ 0.5 (/ (abs (- y1 y0)) (* 0.5 (ms-scale)))))) 1) i 0)
+  (repeat (1+ n)
+    (setq f (/ i (float n)) out (cons (ms-asl-p (+ x0 (* f (- x1 x0))) (+ y0 (* f (- y1 y0)))) out) i (1+ i)))
+  (reverse out))
+
+(defun ms-asl-fill (x0 x1 y0 y1 / k e)     ; optional coloured surfacing
   (setq k (strcase (ms-asl-o "surfacing" (ms-getd "ASLSurfacing" "None"))))
   (if (wcmatch k "GREEN*,RED*")
     (progn
-      (setq e (ms-cr-line (list (ms-cr-pt o a (/ (+ x0 x1) 2.0) y0) (ms-cr-pt o a (/ (+ x0 x1) 2.0) y1)) nil
-                          (/ (- x1 x0) (ms-scale))))
+      (setq e (ms-cr-line (ms-asl-run (/ (+ x0 x1) 2.0) y0 (/ (+ x0 x1) 2.0) y1) nil (/ (- x1 x0) (ms-scale))))
       (command "_.chprop" e "" "_C" (if (wcmatch k "GREEN*") "96" "14") "")
       (command "_.draworder" e "" "_B"))))
 
@@ -6052,9 +6081,9 @@
     v
     (ms-cr-ask msg def lo hi why)))
 
-(defun c:MSASL (/ sc k p1 p2 a b wide dep sw lw ll bd c x0 x1 cl lt)
-  (oldstuff)
-  (setq *ms-asl-o* *MS-ASL-OPTS* *MS-ASL-OPTS* nil)
+(defun c:MSASL (/ sc k p1 p2 a b wide dep sw lw ll bd c x0 x1 cl lt es kerb z pr q tg h)
+  (oldstuff) (ms-kerb-snaps)
+  (setq *ms-asl-o* *MS-ASL-OPTS* *MS-ASL-OPTS* nil *asl-segs* nil)
   (T_Lines) (ms-abs-angles)
   (setq sc (ms-scale)
         sw (if (= (atoi (ms-asl-o "stopline" (ms-getd "ASLStopLine" "200"))) 300) 0.3 0.2)
@@ -6065,11 +6094,33 @@
       (initget "Lane Central Gate None")
       (setq k (getkword "\nApproach: nearside cycle Lane, Central cycle lane, Gate or None [Lane/Central/Gate/None] <Lane>: "))
       (if (null k) (setq k "Lane"))))
+  ;; the nearside kerb to follow (a line or a polyline, curved or straight), or none
+  (setq z T)
+  (while z
+    (setq es (entsel "\nSelect the nearside kerb to follow, or <Enter> for a straight kerb: "))
+    (cond ((null es) (setq z nil))
+          ((member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE")) (setq kerb (car es) z nil))
+          (T (princ "\nThe kerb must be a polyline or a line."))))
   (setq p1 (getpoint "\nFront stop line, at the nearside kerb: "))
   (if p1 (setq p2 (getpoint p1 "\nFront stop line, at the centre line (or offside edge): ")))
   (if p2
     (progn
-      (setq p1 (ms-2d p1) p2 (ms-2d p2) a (angle p1 p2) wide (distance p1 p2))
+      (setq p1 (ms-2d p1) p2 (ms-2d p2))
+      (if kerb
+        (progn
+          ;; the front stop line starts on the kerb, square to it; the approach is as
+          ;; wide as the centre line point is from the kerb; traffic has the kerb on its left
+          (setq *asl-segs* (ms-al-segs kerb) *asl-tot* (ms-al-chain *asl-segs* (float (length *asl-segs*)))
+                pr (ms-lt-param *asl-segs* p1)
+                *asl-c0* (ms-al-chain *asl-segs* (car pr))
+                q (ms-lt-at *asl-segs* (car pr)) tg (ms-lt-dirat *asl-segs* (car pr))
+                wide (cadr (ms-lt-param *asl-segs* p2))
+                a (if (> (ms-cr-off q tg p2) 0) (+ tg (/ pi 2)) (- tg (/ pi 2)))
+                h (+ a (/ pi 2))
+                *asl-s* (if (> (cos (- h tg)) 0) 1.0 -1.0)
+                p1 q))
+        (setq a (angle p1 p2) wide (distance p1 p2)))
+      (setq *asl-o* p1 *asl-a* a)
       (setq dep (* sc (ms-asl-ask "depth" "Distance between the two stop lines" (ms-cr-set "ASLDepth" 5.0 4.0 7.5) 4.0 7.5 "TSM 6, 12.14.5")))
       (cond
         ((= k "Lane")
@@ -6082,7 +6133,9 @@
         ((= k "Central")
          (setq lw (* sc (ms-asl-ask "centralwidth" "Width of the central cycle lane" 2.0 2.0 nil "TSM 6, 12.14.6")))
          (setq c (getpoint "\nMiddle of the central cycle lane <middle of the approach>: "))
-         (setq c (if c (ms-cr-along p1 a c) (/ wide 2.0)))
+         (setq c (cond ((null c) (/ wide 2.0))
+                       (*asl-segs* (cadr (ms-lt-param *asl-segs* (ms-2d c))))
+                       (T (ms-cr-along p1 a c))))
          (setq x0 (- c (/ lw 2.0)) x1 (+ c (/ lw 2.0)) bd "Advisory"))
         ((= k "Gate")
          (setq lw (* sc (ms-asl-ask "width" "Width of the gate" (ms-num "ASLLaneWidth" 1.5) 1.0 nil "1.5 m or more is preferred"))
@@ -6094,35 +6147,39 @@
          (princ (strcat "\nA " (ms-cr-m lw) " cycle lane does not fit there: the approach is " (ms-cr-m wide) " wide.")))
         (T
          (setvar "osmode" 0)
-         (if (member k '("Lane" "Central")) (ms-asl-fill p1 a x0 x1 (- 0.0 dep ll) (- dep)))
-         (ms-asl-fill p1 a 0.0 wide (- dep) 0.0)
+         (if (member k '("Lane" "Central")) (ms-asl-fill x0 x1 (- 0.0 dep ll) (- dep)))
+         (ms-asl-fill 0.0 wide (- dep) 0.0)
          ;; the two stop lines, and the line along the centre of the road
-         (ms-cr-line (list p1 p2) nil sw)
-         (if (and x0 (> x0 1e-6)) (ms-cr-line (list (ms-cr-pt p1 a 0 (- dep)) (ms-cr-pt p1 a x0 (- dep))) nil sw))
-         (ms-cr-line (list (ms-cr-pt p1 a (if x1 x1 0.0) (- dep)) (ms-cr-pt p1 a wide (- dep))) nil sw)
+         (ms-cr-line (ms-asl-run 0.0 0.0 wide 0.0) nil sw)
+         (if (and x0 (> x0 1e-6)) (ms-cr-line (ms-asl-run 0.0 (- dep) x0 (- dep)) nil sw))
+         (ms-cr-line (ms-asl-run (if x1 x1 0.0) (- dep) wide (- dep)) nil sw)
          (if (/= (strcase (ms-asl-o "centreline" (ms-getd "ASLCentreLine" "Yes"))) "NO")
-           (ms-cr-line (list (ms-cr-pt p1 a (- wide (* 0.5 cl sc)) 0.0) (ms-cr-pt p1 a (- wide (* 0.5 cl sc)) (- dep))) nil cl))
+           (ms-cr-line (ms-asl-run (- wide (* 0.5 cl sc)) 0.0 (- wide (* 0.5 cl sc)) (- dep)) nil cl))
          ;; the cycle lane: diagram 1004 (advisory) or 1049B (mandatory)
          (setq lt (if (= bd "Mandatory") nil "4-2"))
          (if ll
            (progn
-             (if (> x0 1e-6) (ms-cr-line (list (ms-cr-pt p1 a x0 (- dep)) (ms-cr-pt p1 a x0 (- 0.0 dep ll))) lt 0.15))
-             (ms-cr-line (list (ms-cr-pt p1 a x1 (- dep)) (ms-cr-pt p1 a x1 (- 0.0 dep ll))) lt 0.15)
+             (if (> x0 1e-6) (ms-cr-line (ms-asl-run x0 (- dep) x0 (- 0.0 dep ll)) lt 0.15))
+             (ms-cr-line (ms-asl-run x1 (- dep) x1 (- 0.0 dep ll)) lt 0.15)
              (if (> ll (* 3.0 sc))
-               (ms-insert-at "T_Lines" "Mbike" "1780" (ms-cr-pt p1 a (/ (+ x0 x1) 2.0) (- 0.0 dep (* 2.6 sc))) sc (ms-deg a) nil))))
+               (ms-insert-at "T_Lines" "Mbike" "1780" (ms-asl-p (/ (+ x0 x1) 2.0) (- 0.0 dep (* 2.6 sc))) sc
+                             (ms-deg (ms-asl-a (- 0.0 dep (* 2.6 sc)))) nil))))
          ;; the gate: back from the end of the stop line to the kerb at 45 degrees
          (if (= k "Gate")
-           (ms-cr-line (list (ms-cr-pt p1 a x1 (- dep)) (ms-cr-pt p1 a 0.0 (- 0.0 dep x1))) "600-300" 0.15))
+           (ms-cr-line (ms-asl-run x1 (- dep) 0.0 (- 0.0 dep x1)) "600-300" 0.15))
          ;; the cycle symbol in the middle of the waiting area
-         (ms-insert-at "T_Lines" "Mbike" "2750" (ms-cr-pt p1 a (/ wide 2.0) (- (* -0.5 dep) (* 1.375 sc))) sc (ms-deg a) nil)
+         (setq b (- (* -0.5 dep) (* 1.375 sc)))
+         (ms-insert-at "T_Lines" "Mbike" "2750" (ms-asl-p (/ wide 2.0) b) sc (ms-deg (ms-asl-a b)) nil)
          (princ (strcat "\nAdvanced stop line: stop lines " (ms-cr-m dep) " apart"
                         (cond ((= k "Lane") (strcat ", " (strcase (if bd bd "Advisory") T) " nearside cycle lane " (ms-cr-m lw) " wide"))
                               ((= k "Central") (strcat ", advisory central cycle lane " (ms-cr-m lw) " wide"))
                               ((= k "Gate") (strcat ", gate " (ms-cr-m lw) " wide"))
                               (T ", no approach lane or gate (diagram 1001.2B)"))
+                        (if *asl-segs* ", following the kerb" "")
                         "."))
          (if (and (member k '("Lane" "Gate")) (< lw (* 1.499 sc)))
            (princ "\nNote: a cycle lane at least 1.5 m wide is preferred (TSM 6, 12.14.2)."))))))
+  (setq *asl-segs* nil)
   (oldback))
 
 ;; ---- crossing dimensions -------------------------------------------------
@@ -6156,7 +6213,7 @@
                      " (" (nth 4 r) ").")))))
 
 (defun c:MSCrossingDim (/ k q1 q2 q3)
-  (oldstuff) (ms-textstyle)
+  (oldstuff) (ms-kerb-snaps) (ms-textstyle)
   (initget "Pedestrian Toucan Equestrian Gap None")
   (setq k (getkword "\nWidth of a Pedestrian, Toucan or Equestrian crossing, the Gap between two, or None (no check) [Pedestrian/Toucan/Equestrian/Gap/None] <Pedestrian>: "))
   (if (null k) (setq k "Pedestrian"))
@@ -6193,7 +6250,7 @@
     (ms-cr-ask "Stop lines to the studs" 3.0 1.7 10.0 "normally 3 m, TSM 6, 18.1.5")))
 
 (defun c:MSCrossing (/ off sc k k2 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid y dm side lh)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
   (setq sc (ms-scale))
@@ -6266,7 +6323,7 @@
 ;; The manual gives no size for these (they follow the detector maker's setup),
 ;; so the kerbside depth is only a starting value from the settings.
 (defun c:MSDetectZone (/ sc k p1 p2 p3 a len d e)
-  (oldstuff) (ms-textstyle)
+  (oldstuff) (ms-kerb-snaps) (ms-textstyle)
   (setq sc (ms-scale))
   (initget "Kerbside On-crossing")
   (setq k (getkword "\nDetection zone [Kerbside/On-crossing] <Kerbside>: "))
@@ -6310,7 +6367,7 @@
 ;; behind it, 1 in 20 recommended and 1 in 12 at most (TSM 6, 15.2.4). At an
 ;; equestrian crossing the kerb keeps at least a 25 mm upstand (22.3.3).
 (defun c:MSDropKerb (/ sc k p1 p2 p3 a len s tr kw rise g run h w1 w2)
-  (oldstuff) (ms-textstyle)
+  (oldstuff) (ms-kerb-snaps) (ms-textstyle)
   (setq sc (ms-scale) g (ms-cr-set "RampGradient" 20.0 12.0 nil)
         tr (* sc (/ (ms-num "KerbDropperLength" 915.0) 1000.0)) kw (* 0.125 sc))
   (initget "Flush Equestrian")
@@ -6520,7 +6577,7 @@
 ;; picked, position "Kerb" or "Centre", flip "Yes" to start a centre line's
 ;; first mark on the other side of the line (its left, looking along it).
 (defun ms-zigzag (term / sc es e ty pts p1 p2 p3 s1 s2 k side n def ok pos wh flip)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (T_Lines)
   (setq sc (ms-scale))
   (if *MS-ZZ-OPTS* (setq term (car *MS-ZZ-OPTS*) n (cadr *MS-ZZ-OPTS*) pos (caddr *MS-ZZ-OPTS*)
@@ -6609,7 +6666,7 @@
 
 (defun c:MSFullCrossing (/ sc k k2 k1 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid side n tk rear dk dm
                            lh zo y yy dir ye app kw g rise runf rune off lo hi ox mlen)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
   (setq sc (ms-scale) kw (* 0.125 sc))
@@ -6749,7 +6806,7 @@
     (setq x (+ x sc))))
 
 (defun c:MSZebra (/ sc p1 p2 p3 a len sgn w1 sl mid side ds n g tk rear dk dm st x yy dir ye y app zo mlen kw rise runf lo hi off)
-  (oldstuff)
+  (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
   (setq sc (ms-scale) kw (* 0.125 sc))
@@ -7185,7 +7242,7 @@
     (setq s (ms-sched-split (car b)))
     (if (setq c (vl-some '(lambda (x) (if (= (strcase (car x)) (strcase (car s))) x)) *ms-chambers*))
       (setq f (cond ((= (car c) "Mlbx") 0.3) ((wcmatch (if (cadr s) (cadr s) "") "600 x 450*") 0.25) (T 0.0))
-            out (cons (list c (polar (cadr b) (+ (caddr b) (/ pi 2)) (* f (cadddr b))) (if (cadr s) (cadr s) "")) out))))
+            out (cons (list c (polar (cadr b) (+ (caddr b) (/ pi 2)) (* f (cadddr b))) (if (cadr s) (cadr s) "") b) out))))
   (reverse out))
 (defun ms-ch-labels (chs / ss i d s k tx pairs used done out dd)
   (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "TEXT") (cons 8 (ms-ch-layer))))))
@@ -7289,10 +7346,72 @@
     (cond
       ((wcmatch (strcase (car b)) "MCONT*")
        (setq k (1+ k) out (cons (list (if (= k 1) "Controller" (strcat "Controller " (itoa k)))
-                                      (polar (cadr b) (+ (caddr b) (/ pi 2)) (* 0.4 (cadddr b))) "Controller" nil) out)))
+                                      (polar (cadr b) (+ (caddr b) (/ pi 2)) (* 0.4 (cadddr b))) "Controller" b) out)))
       ((and (wcmatch (strcase (car b)) "MPBX*") (not (ms-nearest (cadr b) poles (* 1.0 (ms-scale)))))
        (setq out (cons (list (strcat "Pole socket " (itoa (setq i (1+ i)))) (cadr b) "Pole" nil) out)))))
   (reverse out))
+
+;; The drawn outline of a controller or chamber symbol at scale 1, from its
+;; insertion point: (x0 y0 x1 y1); nil for other blocks
+(defun ms-cs-box (name / n)
+  (setq n (strcase name))
+  (cond ((wcmatch n "MCONT-GENERIC CONTROLLER WITH BT*") '(-0.75 0.0 1.084 1.654))
+        ((wcmatch n "MCONT-TELENT LARGE*") '(-0.345 0.0 0.345 0.843))
+        ((wcmatch n "MCONT-TELENT SMALL*") '(-0.25 0.0 0.25 0.843))
+        ((wcmatch n "MCONT-SIEMENS LARGE*") '(-0.3575 0.0 0.3575 0.773))
+        ((wcmatch n "MCONT-SIEMENS SMALL*") '(-0.17 0.0 0.17 0.638))
+        ((wcmatch n "MCONT-DYNIQ LARGE*") '(-0.37 0.0 0.37 0.773))
+        ((wcmatch n "MCONT-DYNIQ SMALL*") '(-0.345 0.0 0.345 0.723))
+        ((wcmatch n "MCONT*") '(-0.75 0.0 0.75 1.654))
+        ((wcmatch n "MBOX-600 X 450*TWIN*") '(-0.56 -0.56 0.56 1.06))
+        ((wcmatch n "MBOX-600 X 450*") '(-0.5 -0.5 0.5 1.0))
+        ((wcmatch n "MBOX*TWIN*") '(-0.56 -0.56 0.56 0.56))
+        ((wcmatch n "MBOX*") '(-0.5 -0.5 0.5 0.5))
+        ((wcmatch n "MLBX*") '(-0.2 0.0 0.2 0.6))
+        ((wcmatch n "MAGCHAMBER*") '(-0.295 -0.295 0.295 0.295))))
+;; its corners on the drawing, from its block (name point rotation scale)
+(defun ms-cs-rect (b / k p a f)
+  (if (and b (setq k (ms-cs-box (car b))))
+    (progn
+      (setq p (cadr b) a (caddr b) f (abs (cadddr b)))
+      (mapcar '(lambda (c) (polar (polar p a (* f (car c))) (+ a (/ pi 2)) (* f (cadr c))))
+              (list (list (nth 0 k) (nth 1 k)) (list (nth 2 k) (nth 1 k)) (list (nth 2 k) (nth 3 k)) (list (nth 0 k) (nth 3 k)))))))
+(defun ms-cs-segd (p a b / l f)
+  (setq l (distance a b))
+  (if (< l 1e-9) (distance p a)
+    (progn
+      (setq f (max 0.0 (min 1.0 (/ (+ (* (- (car p) (car a)) (- (car b) (car a))) (* (- (cadr p) (cadr a)) (- (cadr b) (cadr a))))
+                                   (* l l)))))
+      (distance p (polar a (angle a b) (* f l))))))
+(defun ms-cs-inside (p r / s n ok i a b c)
+  (setq n (length r) i 0 ok T)
+  (repeat n
+    (setq a (nth i r) b (nth (rem (1+ i) n) r) i (1+ i)
+          c (- (* (- (car b) (car a)) (- (cadr p) (cadr a))) (* (- (cadr b) (cadr a)) (- (car p) (car a)))))
+    (cond ((null s) (setq s (if (>= c 0) 1 -1))) ((< (* s c) -1e-9) (setq ok nil))))
+  ok)
+;; the gap between two outlines: 0 when they overlap
+(defun ms-cs-gap (r1 r2 / d i n)
+  (if (or (vl-some '(lambda (p) (ms-cs-inside p r2)) r1) (vl-some '(lambda (p) (ms-cs-inside p r1)) r2))
+    0.0
+    (progn
+      (setq d 1e99)
+      (foreach pr (list (list r1 r2) (list r2 r1))
+        (setq n (length (cadr pr)) i 0)
+        (repeat n
+          (foreach p (car pr) (setq d (min d (ms-cs-segd p (nth i (cadr pr)) (nth (rem (1+ i) n) (cadr pr))))))
+          (setq i (1+ i))))
+      d)))
+;; a controller within 1 m of a chamber (outline to outline) is joined to it:
+;; its cables go into that chamber. (controller chamber "" 0) for the routes
+(defun ms-cs-links (nodes / out r1 r2 lim)
+  (setq lim (* (ms-num "ControllerChamberReach" 1.0) (ms-scale)))
+  (foreach c nodes
+    (if (and (= (caddr c) "Controller") (setq r1 (ms-cs-rect (cadddr c))))
+      (foreach h nodes
+        (if (and (= (caddr h) "Chamber") (setq r2 (ms-cs-rect (cadddr (cadddr h)))) (<= (ms-cs-gap r1 r2) lim))
+          (setq out (cons (list c h "" 0.0) out))))))
+  out)
 
 ;; runs: (from-node to-node ways length), from and to nil at a loose end
 (defun ms-cs-runs (nodes / ss i e d path len reach n1 n2 cuts prev pn on out)
@@ -7335,7 +7454,7 @@
   (reverse done))
 
 ;; rows for the table: (style a b c d e), and the notes to print
-(defun ms-cs-rows (/ inv chs labs nodes runs rows n k tot ctls routes best r0 spare notes loose miss ends cov)
+(defun ms-cs-rows (/ inv chs labs nodes runs rows n k tot ctls routes best r0 spare notes loose miss ends cov links)
   (setq inv (ms-inv) chs (ms-ch-list inv) labs (ms-ch-labels chs) nodes (ms-cs-nodes inv chs labs) runs (ms-cs-runs nodes))
   (if chs
     (progn
@@ -7361,7 +7480,8 @@
   (if (and runs (null ctls)) (setq notes (cons "No controller on the drawing, so no cable lengths." notes)))
   (if (and runs ctls)
     (progn
-      (foreach c ctls (setq routes (cons (cons c (ms-cs-routes c runs)) routes)))
+      (setq links (ms-cs-links nodes))
+      (foreach c ctls (setq routes (cons (cons c (ms-cs-routes c (append runs links))) routes)))
       (setq ends (vl-sort (vl-remove-if-not '(lambda (x) (or (= (caddr x) "Pole") (and (= (caddr x) "Chamber") (/= (cadr (car (cadddr x))) "CH")))) nodes)
                           '(lambda (a b) (if (= (caddr a) (caddr b)) (ms-tag< (car a) (car b)) (= (caddr a) "Pole")))) k nil)
       (foreach nd ends
