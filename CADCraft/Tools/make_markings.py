@@ -208,6 +208,41 @@ def cycle_slow(c, st):                          # item 31, diagram 1058.1
     word(c, "SLOW", int(st) / 1000.0, 0.50)
 
 
+def bus_stop(c, st):                            # Sch 7 Pt 4 item 9, diagram 1025.1
+    """BUS STOP or BUS STAND: 1600 letters reading up the page (out from the
+    kerb, which runs across the page below), the words 1000 apart with BUS on
+    the left, where the tops of the letters face. Insertion point in the middle
+    of the legend; colour ByBlock, so the insert gives it the lining colour."""
+    start(c)
+    h = 1.6
+    for x, s in ((-(h + 1.0) / 2, "BUS"), ((h + 1.0) / 2, st.upper())):
+        c.ex("lisp", code='(entmake (list (quote (0 . "TEXT")) (quote (8 . "0")) (quote (62 . 0)) '
+                          '(list 10 %f 0.0 0.0) (list 11 %f 0.0 0.0) (cons 40 %f) (cons 41 0.36) '
+                          '(cons 1 "%s") (cons 50 %f) (quote (7 . "MS_Road")) (quote (72 . 4)) '
+                          '(quote (73 . 0)))) "ok"' % (x, x, h, s, math.pi / 2))
+
+
+SPEEDS = ["10", "15", "20", "30", "40", "50", "60", "70"]
+
+
+def speed(c, st):                               # Sch 10 Pt 2 item 9, diagram 1065
+    """The speed limit roundel on the road: a white elliptical ring 1500 wide,
+    4300 long with 1600 numerals or 7500 long with 2800 numerals; the inside
+    of the ring is the outside scaled by 0.8 (150 at the sides, 430 or 750 at
+    the ends, as drawn in the diagram). The numerals may be varied."""
+    start(c)
+    num, size = st.split()
+    long_ = size == "(7.5m)"
+    L, h = (7.5, 2.8) if long_ else (4.3, 1.6)
+    wf = 0.21 if long_ else 0.42                  # the numerals about 0.9 m across
+    rx, ry, cy = 0.75, L / 2, L / 2
+    n = 96
+    outer = ellipse(0.0, cy, rx, ry, n) + [(rx, cy)]
+    inner = ellipse(0.0, cy, rx * 0.8, ry * 0.8, n) + [(rx * 0.8, cy)]
+    Pen(c).fill(outer + inner[::-1], BY)        # a ring: out round, in and back round the hole
+    text(c, 0.0, cy - h / 2, num, h, wf)
+
+
 def hump(c, st):                                # item 33, diagram 1062
     start(c)
     Pen(c).fill([(-0.375, 0), (0.375, 0), (0, 1.85)], BY)
@@ -240,6 +275,8 @@ MARKINGS = [
     ("Mlook", ["Look right", "Look left"], look),
     ("Mend", ["705", "1035", "1600"], end),
     ("Mcycleslow", ["705", "1035"], cycle_slow),
+    ("Mbusstop", ["Stop", "Stand"], bus_stop),
+    ("Mspeed", [v + s for v in SPEEDS for s in (" (4.3m)", " (7.5m)")], speed),
     ("Mhump", None, hump),
     ("Mkeepapart", None, keep_apart),
 ]

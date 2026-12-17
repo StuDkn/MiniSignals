@@ -1264,5 +1264,33 @@
    "Traffic control + arrow left",
    "Traffic control + arrow right"
   ]
+ },
+ "Mbusstop": {
+  "cat": "T_Lines",
+  "states": [
+   "Stop",
+   "Stand"
+  ]
+ },
+ "Mspeed": {
+  "cat": "T_Lines",
+  "states": [
+   "10 (4.3m)",
+   "10 (7.5m)",
+   "15 (4.3m)",
+   "15 (7.5m)",
+   "20 (4.3m)",
+   "20 (7.5m)",
+   "30 (4.3m)",
+   "30 (7.5m)",
+   "40 (4.3m)",
+   "40 (7.5m)",
+   "50 (4.3m)",
+   "50 (7.5m)",
+   "60 (4.3m)",
+   "60 (7.5m)",
+   "70 (4.3m)",
+   "70 (7.5m)"
+  ]
  }
 }

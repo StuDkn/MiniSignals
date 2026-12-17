@@ -19,7 +19,7 @@ from make_signs import CC, Pen, CAD, ROOT, ICONS, WHITE, SYMBOL, RED, BLUE   # n
 
 SIZE = 48
 RIBBON = os.path.join(CAD, "ribbon.json")
-DARK = {"MYELLOWBARS"}                     # icons whose pale colour is deepened to show on white
+DARK = {"MYELLOWBARS", "MSBUSSTOP", "MBUSKERBLINE", "MBUSOUTERLINE", "MBUSENDLINE", "MBUSLEGEND"}                     # icons whose pale colour is deepened to show on white
 
 
 def lisp_str(s):
@@ -58,6 +58,7 @@ BLOCKS = {
     "MSLOW": ("T_Lines", "T_Lines", "Mslow", "1600"),
     "MKEEPCLEAR": ("T_Lines", "T_Lines", "Mkeepclear", "1600 with bars"),
     "MEND": ("T_Lines", "T_Lines", "Mend", "705"),
+    "MSPEED": ("T_Lines", "T_Lines", "Mspeed", "30 (4.3m)"),
     "MHUMP": ("T_Lines", "T_Lines", "Mhump", None),
     "MKEEPAPART": ("T_Lines", "T_Lines", "Mkeepapart", None),
     "MLBX": ("T_Ducting", "T_Ducting", "Mlbx", "Square"),
@@ -128,6 +129,12 @@ RUN = {
     "MSPOLENUMBER": ["1", "0,0", ""],
     "MSPHASELETTER": ["A", "0,0", ""],
     "KEYBUILD": ["0,0"],
+    # bus stop: Enter draws a kerb, then the ends, the carriageway side, width, legend, colour
+    "MSBUSSTOP": ["", "0,0", "8,0", "", "0.5,0", "7.5,0", "4,3", "3", "Stop", "No"],
+    "MBUSKERBLINE": ["", "0,0", "4,0", ""],
+    "MBUSOUTERLINE": ["0,3", "4,3", ""],
+    "MBUSENDLINE": ["0,0", "0,3", "3,3"],
+    "MBUSLEGEND": ["", "0,0", "0,3"],
 }
 
 

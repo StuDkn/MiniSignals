@@ -488,6 +488,44 @@
      "sep": true
     },
     {
+     "text": "Bus Stop",
+     "cmd": "^C^C_MSBusStop",
+     "help": "Complete bus stop clearway along a kerb (line, polyline or arc): kerb line, broken outer line, end lines and BUS STOP or BUS STAND, following the kerb (TSRGD Sch 7 Pt 4 item 9, diagram 1025.1)",
+     "icon": "MSBUSSTOP.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Bus Stop Kerb Line",
+     "cmd": "^C^C_MBusKerbLine",
+     "help": "Bus stop: continuous 200 mm line along the kerb, yellow or red (TSRGD Sch 7 Pt 4 item 9, diagram 1025.1)",
+     "icon": "MBUSKERBLINE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Bus Stop Outer Line",
+     "cmd": "^C^C_MBusOuterLine",
+     "help": "Bus stop: broken outer line, 1 m mark, 1 m gap, 100 mm (TSRGD Sch 7 Pt 4 item 9, diagram 1025.1)",
+     "icon": "MBUSOUTERLINE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Bus Stop End Line",
+     "cmd": "^C^C_MBusEndLine",
+     "help": "Bus stop: broken end line from the kerb to the outer line, with its 1 m corner (TSRGD Sch 7 Pt 4 item 9, diagram 1025.1)",
+     "icon": "MBUSENDLINE.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "BUS STOP Legend",
+     "cmd": "^C^C_MBusLegend",
+     "help": "Bus stop: BUS STOP or BUS STAND legend, 1600 mm letters across the bay (TSRGD Sch 7 Pt 4 item 9, diagram 1025.1)",
+     "icon": "MBUSLEGEND.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
      "text": "Yellow Bars",
      "cmd": "^C^C_MYellowBars",
      "help": "Yellow bars across a roundabout approach (TSRGD Sch 11 Pt 4 item 35, diagram 1067)",
@@ -595,6 +633,13 @@
      "cmd": "^C^C_Mcycleslow",
      "help": "Road marking SLOW, for cycles (TSRGD Sch 11 Pt 4 item 31, diagram 1058.1)",
      "icon": "MCYCLESLOW.png",
+     "size": "SmallWithoutText"
+    },
+    {
+     "text": "Speed Limit Roundel",
+     "cmd": "^C^C_Mspeed",
+     "help": "Maximum speed limit on the road: 10 to 70 mph, 4.3 m with 1600 mm numerals or 7.5 m with 2800 mm numerals (TSRGD Sch 10 Pt 2 item 9, diagram 1065)",
+     "icon": "MSPEED.png",
      "size": "SmallWithoutText"
     },
     {
@@ -1813,11 +1858,17 @@
      "size": "LargeWithoutText"
     },
     {
+     "sep": true
+    },
+    {
      "text": "Dual Carriageway Layout",
      "cmd": "^C^C_MSDualWorks",
      "help": "Draw a lane closure on a dual carriageway of 40 mph or less from Safety at Street Works and Road Works (2013), pages 41 and 42, along a kerb",
      "icon": "MSDUALWORKS.png",
      "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
     },
     {
      "text": "Shuttle Works",
@@ -1827,11 +1878,17 @@
      "size": "LargeWithoutText"
     },
     {
+     "sep": true
+    },
+    {
      "text": "Shuttle Works with Pedestrian Crossing",
      "cmd": "^C^C_MSShuttleWorks",
      "help": "Draw 2-way shuttle works with portable signals and a pedestrian crossing (ARTSM Guidance on the Use of Portable Signals, page 33) along a kerb",
      "icon": "MSSHUTTLEWORKS.png",
      "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
     },
     {
      "text": "Stand-Alone Pedestrian Crossing",
@@ -1841,11 +1898,17 @@
      "size": "LargeWithoutText"
     },
     {
+     "sep": true
+    },
+    {
      "text": "Footway Works",
      "cmd": "^C^C_MSFootwayWorks",
      "help": "Draw works on the footway, or a walkway in the carriageway with ramps and barriers (Safety at Street Works pages 33 and 34) along a kerb",
      "icon": "MSFOOTWAY.png",
      "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
     },
     {
      "text": "Signal Timings",

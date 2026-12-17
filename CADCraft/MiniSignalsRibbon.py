@@ -291,7 +291,7 @@ STATE_BLOCKS = {
     "MMERG": "Mmerg",
     "M9ARW": "M9arw", "MTURN": "Mturn", "MCYCLEARW": "Mcyclearw", "MBIKE": "Mbike",
     "MSLOW": "Mslow", "MKEEPCLEAR": "Mkeepclear", "MLOOK": "Mlook", "MEND": "Mend",
-    "MCYCLESLOW": "Mcycleslow",
+    "MCYCLESLOW": "Mcycleslow", "MSPEED": "Mspeed",
     "ROADNARROWS": "Road Narrows Ahead", "ROADWORKS": "Road Works Ahead",
     "DIRECTARROW": "Directional Arrow", "TMFPCLOSED": "Temporary Footway Closure",
     "TMPRIORITY": "Priority Over Oncoming Vehicles",

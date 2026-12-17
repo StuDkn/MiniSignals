@@ -79,6 +79,44 @@ past the other, found from the bar already on an end, as `Mdyw`, `Msyw` and `Mdr
 It handles straight and curved (arc) polylines itself, as CADCraft's TRIM cannot be driven from
 Lisp. One `U` undoes the command.
 
+## Speed limit roundels
+
+**Speed Limit Roundel** (`Mspeed`, Lining tab, after Cycle SLOW) inserts the maximum speed limit
+marking on the road, TSRGD 2016 Schedule 10 Part 2 item 9, diagram 1065: a white elliptical ring
+1500 mm wide around the speed, in either size the diagram gives, 4300 mm long with 1600 mm numerals
+or 7500 mm long with 2800 mm numerals. The numerals may be varied, so the types are 10, 15, 20, 30,
+40, 50, 60 and 70 mph at each size. Like the other road marking blocks it is placed at the bottom
+middle, with the direction of travel up the block. Where it shows the start of a limit it must go
+with an upright speed limit sign (Schedule 10 Part 4 paragraph 5). The blocks are made by
+`Tools/make_markings.py`.
+
+## Bus stops
+
+The bus stop clearway marking, TSRGD 2016 Schedule 7 Part 4 item 9, diagram 1025.1, in yellow:
+a continuous 200 mm line along the kerb, a broken 100 mm outer line (1 m marks, 1 m gaps), broken
+100 mm end lines from the kerb to the outer line (1 m marks, gaps of 1.25 m at most) with a corner
+1 m each way, and BUS STOP in 1600 mm letters reading out from the kerb, the words 1 m apart.
+
+**Bus Stop** (`MSBusStop`, Lining tab, after Trim Lines) draws the whole marking along a kerb.
+Select the kerb (a line, an arc or a polyline, straight or curved; press Enter to draw one), pick
+the two ends of the bus stop on the kerb and a point in the carriageway beside it. Then give the
+width of the bay out from the kerb (3 m by default; 2.7 m on a narrow road), `Stop` or `Stand`
+(Part 5 paragraph 9), and whether it is on a red route where taxis may not stop, which makes the
+kerb line red (paragraph 12). Every line follows the kerb, the end lines are square to it and the
+outer line's marks are spaced to fit its length. The legend is a block, `Mbusstop` (types Stop
+and Stand, made by `Tools/make_markings.py`), put across the middle of the bay in the yellow lines
+colour and narrowed across the bay if needed to keep it clear of the outer line. A bus stop needs at least 6 m of kerb.
+
+The parts, for drawing by points (in a lay-by, for example, where the end lines may be left off,
+Part 5 paragraph 7):
+
+- **Bus Stop Kerb Line** (`MBusKerbLine`): the 200 mm kerb line through the points picked, yellow or red.
+- **Bus Stop Outer Line** (`MBusOuterLine`): the broken outer line, as the other lining lines.
+- **Bus Stop End Line** (`MBusEndLine`): pick the kerb end, the outer corner and a point along the
+  outer line into the bay; draws the broken end line and the 1 m corner.
+- **BUS STOP Legend** (`MBusLegend`): `Stop` or `Stand`, then the middle of the legend at the kerb
+  and the outer line opposite.
+
 ## Staging
 
 **Arrows to Stop** (`MSStageStop`, Staging tab) changes green staging arrows to red stop symbols

@@ -401,6 +401,8 @@
   ("Mcyclearw" "T_Lines" "Ahead 1m" "Left 1m" "Right 1m" "Ahead 2m" "Left 2m" "Right 2m")
   ("Mbike" "T_Lines" "1215" "1215 Reversed" "1780" "1780 Reversed" "2750" "2750 Reversed")
   ("Mslow" "T_Lines" "1600" "2800")
+  ("Mspeed" "T_Lines" "10 (4.3m)" "10 (7.5m)" "15 (4.3m)" "15 (7.5m)" "20 (4.3m)" "20 (7.5m)" "30 (4.3m)" "30 (7.5m)" "40 (4.3m)" "40 (7.5m)" "50 (4.3m)" "50 (7.5m)" "60 (4.3m)" "60 (7.5m)" "70 (4.3m)" "70 (7.5m)")
+  ("Mbusstop" "T_Lines" "Stop" "Stand")
   ("Mkeepclear" "T_Lines" "1600 with bars" "1600" "2800 with bars" "2800")
   ("Mlook" "T_Lines" "Look right" "Look left")
   ("Mend" "T_Lines" "705" "1035" "1600")
@@ -1369,6 +1371,7 @@
 (defun c:Mcycleslow () (ms-lining-block "Mcycleslow")) ; item 31, diagram 1058.1
 (defun c:Mhump () (ms-lining-block "Mhump"))           ; item 33, diagram 1062
 (defun c:Mkeepapart () (ms-lining-block "Mkeepapart")) ; item 34, diagram 1064
+(defun c:Mspeed () (ms-lining-block "Mspeed"))         ; Sch 10 Pt 2 item 9, diagram 1065
 (defun c:Mgw () (ms-lining-block "Mgw"))
 
 ;;; Road text: destinations (item 19, diagram 1035), cycle route numbers
@@ -1751,6 +1754,233 @@
 (defun c:Msyw () (ms-yellow nil))
 ;; double red lines (red route): drawn as the double yellow lines, in the red lines colour
 (defun c:Mdrl () (ms-yellow-c T (ReturnRedColour)))
+
+;;; ==========================================================================
+;;;  Bus stop clearway (TSRGD 2016 Schedule 7 Part 4 item 9, diagram 1025.1),
+;;;  yellow:
+;;;    a continuous line 200 wide along the edge of the carriageway;
+;;;    a broken outer line 100 wide, 1000 marks and 1000 gaps;
+;;;    broken end lines 100 wide across the bay, 1000 marks with gaps of
+;;;    1250 at most, meeting the outer line in a corner 1000 each way;
+;;;    BUS STOP in 1600 letters reading out from the kerb, the words 1000
+;;;    apart and at least 100 clear of the outer line.
+;;;  The width and length are not fixed: bays are usually 3 m wide (2.7 m on a
+;;;  narrow road). STOP may read STAND (Part 5 paragraph 9); the continuous
+;;;  line is red on a red route where taxis may not stop (paragraph 12).
+;;; ==========================================================================
+(defun ms-bs-colour (red) (if red (ReturnRedColour) (ReturnYellowColour)))
+;; a line of width w through pts in colour col, on the current (lining) layer
+(defun ms-bs-pl (pts w col / e)
+  (setvar "cecolor" (itoa col))
+  (setvar "celtype" "Continuous")
+  (setq e (ms-pline pts w nil))
+  (setvar "cecolor" "BYLAYER")
+  e)
+;; paths are lists of points: the length, the point at distance d, and the
+;; part from distance a to b
+(defun ms-bs-len (pts / l)
+  (setq l 0.0)
+  (mapcar '(lambda (a b) (setq l (+ l (distance a b)))) pts (cdr pts))
+  l)
+(defun ms-bs-at (pts d / a b l out)
+  (while (and (cdr pts) (null out))
+    (setq a (car pts) b (cadr pts) l (distance a b))
+    (if (or (<= d l) (null (cddr pts)))
+      (setq out (polar a (angle a b) (max 0.0 (min d l))))
+      (setq d (- d l) pts (cdr pts))))
+  (if out out (car pts)))
+(defun ms-bs-sub (pts a b / all out d p q)
+  (setq all pts out (list (ms-bs-at pts a)) d 0.0)
+  (while (cdr pts)
+    (setq p (car pts) q (cadr pts) d (+ d (distance p q)))
+    (if (and (> d (+ a 1e-6)) (< d (- b 1e-6))) (setq out (cons q out)))
+    (setq pts (cdr pts)))
+  (reverse (cons (ms-bs-at all b) out)))
+;; a broken line along pts: a mark of lead at each end (the corners), then
+;; 1000 marks with gaps as near 1000 as fit
+(defun ms-bs-broken (pts lead w col / sc len r n g d)
+  (setq sc *bs-sc* len (ms-bs-len pts))
+  (if (<= len (* 2.0 lead))
+    (ms-bs-pl pts w col)
+    (progn
+      (ms-bs-pl (ms-bs-sub pts 0.0 lead) w col)
+      (ms-bs-pl (ms-bs-sub pts (- len lead) len) w col)
+      (setq r (- len (* 2.0 lead))
+            n (max 0 (fix (+ (/ (- r sc) (* 2.0 sc)) 0.5)))
+            g (/ (- r (* n sc)) (+ n 1.0))
+            d (+ lead g))
+      (repeat n
+        (ms-bs-pl (ms-bs-sub pts d (+ d sc)) w col)
+        (setq d (+ d sc g))))))
+;; an end line from k (the inside edge of the kerb line) to o (the outer
+;; corner): 1000 marks at each end, and between them as few 1000 marks as
+;; keep the gaps to 1250 at most
+(defun ms-bs-endline (k o w col / sc tl n g a d)
+  (setq sc *bs-sc* tl (distance k o) a (angle k o))
+  (if (<= tl (* 2.0 sc))
+    (ms-bs-pl (list k o) w col)
+    (progn
+      (setq n (max 0 (fix (+ 0.999 (/ (- tl (* 3.25 sc)) (* 2.25 sc)))))
+            g (/ (- tl (* (+ 2 n) sc)) (+ n 1.0))
+            d 0.0)
+      (repeat (+ n 2)
+        (ms-bs-pl (list (polar k a d) (polar k a (+ d sc))) w col)
+        (setq d (+ d sc g))))))
+;; the legend block (Mbusstop, made by Tools/make_markings.py): at kerb
+;; point k, out along nv, in a bay wd wide from the kerb. It is centred
+;; between the kerb line and the outer line, and narrowed across the bay when
+;; the words (2.0 m long, STAND 2.54 m) do not fit with 100 clear of each line
+(defun ms-bs-legend (k nv wd word col / sc e d room f)
+  (setq sc *bs-sc*
+        room (- wd (* 0.5 sc))
+        f (min 1.0 (/ room (* sc (if (= word "STAND") 2.54 2.0)))))
+  (setq e (ms-insert-at "T_Lines" "Mbusstop" (if (= word "STAND") "Stand" "Stop")
+                        (polar k nv (/ (+ (* 0.2 sc) (- wd (* 0.1 sc))) 2.0)) sc (ms-deg (- nv (/ pi 2))) nil))
+  (setq d (entget e))
+  (entmod (subst (cons 42 (* sc f)) (assoc 42 d) d))
+  (entupd e)
+  (command "_.chprop" e "" "_C" (itoa col) "")
+  e)
+
+;; --- the parts, drawn by points -------------------------------------------
+(defun c:MBusKerbLine (/ red p pts)
+  (oldstuff) (T_Lines)
+  (initget "Yellow Red")
+  (setq red (= (getkword "\nColour [Yellow/Red (red route, no taxis)] <Yellow>: ") "Red"))
+  (setq p (getpoint "\nEnter the start of the line along the kerb: "))
+  (if p (setq pts (list (ms-2d p))))
+  (while (and p (setq p (getpoint p "\nEnter the next point <Enter to finish>: ")))
+    (setq pts (append pts (list (ms-2d p)))))
+  (if (cdr pts)
+    (progn (setvar "osmode" 0) (ms-bs-pl pts (* 0.2 (ReturnScale)) (ms-bs-colour red))))
+  (oldback)
+  (princ))
+(defun c:MBusOuterLine () (ms-lining-w "1-1" '("100") (itoa (ReturnYellowColour))))
+(defun c:MBusEndLine (/ sc k o b a col c)
+  (oldstuff) (T_Lines)
+  (setq sc (ReturnScale) *bs-sc* sc col (ReturnYellowColour))
+  (setq k (getpoint "\nEnter the end of the line at the kerb: "))
+  (if k (setq o (getpoint k "\nEnter the outer corner of the bay: ")))
+  (if o (setq b (getpoint o "\nEnter a point along the outer line, into the bay: ")))
+  (if b
+    (progn
+      (setvar "osmode" 0)
+      (setq k (ms-2d k) o (ms-2d o) b (ms-2d b) a (angle k o))
+      (if (> (distance k o) (* 0.3 sc))
+        (progn
+          (ms-bs-endline (polar k a (* 0.2 sc)) o (* 0.1 sc) col)
+          ;; the corner: 1000 along the outer line, on its inside edge
+          (setq c (polar o (+ a pi) (* 0.05 sc)))
+          (ms-bs-pl (list c (polar c (angle o b) sc)) (* 0.1 sc) col))
+        (princ "\nPick the outer corner further from the kerb."))))
+  (oldback)
+  (princ))
+(defun c:MBusLegend (/ sc word k o nv)
+  (oldstuff) (T_Lines)
+  (setq sc (ReturnScale) *bs-sc* sc)
+  (initget "Stop Stand")
+  (setq word (if (= (getkword "\nLegend [Stop/Stand] <Stop>: ") "Stand") "STAND" "STOP"))
+  (setq k (getpoint "\nEnter the middle of the legend at the kerb: "))
+  (if k (setq o (getpoint k "\nEnter the outer line of the bay opposite: ")))
+  (if o
+    (progn
+      (setvar "osmode" 0)
+      (setq k (ms-2d k) o (ms-2d o) nv (angle k o))
+      (if (< (distance k o) (* 1.5 sc))
+        (princ "\nThe bay is too narrow for the legend.")
+        (ms-bs-legend k nv (distance k o) word (ReturnYellowColour)))))
+  (oldback)
+  (princ))
+
+;; --- the whole bus stop, along a kerb ---------------------------------------
+;; the kerb point at distance c along the kerb, o out into the carriageway:
+;; (point angle-out angle-along)
+(defun ms-bs-kp (c o / u q a n)
+  (setq u (ms-al-param *bs-segs* (max 0.0 (min c *bs-tot*))))
+  (if (null u) (setq u (float (length *bs-segs*))))
+  (setq q (ms-lt-at *bs-segs* u) a (ms-lt-dirat *bs-segs* u) n (+ a (* *bs-side* (/ pi 2))))
+  (list (polar q n o) n a))
+;; drop points in line with their neighbours
+(defun ms-bs-simplify (pts / out a b c)
+  (setq out (list (car pts)))
+  (while (cddr pts)
+    (setq a (car out) b (cadr pts) c (caddr pts))
+    (if (> (abs (- (* (- (car b) (car a)) (- (cadr c) (cadr a))) (* (- (cadr b) (cadr a)) (- (car c) (car a)))))
+           (* 1e-5 (distance a c) (distance a c)))
+      (setq out (cons b out)))
+    (setq pts (cdr pts)))
+  (reverse (cons (last pts) out)))
+;; the kerb from c1 to c2, o out, every 0.5 m (straight runs kept as one)
+(defun ms-bs-path (c1 c2 o / n i out)
+  (setq n (max 1 (fix (+ 0.5 (/ (- c2 c1) (* 0.5 *bs-sc*))))) i 0)
+  (repeat (1+ n)
+    (setq out (cons (car (ms-bs-kp (+ c1 (* (- c2 c1) (/ i (float n)))) o)) out) i (1+ i)))
+  (ms-bs-simplify (reverse out)))
+(defun ms-bs-draw (c1 c2 wd word red / sc col a)
+  (setq sc *bs-sc* col (ReturnYellowColour))
+  (ms-bs-pl (ms-bs-path c1 c2 (* 0.1 sc)) (* 0.2 sc) (ms-bs-colour red))
+  (ms-bs-broken (ms-bs-path c1 c2 (- wd (* 0.05 sc))) sc (* 0.1 sc) col)
+  (foreach c (list (+ c1 (* 0.05 sc)) (- c2 (* 0.05 sc)))
+    (ms-bs-endline (car (ms-bs-kp c (* 0.2 sc))) (car (ms-bs-kp c wd)) (* 0.1 sc) col))
+  ;; the legend in the middle, square to the kerb there
+  (setq a (ms-bs-kp (/ (+ c1 c2) 2.0) 0.0))
+  (ms-bs-legend (car a) (cadr a) wd word col))
+(defun c:MSBusStop (/ sc es kerb drawn z p1 p2 pf u1 u2 c1 c2 pr q tg wd k word red len)
+  (oldstuff) (ms-kerb-snaps) (T_Lines)
+  (setq sc (ReturnScale) *bs-sc* sc)
+  (setq z T)
+  (while z
+    (setq es (entsel "\nSelect the kerb at the bus stop or <Enter> to draw it: "))
+    (cond ((null es) (setq z nil))
+          ((member (cdr (assoc 0 (entget (car es)))) '("LWPOLYLINE" "LINE" "ARC")) (setq kerb (car es) z nil))
+          (T (princ "\nThe kerb must be a polyline, a line or an arc."))))
+  (if (not kerb)
+    (progn
+      (setq z nil kerb (entlast))
+      (vl-cmdf "_.pline")
+      (while (not (zerop (getvar "cmdactive")))
+        (princ "\nDraw the kerb [Arc/Halfwidth/Length/Undo]: ")
+        (vl-cmdf pause)
+        (if (not z) (progn (setq z T) (vl-cmdf "w" 0 0))))
+      (if (eq kerb (entlast)) (setq kerb nil) (setq kerb (entlast) drawn T))))
+  (if kerb
+    (progn
+      (setq *bs-segs* (ms-al-segs kerb) *bs-tot* (ms-al-chain *bs-segs* (float (length *bs-segs*))))
+      (setq p1 (getpoint "\nPick one end of the bus stop on the kerb: "))))
+  (if p1 (setq p2 (getpoint p1 "\nPick the other end of the bus stop: ")))
+  (if p2 (setq pf (getpoint p2 "\nPick a point in the carriageway beside the bus stop: ")))
+  (if pf
+    (progn
+      (initget 6)
+      (setq wd (getdist (strcat "\nWidth of the bay from the kerb <" (rtos (if *ms-bs-w* *ms-bs-w* 3.0) 2 1) ">: ")))
+      (if wd (setq *ms-bs-w* (/ wd sc)))
+      (setq wd (* (if *ms-bs-w* *ms-bs-w* 3.0) sc))
+      (initget "Stop Stand")
+      (setq k (getkword (strcat "\nLegend [Stop/Stand] <" (if (= *ms-bs-word* "STAND") "Stand" "Stop") ">: ")))
+      (if k (setq *ms-bs-word* (strcase k)))
+      (setq word (if (= *ms-bs-word* "STAND") "STAND" "STOP"))
+      (initget "Yes No")
+      (setq red (= (getkword "\nRed route where taxis may not stop: continuous line red [Yes/No] <No>: ") "Yes"))
+      (setq u1 (car (ms-lt-param *bs-segs* (ms-2d p1))) u2 (car (ms-lt-param *bs-segs* (ms-2d p2)))
+            c1 (min (ms-al-chain *bs-segs* u1) (ms-al-chain *bs-segs* u2))
+            c2 (max (ms-al-chain *bs-segs* u1) (ms-al-chain *bs-segs* u2))
+            pr (ms-lt-param *bs-segs* (ms-2d pf))
+            q (ms-lt-at *bs-segs* (car pr)) tg (ms-lt-dirat *bs-segs* (car pr))
+            *bs-side* (if (> (- (* (cos tg) (- (cadr pf) (cadr q))) (* (sin tg) (- (car pf) (car q)))) 0) 1.0 -1.0)
+            len (- c2 c1))
+      (cond
+        ((< len (* 6.0 sc)) (princ "\nA bus stop needs at least 6 m along the kerb for its corners and legend."))
+        ((or (< wd (* 2.0 sc)) (> wd (* 5.0 sc))) (princ "\nThe bay should be 2 to 5 m wide (usually 3 m, or 2.7 m on a narrow road)."))
+        (T
+         (setvar "osmode" 0)
+         (ms-bs-draw c1 c2 wd word red)
+         (princ (strcat "\nBus stop (diagram 1025.1): " (rtos (/ len sc) 2 1) " m along the kerb, "
+                        (rtos (/ wd sc) 2 1) " m wide, BUS " word "."))))))
+  (if drawn (entdel kerb))
+  (setq *bs-segs* nil)
+  (oldback)
+  (princ))
+
 
 ;;; Trim Lines: cut double and single yellow lines and double red lines back
 ;;; to a point, or cut a gap in them, and put an end bar on each new end, as
@@ -2554,11 +2784,17 @@
   (ms-al-parse (ms-getd (cadr x) (caddr x))))
 
 ;; the kerb's segments, from a polyline (with arcs) or a line
-(defun ms-al-segs (e / d)
+(defun ms-al-segs (e / d c r a1 a2 sw)
   (setq d (entget e))
-  (if (= (cdr (assoc 0 d)) "LINE")
-    (list (list (ms-2d (cdr (assoc 10 d))) (ms-2d (cdr (assoc 11 d))) 0.0))
-    (ms-lt-segs e)))
+  (cond
+    ((= (cdr (assoc 0 d)) "LINE")
+     (list (list (ms-2d (cdr (assoc 10 d))) (ms-2d (cdr (assoc 11 d))) 0.0)))
+    ((= (cdr (assoc 0 d)) "ARC")          ; one segment, its bulge from the sweep
+     (setq c (ms-2d (cdr (assoc 10 d))) r (cdr (assoc 40 d)) a1 (cdr (assoc 50 d)) a2 (cdr (assoc 51 d))
+           sw (- a2 a1))
+     (while (<= sw 0.0) (setq sw (+ sw (* 2 pi))))
+     (list (list (polar c a1 r) (polar c a2 r) (/ (sin (/ sw 4.0)) (cos (/ sw 4.0))))))
+    (T (ms-lt-segs e))))
 (defun ms-al-seglen (s / k)
   (if (setq k (ms-lt-arc s)) (* (cadr k) (abs (cadddr k))) (distance (car s) (cadr s))))
 ;; distance along the kerb at parameter u, and the parameter at distance c
