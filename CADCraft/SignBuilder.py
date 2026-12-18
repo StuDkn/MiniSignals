@@ -106,18 +106,40 @@ SIGN_TYPES = {"flag": "Flag direction sign", "stack": "Stack advance direction s
               "confirm": "Route confirmatory sign"}
 
 
-# Symbols from TSRGD Schedule 12 Part 11 that can go beside a destination:
-# key: (name, Part 11 item, width sw, height sw, Part 2 backgrounds allowed).
-# The regulations give their sizes only in the diagrams; these follow the
-# proportions of the TSM chapter 7 figures (a patch is 9.5 sw high, as a
-# patched route number is).
+# Symbols that can go beside a destination, from TSRGD Schedule 12 Part 11
+# and (tourist and leisure facilities) Part 14:
+# key: (name, reference, width sw, height sw, backgrounds allowed).
+# Backgrounds are BACKS keys, plus "motorway" (Part 2 item 1) for a blue
+# panel. The regulations give the sizes only in the diagrams; these follow
+# the proportions of the TSM chapter 7 figures (a patch is 9.5 sw high, as a
+# patched route number is) and are approximate.
+_ALL = ("primary", "nonprimary", "tourist", "cycle")
 SYMBOLS = {
-    "airport": ("Airport", 6, 9.0, 9.0, ("primary", "nonprimary")),
-    "ferry": ("Vehicular ferry", 11, 12.0, 7.5, ("primary", "nonprimary", "tourist", "cycle")),
-    "hospitalae": ("Hospital with A&E (red H)", 21, 9.5, 9.5, ("primary", "nonprimary", "tourist", "lorry", "cycle")),
-    "hospital": ("Hospital (blue H)", 22, 9.5, 9.5, ("primary", "nonprimary", "tourist", "lorry", "cycle")),
-    "parking": ("Parking (P)", 25, 9.5, 9.5, ("primary", "nonprimary", "tourist", "lorry", "cycle")),
+    "airport": ("Airport", "Part 11 item 6", 9.0, 9.0, ("motorway", "primary", "nonprimary")),
+    "railway": ("National railway station", "Part 11 item 7", 14.0, 8.0, ("motorway",) + _ALL),
+    "ferry": ("Vehicular ferry", "Part 11 item 11", 12.0, 7.5, ("motorway",) + _ALL),
+    "toilets": ("Public toilets", "Part 11 item 15", 12.0, 10.0, _ALL),
+    "hospitalae": ("Hospital with A&E (red H)", "Part 11 item 21", 9.5, 9.5,
+                   ("motorway", "primary", "nonprimary", "cycle")),
+    "hospital": ("Hospital (blue H)", "Part 11 item 22", 9.5, 9.5, ("primary", "nonprimary", "cycle")),
+    "parking": ("Parking (P)", "Part 11 item 25", 9.5, 9.5, _ALL),
+    # Part 14: on a brown sign (Part 2 item 5), a cycle or pedestrian sign
+    # (items 8, 9) or a brown panel (Part 9 item 4) only (Part 13 para 7)
+    "t1": ("Tourist information (i)", "Part 14 item 1, T 1", 10.0, 10.0, ("tourist", "cycle")),
+    "t2": ("Castle", "Part 14 item 2, T 2", 12.0, 10.0, ("tourist", "cycle")),
+    "t3": ("Historic house", "Part 14 item 3, T 3", 12.0, 10.0, ("tourist", "cycle")),
+    "t4": ("Picnic area", "Part 14 item 4, T 4", 12.0, 10.0, ("tourist", "cycle")),
+    "t5": ("Youth hostel", "Part 14 item 5, T 5", 12.0, 10.0, ("tourist", "cycle")),
+    "t6": ("Caravan site", "Part 14 item 6, T 6", 12.0, 10.0, ("tourist", "cycle")),
+    "t7": ("Camping site", "Part 14 item 7, T 7", 12.0, 10.0, ("tourist", "cycle")),
+    "t8": ("Woodland recreation area", "Part 14 item 8, T 8", 12.0, 10.0, ("tourist", "cycle")),
+    "t10": ("Light refreshments (cup)", "Part 14 item 10, T 10", 12.0, 10.0, ("tourist", "cycle")),
+    "t11": ("Restaurant (knife and fork)", "Part 14 item 11, T 11", 12.0, 10.0, ("tourist", "cycle")),
+    "t12": ("Hotel or accommodation (bed)", "Part 14 item 12, T 12", 12.0, 10.0, ("tourist", "cycle")),
 }
+# the sign or panel colour a symbol stands on, as a SYMBOLS background key
+GROUND_KEYS = {"green": "primary", "white": "nonprimary", "brown": "tourist", "blue": "motorway",
+               "black": "lorry"}
 
 
 def font_for(colour):
@@ -211,7 +233,7 @@ class Sym:
 
     def __init__(self, key, on, colour, ang=90):
         self.key, self.on, self.colour = key, on, colour
-        self.name, self.item, self.w, self.h, self.backs = SYMBOLS[key]
+        self.name, self.ref, self.w, self.h, self.backs = SYMBOLS[key]
         self.ang = ang
 
     @property
@@ -446,6 +468,88 @@ FERRY = [[(0, 3.0), (12, 3.0), (10.8, 0), (1.2, 0)],
          [(6.4, 5.9), (8.2, 5.9), (8.6, 7.5), (6.8, 7.5)]]
 
 
+# Simplified pictograms, in sw within each symbol's box (bottom left 0, 0).
+# Each is a list of (part, outline): "f" in the legend colour, "b" cut back
+# to the colour of the ground (the brown parts of a Part 14 diagram take the
+# ground colour, Part 13 para 8). Outlines are (x, y, bulge).
+def _R(x0, y0, x1, y1):
+    return [(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)]
+
+
+def _C(cx, cy, r):
+    return [(cx - r, cy, 1.0), (cx + r, cy, 1.0)]
+
+
+def _P(*xy):
+    return [(xy[i], xy[i + 1], 0.0) for i in range(0, len(xy), 2)]
+
+
+def _railway(W=14.0):
+    """The double arrow: two rails joined by a diagonal, a barb at each
+    outer end, all the diagonals at 60 degrees; turns into itself through
+    180 degrees about the middle of its W x 8 box."""
+    t, k = 1.3, math.tan(math.radians(30))
+    dw = t / math.sin(math.radians(60))
+    a = (W - dw - 4.0 * k) / 2.0
+    e = W - 0.5                              # the right-hand tip
+    top = [_P(a, 6.0, e, 6.0, e, 6.0 - t, a + t * k, 6.0 - t),          # the top rail
+           _P(e - dw, 6.0 - t, e, 6.0 - t, e - 3.3 * k, 8.0, e - dw - 3.3 * k, 8.0)]  # its barb
+    diag = _P(a, 6.0, a + dw, 6.0, W - a, 2.0, W - a - dw, 2.0)
+    rot = [[(W - x, 8.0 - y, b) for x, y, b in sh] for sh in top]
+    return [("f", sh) for sh in top + rot + [diag]]
+
+
+PICTOS = {
+    "railway": _railway(),
+    "toilets": [("f", _C(3.0, 8.7, 1.15)), ("f", _R(1.6, 3.4, 4.4, 7.2)),
+                ("f", _R(1.75, 0.0, 2.85, 3.5)), ("f", _R(3.15, 0.0, 4.25, 3.5)),
+                ("f", _C(9.0, 8.7, 1.15)), ("f", _P(8.0, 7.2, 10.0, 7.2, 11.3, 2.6, 6.7, 2.6)),
+                ("f", _R(8.05, 0.0, 8.85, 2.7)), ("f", _R(9.15, 0.0, 9.95, 2.7)),
+                ("f", _R(5.75, 0.0, 6.25, 10.0))],
+    "t1": [("f", [(1.0, 0.0, 0.0), (9.0, 0.0, B90), (10.0, 1.0, 0.0), (10.0, 9.0, B90), (9.0, 10.0, 0.0),
+                  (1.0, 10.0, B90), (0.0, 9.0, 0.0), (0.0, 1.0, B90)]),
+           ("b", _C(5.0, 7.7, 1.1)), ("b", _R(4.1, 2.2, 5.9, 5.9)), ("b", _R(3.4, 1.4, 6.6, 2.4)),
+           ("b", _R(3.4, 5.1, 4.1, 5.9))],
+    "t2": [("f", _R(1.0, 0.0, 11.0, 6.0)),
+           ("f", _R(0.0, 0.0, 3.4, 8.2)), ("f", _R(8.6, 0.0, 12.0, 8.2)),
+           ("f", _R(0.0, 8.2, 1.0, 9.4)), ("f", _R(2.4, 8.2, 3.4, 9.4)),
+           ("f", _R(8.6, 8.2, 9.6, 9.4)), ("f", _R(11.0, 8.2, 12.0, 9.4)),
+           ("f", _R(4.2, 6.0, 5.2, 7.2)), ("f", _R(6.8, 6.0, 7.8, 7.2)),
+           ("b", [(5.0, 0.0, 0.0), (7.0, 0.0, 0.0), (7.0, 2.6, 1.0), (5.0, 2.6, 0.0)]),
+           ("b", _R(1.3, 5.2, 2.1, 6.6)), ("b", _R(9.9, 5.2, 10.7, 6.6))],
+    "t3": [("f", _R(0.5, 0.0, 11.5, 6.2)), ("f", _P(0.0, 6.2, 12.0, 6.2, 6.0, 9.6)),
+           ("b", _R(5.2, 0.0, 6.8, 2.8)),
+           ("b", _R(1.6, 3.6, 2.8, 5.2)), ("b", _R(3.6, 3.6, 4.8, 5.2)), ("b", _R(7.2, 3.6, 8.4, 5.2)),
+           ("b", _R(9.2, 3.6, 10.4, 5.2)), ("b", _R(1.6, 0.8, 2.8, 2.4)), ("b", _R(3.6, 0.8, 4.8, 2.4)),
+           ("b", _R(7.2, 0.8, 8.4, 2.4)), ("b", _R(9.2, 0.8, 10.4, 2.4))],
+    "t4": [("f", _R(0.8, 6.4, 11.2, 7.6)), ("f", _R(0.0, 3.0, 12.0, 4.0)),
+           ("f", _P(3.0, 6.4, 4.3, 6.4, 2.3, 0.0, 1.0, 0.0)), ("f", _P(7.7, 6.4, 9.0, 6.4, 11.0, 0.0, 9.7, 0.0))],
+    "t5": [("f", _R(0.5, 0.0, 6.5, 5.0)), ("f", _P(-0.3, 5.0, 7.3, 5.0, 3.5, 8.6)),
+           ("b", _R(2.8, 0.0, 4.2, 2.6)),
+           ("f", _P(7.8, 2.2, 12.0, 2.2, 9.9, 10.0)), ("f", _R(9.4, 0.0, 10.4, 2.4))],
+    "t6": [("f", [(0.6, 2.0, 0.0), (10.0, 2.0, 0.0), (10.0, 8.0, 0.3), (8.4, 9.6, 0.0), (2.2, 9.6, 0.3),
+                  (0.6, 8.0, 0.0)]),
+           ("f", _R(10.0, 2.0, 12.0, 2.7)), ("b", _C(4.0, 2.0, 2.2)), ("f", _C(4.0, 2.0, 1.6)),
+           ("b", _C(4.0, 2.0, 0.6)), ("b", _R(2.0, 5.2, 8.6, 8.0))],
+    "t7": [("f", _P(0.0, 0.0, 12.0, 0.0, 6.6, 9.0, 6.6, 10.0, 5.4, 10.0, 5.4, 9.0)),
+           ("b", _P(3.8, 0.0, 8.2, 0.0, 6.0, 5.0))],
+    "t8": [("f", _P(0.0, 2.4, 5.6, 2.4, 2.8, 8.4)), ("f", _R(2.3, 0.0, 3.3, 2.6)),
+           ("f", _P(4.8, 1.6, 12.0, 1.6, 8.4, 10.0)), ("f", _R(7.8, 0.0, 9.0, 1.8))],
+    "t10": [("f", _R(0.0, 0.4, 10.4, 1.4)),
+            ("f", [(1.4, 2.0, 0.0), (8.6, 2.0, 0.0), (9.4, 7.6, 0.0), (0.6, 7.6, 0.0)]),
+            ("f", _C(9.6, 5.4, 1.9)), ("b", _C(9.6, 5.4, 0.95)),
+            ("f", _P(5.2, 8.2, 6.0, 8.2, 6.4, 10.0, 5.6, 10.0))],
+    "t11": [("f", _R(2.6, 0.0, 3.6, 5.6)), ("f", [(1.2, 5.6, 0.0), (5.0, 5.6, 0.0), (5.0, 6.8, 0.0),
+                                                  (1.2, 6.8, 0.0)]),
+            ("f", _R(1.2, 6.8, 1.9, 10.0)), ("f", _R(2.75, 6.8, 3.45, 10.0)), ("f", _R(4.3, 6.8, 5.0, 10.0)),
+            ("f", _R(8.0, 0.0, 9.0, 5.6)), ("f", [(7.6, 5.6, 0.0), (9.6, 5.6, 0.0), (9.6, 10.0, 0.45),
+                                                  (7.6, 6.6, 0.0)])],
+    "t12": [("f", _R(0.0, 0.0, 1.2, 8.0)), ("f", _R(0.0, 2.4, 12.0, 4.4)), ("f", _R(10.8, 0.0, 12.0, 6.0)),
+            ("f", _R(1.6, 4.8, 4.6, 6.6)), ("f", [(5.0, 4.8, 0.0), (10.6, 4.8, 0.0), (10.6, 5.8, 0.0),
+                                                 (9.8, 6.6, 0.0), (5.0, 6.6, 0.0)])],
+}
+
+
 # --------------------------------------------------------------------------
 #  The drawing list
 # --------------------------------------------------------------------------
@@ -492,6 +596,9 @@ class Draw:
             k = w / 12.0
             for shape in FERRY:
                 self.fill(p.colour, [(x + u * k, y0 + v * k, 0.0) for u, v in shape])
+        elif p.key in PICTOS:
+            for part, pts in PICTOS[p.key]:
+                self.fill(p.colour if part == "f" else p.on, [(x + u, y0 + v, b) for u, v, b in pts])
 
     def part(self, p, x, tile_top):
         if isinstance(p, Sym):
@@ -662,13 +769,10 @@ def _stack(sign, back, x, d, msgs):
         need_w = 2.5 + aw + 2.5 + cw + 2.5
         built.append(dict(c=c, pan=pan, pb=pb, cw=cw, chh=chh, panel_like=panel_like, apts=apts, aw=aw, ah=ah,
                           right=right, inner_h=inner_h, need_w=need_w, tb=tile_bottom))
-    jname = (sign.get("junction") or "").strip().upper()
-    jlines = [n.strip() for n in jname.split("/") if n.strip()]
-    jw = max([tiles(n, font_for(back[3]))[1] for n in jlines] or [0.0])
-    inner_w = max([b["need_w"] for b in built] + [jw + 5.0])
+    hd = _header(sign, back)
+    inner_w = max([b["need_w"] for b in built] + [hd["w"] if hd else 0.0])
     rz = round_z(x) if sign.get("round", True) else 0
-    jh = (2.5 + TILE * len(jlines) + 1.5) if jlines else 0.0
-    H = bw * 2 + sum(b["inner_h"] for b in built) + div * (len(built) - 1) + ((jh + 1.5) if jlines else 0.0)
+    H = bw * 2 + sum(b["inner_h"] for b in built) + div * (len(built) - 1) + ((hd["h"] + 1.5) if hd else 0.0)
     extra_v = 0.0
     if rz:
         H2 = _up(H, rz)
@@ -680,17 +784,12 @@ def _stack(sign, back, x, d, msgs):
         W = inner_w + 2 * bw
     d.fill(back[2], rrect(0, 0, W, H, 3.0))
     y = H - bw
-    if jlines:
-        d.fill(back[1], rrect(bw, y - jh, W - bw, y, (1.5, 1.5, 1.5, 1.5)))
-        tt = y - 2.5 - 0.3                       # lowered 0.3 sw (TSM 3.11.2)
-        for n in jlines:
-            nw = tiles(n, font_for(back[3]))[1]
-            d.words(n, bw + (inner_w - nw) / 2.0, tt, back[3], font_for(back[3]))
-            tt -= TILE
-        y -= jh + 1.5
+    if hd:
+        hd["draw"](d, bw, W - bw, y)
+        y -= hd["h"] + 1.5
     for i, b in enumerate(built):
         h = b["inner_h"] + 2 * extra_v
-        r_top = 1.5 if (i == 0 and not jlines) or (i == 0 and jlines) else div
+        r_top = 1.5 if i == 0 else div
         r_bot = 1.5 if i == len(built) - 1 else div
         d.fill(back[1], rrect(bw, y - h, W - bw, y, (r_bot, r_bot, r_top, r_top)))
         # arrow: centred vertically, 2.5 sw from the left (or right) border
@@ -737,6 +836,61 @@ def junction_distance(s):
     if m and m.group(2) in FRACTIONS:
         return m.group(1) + FRACTIONS[m.group(2)]
     return clean_distance(s)
+
+
+def adv_distance(s):
+    """The distance to the junction on an advance direction sign: '300 yds'
+    or a mile figure such as '½ m'; '' for none; None if not understood."""
+    s = (s or "").strip().lower()
+    if not s:
+        return ""
+    m = re.match(r"^(\d+)\s*(y|yd|yds|yard|yards)\.?$", s)
+    if m:
+        return "%d yds" % int(m.group(1))
+    v = junction_distance(s)
+    if distance_value(v) is None:
+        return None
+    return v + " m"
+
+
+def _header(sign, back, dist=True):
+    """The band across the top of a stack, lane or map-type sign: the
+    junction number in a black patch at the left (TSM 3.13), the junction
+    name in the middle (TSM 3.11) and, when dist, the distance to the
+    junction at the right. None when there is nothing to show; else a dict
+    with h, the width w it needs, and draw(d, x0, x1, ytop)."""
+    font = font_for(back[3])
+    jlines = [n.strip() for n in (sign.get("junction") or "").strip().upper().split("/") if n.strip()]
+    jnum = (sign.get("jnum") or "").strip().upper()
+    np_ = Part(jnum, "white", route=True, patch=("black", "white"), on=back[1]) if jnum else None
+    dtext = adv_distance(sign.get("jdist")) if dist else ""
+    if not dtext:
+        dtext = ""
+    if not (jlines or np_ or dtext):
+        return None
+    dwid = tiles(dtext, font)[1] if dtext else 0.0
+    nw = max([tiles(n, font)[1] for n in jlines] or [0.0])
+    pw = np_.w if np_ else 0.0
+    b = 0.5 if (np_ and np_.border) else 0.0
+    side = max(pw + 1.5 + 5.0 if np_ else 0.0, dwid + 2.5 + 5.0 if dtext else 0.0)
+    if jlines:
+        w = nw + 2 * max(side, 2.5)
+    else:
+        w = (pw + 1.5 if np_ else 2.5) + (2.5 if (np_ and dtext) else 0.0) + (dwid + 2.5 if dtext else 0.0)
+    h = max(4.0 + TILE * len(jlines) if jlines else 0.0, 3.0 + TILE + 1.5 + 2 * b if np_ else 0.0,
+            4.0 + TILE if dtext else 0.0)
+
+    def draw(d, x0, x1, ytop):
+        d.fill(back[1], rrect(x0, ytop - h, x1, ytop, 1.5))
+        tt = ytop - 2.5 - 0.3 - (h - 4.0 - TILE * len(jlines)) / 2.0        # lowered 0.3 sw (TSM 3.11.2)
+        for n in jlines:
+            d.words(n, (x0 + x1 - tiles(n, font)[1]) / 2.0, tt, back[3], font)
+            tt -= TILE
+        if np_:                              # 1.5 sw in from the top left of the band
+            d.part(np_, x0 + 1.5, ytop - 1.5 - b - 1.5)
+        if dtext:
+            d.words(dtext, x1 - 2.5 - dwid, ytop - (h - TILE) / 2.0 - 0.5, back[3], font)
+    return dict(h=h, w=w, draw=draw)
 
 
 def turn_arrow_pts(right=True):
@@ -812,13 +966,10 @@ def _lane(sign, back, x, d, msgs):
         g["lane"] = max(g["lane"], widest / 2.0)
     lanes = sum(g["n"] for g in groups)
     inner_w = sum(g["n"] * g["lane"] for g in groups) + (lanes - 1) * 1.0
-    jname = (sign.get("junction") or "").strip().upper()
-    jlines = [n.strip() for n in jname.split("/") if n.strip()]
-    jw = max([tiles(n, font_for(back[3]))[1] for n in jlines] or [0.0])
-    inner_w = max(inner_w, jw + 5.0)
-    jh = (2.5 + TILE * len(jlines) + 1.5) if jlines else 0.0
+    hd = _header(sign, back, dist=False)
+    inner_w = max(inner_w, hd["w"] if hd else 0.0)
     body = 20.5 + max(g["above"] for g in groups) + 2.5
-    H = 2 * bw + body + ((jh + 1.5) if jlines else 0.0)
+    H = 2 * bw + body + ((hd["h"] + 1.5) if hd else 0.0)
     W = inner_w + 2 * bw
     rz = round_z(x) if sign.get("round", True) else 0
     if rz:
@@ -830,14 +981,9 @@ def _lane(sign, back, x, d, msgs):
         H, W = H2, W2
     d.fill(back[2], rrect(0, 0, W, H, 3.0))
     top = H - bw
-    if jlines:
-        d.fill(back[1], rrect(bw, top - jh, W - bw, top, 1.5))
-        tt = top - 2.5 - 0.3
-        for n in jlines:
-            nw = tiles(n, font_for(back[3]))[1]
-            d.words(n, (W - nw) / 2.0, tt, back[3], font_for(back[3]))
-            tt -= TILE
-        top -= jh + 1.5
+    if hd:
+        hd["draw"](d, bw, W - bw, top)
+        top -= hd["h"] + 1.5
     d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
     atop = bw + 20.5                       # the tops of the arrows (TSM 6.1.3)
 
@@ -971,13 +1117,19 @@ def _map(sign, back, x, d, msgs):
     for name, s, ang in zip(MAP_ARMS, secs[:3], (90, 180, 0)):
         has = any((r.get("name") or r.get("route") or r.get("symbol")) for r in s.get("rows", []))
         w = ARM_WIDTHS.get(s.get("width"), 6.0 if back[1] == "green" else 4.0)
+        ntr = bool(s.get("ntr")) and name != "Ahead"
         arms[name] = dict(w=w, b=_blockinfo(s, back, ang) if has else None, ang=ang,
-                          stub=not has and s.get("road", True))
+                          stub=(not has and s.get("road", True)) or (ntr and not has), ntr=ntr)
     A, Lf, Rt = arms["Ahead"], arms["Left"], arms["Right"]
     if not (A["b"] or Lf["b"] or Rt["b"]):
         raise ValueError("Enter at least one destination.")
     wv = A["w"]                              # the approach and ahead arm
     margin = lambda b: 2.5 if b["boxed"] else 1.5
+    NTR_T = 2.0                              # the red bar: 2 sw deep, 4 sw longer than the arm is wide
+    NTR_B = 0.5 if back[1] in DARK else 0.0  # with a white edge on a dark ground
+
+    def ntr_half(arm):
+        return arm["w"] / 2.0 + 2.0 + NTR_B
     # --- horizontal: offsets from the centre line of the vertical arm ---
     if rbt:
         R, RI = 12.0, 7.0
@@ -990,11 +1142,19 @@ def _map(sign, back, x, d, msgs):
             return wv / 2.0 + 2.5
 
     def side_need(arm):
+        if arm["ntr"]:                       # the arm runs on past its block to the red bar
+            return arm_len(arm) + NTR_T / 2.0 + NTR_B + 2.5
         if arm["b"]:
             return side_off(arm) + arm["b"]["w"] + 2.5
         if arm["stub"]:
             return (R if rbt else wv / 2.0) + arm["w"] + 2.5
         return (R if rbt else wv / 2.0) + 2.5
+
+    def arm_len(arm):
+        """From the centre line to the end of a no through road arm."""
+        if arm["b"]:
+            return side_off(arm) + arm["b"]["w"] + 2.5 + NTR_T / 2.0
+        return (R if rbt else wv / 2.0) + max(arm["w"], 4.0) + 2.5
     ahw = A["b"]["w"] / 2.0 + 2.5 if A["b"] else 0.0
     left = max(side_need(Lf), ahw, (R + 2.5) if rbt else 0.0)
     right = max(side_need(Rt), ahw, (R + 2.5) if rbt else 0.0)
@@ -1008,10 +1168,15 @@ def _map(sign, back, x, d, msgs):
     for arm in (Lf, Rt):
         if arm["b"]:
             yc = max(yc, margin(arm["b"]) + arm["b"]["h"] + 2.5 + arm["w"] / 2.0)
+        if arm["ntr"]:                       # the red bar clear of the bottom
+            yc = max(yc, 1.5 + ntr_half(arm))
     if rbt:
         tip = yc + R + 12.0                  # exit arms at least 12 sw (TSM 5.10.1)
     else:
         tip = yc + ws / 2.0 + 12.5           # forward arm at least 12.5 sw (TSM 5.3.3)
+    for arm in (Lf, Rt):
+        if arm["ntr"]:
+            tip = max(tip, yc + ntr_half(arm) + 1.5)
     if A["b"]:
         inner_h = tip + 1.5 + A["b"]["h"] + 2.5
     elif A["stub"]:
@@ -1019,13 +1184,13 @@ def _map(sign, back, x, d, msgs):
         inner_h = tip + 2.5
     else:
         inner_h = (yc + R + 2.5) if rbt else (yc + ws / 2.0 + 2.5)
-    jname = (sign.get("junction") or "").strip().upper()
-    jlines = [n.strip() for n in jname.split("/") if n.strip()]
-    jw = max([tiles(n, font_for(back[3]))[1] for n in jlines] or [0.0])
-    inner_w = max(inner_w, jw + 5.0)
-    jh = (2.5 + TILE * len(jlines) + 1.5) if jlines else 0.0
+    for arm in (Lf, Rt):
+        if arm["ntr"]:
+            inner_h = max(inner_h, yc + ntr_half(arm) + 2.5)
+    hd = _header(sign, back)
+    inner_w = max(inner_w, hd["w"] if hd else 0.0)
     W = inner_w + 2 * bw
-    H = inner_h + 2 * bw + ((jh + 1.5) if jlines else 0.0)
+    H = inner_h + 2 * bw + ((hd["h"] + 1.5) if hd else 0.0)
     rz = round_z(x) if sign.get("round", True) else 0
     ex = ey = 0.0
     if rz:
@@ -1035,14 +1200,9 @@ def _map(sign, back, x, d, msgs):
     xc = bw + left + ex / 2.0 + (inner_w - left - right) / 2.0
     d.fill(back[2], rrect(0, 0, W, H, 3.0))
     top = H - bw
-    if jlines:
-        d.fill(back[1], rrect(bw, top - jh, W - bw, top, 1.5))
-        tt = top - 2.5 - 0.3
-        for n in jlines:
-            nw = tiles(n, font_for(back[3]))[1]
-            d.words(n, (W - nw) / 2.0, tt, back[3], font_for(back[3]))
-            tt -= TILE
-        top -= jh + 1.5
+    if hd:
+        hd["draw"](d, bw, W - bw, top)
+        top -= hd["h"] + 1.5
     d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
     y0 = bw                                  # the inner bottom
     yc += y0
@@ -1065,7 +1225,19 @@ def _map(sign, back, x, d, msgs):
             d.fill(col, arm_pts(xc, yc - 0.01, 90, up, wv, point=False))
     for arm, sgn in ((Lf, -1), (Rt, 1)):
         start = (9.5 if rbt else 0.0)
-        if arm["b"]:
+        if arm["ntr"]:
+            ln = arm_len(arm)
+            d.fill(col, arm_pts(xc + sgn * start, yc, arm["ang"], ln - start, arm["w"], point=False))
+            bx = xc + sgn * ln
+            hb, hh = NTR_T / 2.0, arm["w"] / 2.0 + 2.0
+            if NTR_B:
+                d.fill("white", rrect(bx - hb - NTR_B, yc - hh - NTR_B, bx + hb + NTR_B, yc + hh + NTR_B, 0.5))
+            d.fill("red", rrect(bx - hb, yc - hh, bx + hb, yc + hh, 0.0))
+            if arm["b"]:
+                off = side_off(arm)
+                lx = xc + off if sgn > 0 else xc - off - arm["b"]["w"]
+                _drawblock(d, arm["b"], lx, yc - arm["w"] / 2.0 - 2.5)
+        elif arm["b"]:
             off = side_off(arm)
             # the tip two thirds along the block from its near end (TSM 5.3.4)
             reach = off + arm["b"]["w"] * 2.0 / 3.0
@@ -1193,10 +1365,14 @@ def check(sign):
                 msgs.append(("warn", "Motorway route number %s: motorway numbers on other signs go on a blue "
                                      "patch (TSM 3.2.3, Sch 12 Part 3 item 4 para 5)." % r.get("route")))
             sym = r.get("symbol")
-            if sym in SYMBOLS and key not in SYMBOLS[sym][4]:
-                msgs.append(("error", "The %s symbol (Sch 12 Part 11 item %d) is not allowed on a %s sign."
-                             % (SYMBOLS[sym][0].split(" (")[0].lower(), SYMBOLS[sym][1],
-                                back[0].split(" (")[0].lower())))
+            gkey = GROUND_KEYS.get(PANELS[pan][1]) if pan != "none" and PANELS.get(pan) else key
+            if sym in SYMBOLS and gkey not in SYMBOLS[sym][4]:
+                where = (PANELS[pan][0].split(" (")[0].lower() if gkey != key
+                         else back[0].split(" (")[0].lower() + " sign")
+                msgs.append(("error", "The %s symbol (Sch 12 %s) is not allowed on a %s%s." % (
+                    SYMBOLS[sym][0].split(" (")[0].lower(), SYMBOLS[sym][1], where,
+                    ": tourist symbols go on brown signs or brown panels (Sch 12 Part 13 para 7)"
+                    if sym.startswith("t") else "")))
             dist = clean_distance(r.get("dist"))
             if dist:
                 v = distance_value(dist)
@@ -1217,6 +1393,12 @@ def check(sign):
     if n_dest > 6:
         msgs.append(("warn", "%d destinations: more than 6 takes over the 4 second reading time "
                              "(TSM Appendix D)." % n_dest))
+    if kind in ("stack", "map") and (sign.get("jdist") or "").strip() and adv_distance(sign["jdist"]) is None:
+        msgs.append(("error", "Distance to the junction '%s': give yards (300 yds) or miles (1/2, 1 1/4) "
+                              "(TSM 3.9)." % sign["jdist"]))
+    if (sign.get("jnum") or "").strip() and not re.match(r"^\d{1,3}[A-Z]?$", sign["jnum"].strip().upper()):
+        msgs.append(("warn", "Junction number '%s': normally a number, perhaps with a letter (e.g. 24, 6A) "
+                             "(TSM 3.13)." % sign["jnum"]))
     if kind == "confirm" and not (sign.get("header") or "").strip():
         msgs.append(("warn", "A route confirmatory sign normally shows the route number at the top (TSM 8.1)."))
     return msgs

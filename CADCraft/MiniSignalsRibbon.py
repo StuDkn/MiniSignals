@@ -4513,6 +4513,7 @@ class SignBuilderWindow(tk.Toplevel):
         self.hstyle = tk.StringVar(value=self.STYLE_LABELS[last.get("hstyle", "plain")])
         self.jtype = tk.StringVar(value=SB.JUNCTIONS.get(last.get("junction_type", "junction")))
         self.jdist = tk.StringVar(value=last.get("jdist", ""))
+        self.jnum = tk.StringVar(value=last.get("jnum", ""))
         self.busy = False
 
         top = ttk.LabelFrame(self, text="Sign", padding=6)
@@ -4546,7 +4547,9 @@ class SignBuilderWindow(tk.Toplevel):
         self.jtb = ttk.Combobox(self.extra, textvariable=self.jtype, values=list(SB.JUNCTIONS.values()),
                                 state="readonly", width=24)
         self.jdl = ttk.Label(self.extra, text="Distance to junction")
-        self.jde = ttk.Entry(self.extra, textvariable=self.jdist, width=6)
+        self.jde = ttk.Entry(self.extra, textvariable=self.jdist, width=8)
+        self.jnl = ttk.Label(self.extra, text="Junction no.")
+        self.jne = ttk.Entry(self.extra, textvariable=self.jnum, width=5)
 
         self.nb = ttk.Notebook(self)
         self.nb.grid(row=1, column=0, sticky="ew", padx=6, pady=2)
@@ -4560,6 +4563,7 @@ class SignBuilderWindow(tk.Toplevel):
                  "lanes": tk.StringVar(value=str(ls.get("lanes", 1))),
                  "width": tk.StringVar(value=ls.get("width") or list(SB.ARM_WIDTHS)[0]),
                  "road": tk.BooleanVar(value=ls.get("road", True)),
+                 "ntr": tk.BooleanVar(value=ls.get("ntr", False)),
                  "panel": tk.StringVar(value=(SB.PANELS.get(ls.get("panel") or "none") or ("None",))[0]
                                        if ls.get("panel") not in (None, "none") else "None"),
                  "rows": []}
@@ -4579,6 +4583,9 @@ class SignBuilderWindow(tk.Toplevel):
                          width=32).pack(side="left", padx=6)
             ttk.Checkbutton(s["mapf"], text="Stub when no destinations", variable=s["road"],
                             command=self.show).pack(side="left", padx=(4, 0))
+            if i:                            # the side arms only
+                ttk.Checkbutton(s["mapf"], text="No through road", variable=s["ntr"],
+                                command=self.show).pack(side="left", padx=(8, 0))
             s["lanesf"] = ttk.Frame(modef)
             ttk.Label(s["lanesf"], text="Lanes").pack(side="left", padx=(10, 0))
             ttk.Spinbox(s["lanesf"], from_=1, to=4, width=3, textvariable=s["lanes"],
@@ -4587,7 +4594,7 @@ class SignBuilderWindow(tk.Toplevel):
             ttk.Combobox(hdr, textvariable=s["panel"], state="readonly", width=30,
                          values=["None"] + [v[0] for v in SB.PANELS.values() if v]).pack(side="left", padx=6)
             for c, t in enumerate(("Destination (/ for a second line)", "Route no.", "Route style",
-                                   "Distance", "Centred", "Symbol (Sch 12 Part 11)")):
+                                   "Distance", "Centred", "Symbol (Sch 12 Parts 11, 14)")):
                 ttk.Label(f, text=t, style="Hint.TLabel").grid(row=1, column=c, sticky="w", padx=2)
             lrows = ls.get("rows") or []
             for r in range(self.ROWS):
@@ -4630,7 +4637,8 @@ class SignBuilderWindow(tk.Toplevel):
         ttk.Button(b, text="Open a saved sign...", command=self.open_saved).pack(side="left", padx=4)
         ttk.Button(b, text="Clear", command=self.clear).pack(side="left", padx=4)
         ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
-        for var in (self.kind, self.back, self.x, self.junction, self.header, self.hstyle, self.jtype, self.jdist):
+        for var in (self.kind, self.back, self.x, self.junction, self.header, self.hstyle, self.jtype, self.jdist,
+                    self.jnum):
             var.trace_add("write", lambda *a: self.show())
         self.geometry("+%d+%d" % (master.winfo_rootx() + 60, master.winfo_rooty() + 60))
         theme_tk(self)
@@ -4666,6 +4674,8 @@ class SignBuilderWindow(tk.Toplevel):
             if kind == "map":
                 sec["width"] = s["width"].get()
                 sec["road"] = s["road"].get()
+                if s["ntr"].get():
+                    sec["ntr"] = True
                 sec["panel"] = pk.get(s["panel"].get(), "none")
             if kind in ("stack", "lane"):
                 sec["arrow"] = s["arrow"].get()
@@ -4685,8 +4695,10 @@ class SignBuilderWindow(tk.Toplevel):
             sign["junction"] = self.junction.get().strip()
         if kind == "map":
             sign["junction_type"] = {v: k for k, v in SB.JUNCTIONS.items()}.get(self.jtype.get(), "junction")
-        if kind == "lane" and self.jdist.get().strip():
+        if kind in ("stack", "lane", "map") and self.jdist.get().strip():
             sign["jdist"] = self.jdist.get().strip()
+        if kind in ("stack", "lane", "map") and self.jnum.get().strip():
+            sign["jnum"] = self.jnum.get().strip()
         if kind == "confirm":
             sign["header"] = self.header.get().strip().upper()
             sign["hstyle"] = rs.get(self.hstyle.get(), "plain")
@@ -4695,13 +4707,15 @@ class SignBuilderWindow(tk.Toplevel):
     # --- preview ------------------------------------------------------------
     def show(self):
         kind = self.type_key()
-        for w in (self.jl, self.je, self.hl, self.he, self.hs, self.jtl, self.jtb, self.jdl, self.jde):
+        for w in (self.jl, self.je, self.hl, self.he, self.hs, self.jtl, self.jtb, self.jdl, self.jde,
+                  self.jnl, self.jne):
             w.pack_forget()
         if kind == "map":
             self.jtl.pack(side="left"); self.jtb.pack(side="left", padx=(6, 12))
         if kind in ("stack", "lane", "map"):
             self.jl.pack(side="left"); self.je.pack(side="left", padx=6)
-        if kind == "lane":
+        if kind in ("stack", "lane", "map"):
+            self.jnl.pack(side="left", padx=(6, 0)); self.jne.pack(side="left", padx=6)
             self.jdl.pack(side="left", padx=(6, 0)); self.jde.pack(side="left", padx=6)
         elif kind == "confirm":
             self.hl.pack(side="left"); self.he.pack(side="left", padx=6); self.hs.pack(side="left")
@@ -4796,6 +4810,7 @@ class SignBuilderWindow(tk.Toplevel):
         self.hstyle.set(rs.get(sign.get("hstyle", "plain"), "Plain"))
         self.jtype.set(SB.JUNCTIONS.get(sign.get("junction_type", "junction")))
         self.jdist.set(sign.get("jdist", ""))
+        self.jnum.set(sign.get("jnum", ""))
         secs = sign.get("sections") or []
         for i, s in enumerate(self.secs):
             ls = secs[i] if i < len(secs) else {}
@@ -4803,6 +4818,7 @@ class SignBuilderWindow(tk.Toplevel):
             s["lanes"].set(str(ls.get("lanes", 1)))
             s["width"].set(ls.get("width") or list(SB.ARM_WIDTHS)[0])
             s["road"].set(ls.get("road", True))
+            s["ntr"].set(ls.get("ntr", False))
             p = SB.PANELS.get(ls.get("panel") or "none")
             s["panel"].set(p[0] if p else "None")
             rows = ls.get("rows") or []
@@ -4819,7 +4835,7 @@ class SignBuilderWindow(tk.Toplevel):
             for v in s["rows"]:
                 v["name"].set(""); v["route"].set(""); v["dist"].set(""); v["rstyle"].set("Plain")
                 v["centre"].set(False); v["symbol"].set("")
-        self.junction.set(""); self.header.set("")
+        self.junction.set(""); self.header.set(""); self.jnum.set(""); self.jdist.set("")
         self.show()
 
     def open_saved(self):

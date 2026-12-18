@@ -204,18 +204,35 @@ buttons start a sign of that type; Saved Signs opens one made before.
   no destinations gets a square stub as long as it is wide, unless you untick it (a T-junction
   has no ahead stub). Arms meet with 1 sw fillets. The roundabout is a 12 sw ring, 5 sw wide,
   with the cut-out between the approach and the right turn, exit arms at least 12 sw and the
-  legends kept outside a 14.5 sw circle. Inclined arms, curved approaches, double roundabouts,
-  grade separated junctions and dual carriageway symbols are not drawn yet.
+  legends kept outside a 14.5 sw circle. Tick **No through road** on the left or right arm to
+  end it in a red bar (with a white edge on a dark sign); the arm runs on past its destination
+  to reach the bar. Inclined arms, curved approaches, double roundabouts, grade separated
+  junctions and dual carriageway symbols are not drawn yet.
 - **Route confirmatory sign**: the route number at the top, then the destinations with their
   distances; tick Centred for a regional destination such as "The SOUTH WEST" (section 8).
 
-Any destination can have a symbol from Schedule 12 Part 11: airport, vehicular ferry, hospital
-with A&E (red H), hospital (blue H) or parking (P). A symbol goes after its legend, centred on
-the letters and raised 0.5 sw (TSM 3.5); the P always goes before it (TSM 6.1.11). The aircraft
-points the way of the arrow, or of the flag, and never downwards. The regulations give symbol
-sizes only in their diagrams, so the sizes here are approximations (the H and P patches are
-9.5 sw, as a patched route number is), and the aircraft and ferry are simplified pictures. The
-checks list a symbol on a background the regulations do not allow it on.
+Stack, lane and map-type signs have a band across the top for the **junction number** (white on
+a black patch at the left, with a white edge on a dark sign), the **junction name** in the middle
+and, on stack and map-type signs, the **distance to the junction** at the right (`300 yds`, or
+miles such as `1/2`). On a lane sign the distance goes at the bottom left instead.
+
+Any destination can have a symbol:
+
+- from Schedule 12 Part 11: airport, national railway station, vehicular ferry, public toilets,
+  hospital with A&E (red H), hospital (blue H) and parking (P);
+- from Part 14, the tourist and leisure symbols: tourist information, castle, historic house,
+  picnic area, youth hostel, caravan site, camping site, woodland, light refreshments,
+  restaurant and hotel. These may only go on a brown sign, a cycle sign or a brown panel
+  (Part 13 para 7); where the diagram has brown parts they take the colour of the ground.
+
+A symbol goes after its legend, centred on the letters and raised 0.5 sw (TSM 3.5); the P always
+goes before it (TSM 6.1.11). The aircraft points the way of the arrow, or of the flag, and never
+downwards. The regulations give symbol sizes only in their diagrams, so the sizes here are
+approximations (the H and P patches are 9.5 sw, as a patched route number is, and the pictures
+are 10 sw high), and the pictures are simplified drawings, not the DfT's working drawings: for a
+sign to be made, check them against the diagrams. The checks list a symbol on a background, or
+in a panel, that the regulations do not allow it on. The Part 14 viewpoint symbol (T 9), the
+other Part 11 symbols and a fuel symbol are not included yet.
 
 Pick the background (primary, non-primary, tourist, goods vehicle or cycle route) and the x-height.
 Each row is one destination: type `/` in the name for a second line, add the route number and
@@ -228,7 +245,7 @@ untick it. The preview updates as you type, and the list below it gives the size
 that breaks the rules: an x-height outside the range for the background, a patch the same colour
 as the sign, a motorway number not on a blue patch, fractions on distances of 3 miles or more,
 more than three directions on a stack sign, arrows less than 45° apart, a flag sign taller than
-59 stroke widths, and too many destinations to read.
+59 stroke widths, a distance to the junction it cannot read, and too many destinations to read.
 
 **Insert** draws the sign at full size in metres, saves it as a block in
 `CADCraft/Blocks/Generated/Signs` (named like `MS-Flag-1A2B3C4D`, with its settings in a .json beside
