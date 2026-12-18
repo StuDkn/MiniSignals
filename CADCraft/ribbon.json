@@ -1691,6 +1691,70 @@
   "per_row": 16
  },
  {
+  "name": "Sign Builder",
+  "icon_size": 40,
+  "per_row": 16,
+  "rows": [
+   [
+    {
+     "text": "Sign Builder",
+     "cmd": "^C^C_MSSignBuilder",
+     "help": "Open the Sign Builder with the last sign made: directional signs to TSRGD Schedule 12, laid out and checked to TSM chapter 7",
+     "icon": "MSSIGNBUILDER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Flag Sign",
+     "cmd": "^C^C_MSSignFlag",
+     "help": "Flag-type direction sign pointing left or right, with its chevron (TSM 7.1, figure 7-1)",
+     "icon": "MSSIGNFLAG.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Stack Sign",
+     "cmd": "^C^C_MSSignStack",
+     "help": "Stack-type advance direction sign: up to three directions, each with its arrow and panel, and a junction name (TSM section 4)",
+     "icon": "MSSIGNSTACK.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Map-type Sign",
+     "cmd": "^C^C_MSSignMap",
+     "help": "Map-type advance direction sign for a T-junction, crossroads or roundabout: the route symbol with arms sized by route status, and the destinations around it (TSM 5.1 to 5.7 and 5.10)",
+     "icon": "MSSIGNMAP.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Lane Sign",
+     "cmd": "^C^C_MSSignLane",
+     "help": "Dedicated lane advance direction sign: destinations over their lanes, with 18 sw arrows, bars and lane lines (TSM 6.1, figures 6-1 and 6-2)",
+     "icon": "MSSIGNLANE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Route Confirmatory Sign",
+     "cmd": "^C^C_MSSignConfirm",
+     "help": "Route confirmatory sign: the route number, then destinations and distances (TSM section 8)",
+     "icon": "MSSIGNCONFIRM.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Saved Signs",
+     "cmd": "^C^C_MSSignSaved",
+     "help": "Open a sign made before, to change it and insert it again",
+     "icon": "MSSIGNSAVED.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ]
+ },
+ {
   "name": "Temporary Signs",
   "icon_size": 40,
   "per_row": 16,

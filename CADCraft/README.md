@@ -182,6 +182,70 @@ Each kind of sign has a size in Settings, as a percentage of the normal size: Si
 Temporary, Advisory and Traffic Management (Signs page) and box signs (Signals page). It applies to signs as they are placed, not to ones
 already on the drawing. Cones and barriers are not changed.
 
+## Sign Builder
+
+The Sign Builder tab makes directional signs to TSRGD 2016 Schedule 12, laid out by the rules
+of the Traffic Signs Manual chapter 7. Sign Builder opens the last sign made; the next five
+buttons start a sign of that type; Saved Signs opens one made before.
+
+- **Flag direction sign**: pointing left or right, with the chevron sized to the sign (figure 7-1).
+- **Stack advance direction sign**: up to three directions, each with its arrow and an optional
+  panel (green, white, brown or blue), and a junction name across the top (section 4).
+- **Lane advance direction sign**: up to three destinations over their lanes (1 to 4 lanes each),
+  with 18 sw ahead or curved turn arrows, a bar under a destination that serves two or more
+  lanes, and broken lane lines; the widest lane is kept to no more than twice the narrowest
+  (section 6.1, figures 6-1 and 6-2). The distance to the junction (`1/2`, `1 3/4` and so on)
+  goes at the bottom left; only the distances listed in TSM 6.1.9 pass the checks.
+- **Map-type advance direction sign**: a T-junction, crossroads or roundabout, with destinations
+  ahead, left and right (sections 5.1 to 5.7 and 5.10, figures 5-2 to 5-7 and 5-13). Each arm
+  is 6, 4 or 2.5 sw wide for a primary, a numbered or important, or a local route. Side
+  destinations go below their arms, which reach two thirds of the way along them; the ahead
+  destination sits 1.5 sw above the point of the forward arm, centred over it. A direction with
+  no destinations gets a square stub as long as it is wide, unless you untick it (a T-junction
+  has no ahead stub). Arms meet with 1 sw fillets. The roundabout is a 12 sw ring, 5 sw wide,
+  with the cut-out between the approach and the right turn, exit arms at least 12 sw and the
+  legends kept outside a 14.5 sw circle. Inclined arms, curved approaches, double roundabouts,
+  grade separated junctions and dual carriageway symbols are not drawn yet.
+- **Route confirmatory sign**: the route number at the top, then the destinations with their
+  distances; tick Centred for a regional destination such as "The SOUTH WEST" (section 8).
+
+Any destination can have a symbol from Schedule 12 Part 11: airport, vehicular ferry, hospital
+with A&E (red H), hospital (blue H) or parking (P). A symbol goes after its legend, centred on
+the letters and raised 0.5 sw (TSM 3.5); the P always goes before it (TSM 6.1.11). The aircraft
+points the way of the arrow, or of the flag, and never downwards. The regulations give symbol
+sizes only in their diagrams, so the sizes here are approximations (the H and P patches are
+9.5 sw, as a patched route number is), and the aircraft and ferry are simplified pictures. The
+checks list a symbol on a background the regulations do not allow it on.
+
+Pick the background (primary, non-primary, tourist, goods vehicle or cycle route) and the x-height.
+Each row is one destination: type `/` in the name for a second line, add the route number and
+whether it is plain or on a green or blue patch, and the distance in miles (`12`, `2 1/2` or
+`2.5`). A route number goes on its destination's line; type it on a row of its own to put it below.
+
+All spacing is in stroke widths (a quarter of the x-height) to the letter tiles of the Transport
+alphabets (working drawings TM 1-3 and TH 1-3). The size is rounded up as in TSM 2.6 unless you
+untick it. The preview updates as you type, and the list below it gives the size and anything
+that breaks the rules: an x-height outside the range for the background, a patch the same colour
+as the sign, a motorway number not on a blue patch, fractions on distances of 3 miles or more,
+more than three directions on a stack sign, arrows less than 45° apart, a flag sign taller than
+59 stroke widths, and too many destinations to read.
+
+**Insert** draws the sign at full size in metres, saves it as a block in
+`CADCraft/Blocks/Generated/Signs` (named like `MS-Flag-1A2B3C4D`, with its settings in a .json beside
+it), and asks in CADCraft for the point and the rotation from north. It goes on the signs layer.
+**Open a saved sign...** brings back any sign made before, to change it and insert it again.
+
+The tab's icons are drawn from the layouts by `Tools/make_sign_icons.py`.
+
+The letters are drawn in the Transport Medium and Transport Heavy fonts when they are installed;
+otherwise Arial stands in. The spacing and sizes are the same either way, but only the Transport
+fonts give the right letter shapes. They are not included with Mini Signals: free versions
+(Crown copyright, Open Government Licence) can be downloaded from the fonts page of
+roads.org.uk. Install `Transport Medium.ttf` and `Transport Heavy.ttf` for your user
+(`~/.local/share/fonts` on Linux; right-click, Install on Windows), then reopen the Sign Builder.
+Each letter is centred on its tile from the working drawings, so the fonts' own spacing is not
+used.
+
 ## Street Works
 
 **Street Works Layout** (`MSStreetWorks`, Street Works tab) draws one of five layouts of

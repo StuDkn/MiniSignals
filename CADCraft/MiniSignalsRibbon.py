@@ -33,6 +33,7 @@ import threading
 import zlib
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+import tkinter.font as tkfont
 
 try:
     from PIL import Image, ImageTk
@@ -40,6 +41,8 @@ except ImportError:  # icons fall back to text buttons
     Image = ImageTk = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import SignBuilder as SB                        # the directional sign layouts (Sign Builder)
 ROOT = os.path.dirname(HERE) + os.sep           # the Mini_Signals folder
 LSP = os.path.join(HERE, "MiniSignals.lsp")
 XML = os.path.join(HERE, "MiniSignals.xml")
@@ -4481,6 +4484,410 @@ class TimingsWindow(tk.Toplevel):
         self.on_draw(st, txt)
 
 
+class SignBuilderWindow(tk.Toplevel):
+    """Directional signs to TSRGD Schedule 12 (flag, stack and route
+    confirmatory signs), laid out to the Traffic Signs Manual chapter 7 by
+    SignBuilder.py and checked as you type."""
+
+    ROWS = 6
+    STYLE_LABELS = {"plain": "Plain", "green": "Green patch", "blue": "Blue patch"}
+
+    SYM_LABELS = dict([("", "")] + [(k, v[0]) for k, v in SB.SYMBOLS.items()])
+
+    def __init__(self, master, kind=None):
+        super().__init__(master)
+        self.app = master
+        self.title("Sign Builder")
+        self.transient(master)
+        self.bind("<Escape>", lambda e: self.destroy())
+        last = dict(master.settings.get("signbuilder") or {})
+        if kind and kind != last.get("type"):
+            last = {"type": kind, "back": last.get("back", "primary"), "x": last.get("x", 100)}
+        self.kind = tk.StringVar(value=SB.SIGN_TYPES.get(last.get("type", "flag")))
+        self.back = tk.StringVar(value=SB.BACKS.get(last.get("back", "primary"), SB.BACKS["primary"])[0])
+        self.x = tk.StringVar(value=str(last.get("x", 100)))
+        self.point = tk.StringVar(value=last.get("point", "right"))
+        self.round = tk.BooleanVar(value=last.get("round", True))
+        self.junction = tk.StringVar(value=last.get("junction", ""))
+        self.header = tk.StringVar(value=last.get("header", ""))
+        self.hstyle = tk.StringVar(value=self.STYLE_LABELS[last.get("hstyle", "plain")])
+        self.jtype = tk.StringVar(value=SB.JUNCTIONS.get(last.get("junction_type", "junction")))
+        self.jdist = tk.StringVar(value=last.get("jdist", ""))
+        self.busy = False
+
+        top = ttk.LabelFrame(self, text="Sign", padding=6)
+        top.grid(row=0, column=0, sticky="ew", padx=6, pady=(6, 2))
+        ttk.Label(top, text="Type").grid(row=0, column=0, sticky="w")
+        ttk.Combobox(top, textvariable=self.kind, values=list(SB.SIGN_TYPES.values()), state="readonly",
+                     width=28).grid(row=0, column=1, sticky="w", padx=6)
+        ttk.Label(top, text="Background").grid(row=0, column=2, sticky="w", padx=(10, 0))
+        ttk.Combobox(top, textvariable=self.back, values=[v[0] for v in SB.BACKS.values()], state="readonly",
+                     width=34).grid(row=0, column=3, sticky="w", padx=6)
+        ttk.Label(top, text="x-height (mm)").grid(row=1, column=0, sticky="w", pady=(4, 0))
+        ttk.Combobox(top, textvariable=self.x, values=[str(v) for v in SB.STANDARD_X],
+                     width=8).grid(row=1, column=1, sticky="w", padx=6, pady=(4, 0))
+        self.pointf = ttk.Frame(top)
+        self.pointf.grid(row=1, column=2, columnspan=2, sticky="w", padx=(10, 0), pady=(4, 0))
+        ttk.Label(self.pointf, text="Points").pack(side="left")
+        for v in ("left", "right"):
+            ttk.Radiobutton(self.pointf, text=v.capitalize(), value=v, variable=self.point,
+                            command=self.show).pack(side="left", padx=(6, 0))
+        ttk.Checkbutton(top, text="Round the size up (TSM 2.6)", variable=self.round,
+                        command=self.show).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.extra = ttk.Frame(top)
+        self.extra.grid(row=2, column=2, columnspan=2, sticky="w", padx=(10, 0), pady=(4, 0))
+        self.jl = ttk.Label(self.extra, text="Junction name")
+        self.je = ttk.Entry(self.extra, textvariable=self.junction, width=30)
+        self.hl = ttk.Label(self.extra, text="Route number")
+        self.he = ttk.Entry(self.extra, textvariable=self.header, width=8)
+        self.hs = ttk.Combobox(self.extra, textvariable=self.hstyle, values=list(self.STYLE_LABELS.values()),
+                               state="readonly", width=12)
+        self.jtl = ttk.Label(self.extra, text="Junction")
+        self.jtb = ttk.Combobox(self.extra, textvariable=self.jtype, values=list(SB.JUNCTIONS.values()),
+                                state="readonly", width=24)
+        self.jdl = ttk.Label(self.extra, text="Distance to junction")
+        self.jde = ttk.Entry(self.extra, textvariable=self.jdist, width=6)
+
+        self.nb = ttk.Notebook(self)
+        self.nb.grid(row=1, column=0, sticky="ew", padx=6, pady=2)
+        self.secs = []
+        lsecs = last.get("sections") or []
+        for i in range(3):
+            ls = lsecs[i] if i < len(lsecs) else {}
+            f = ttk.Frame(self.nb, padding=6)
+            self.nb.add(f, text="Direction %d" % (i + 1))
+            s = {"frame": f, "arrow": tk.StringVar(value=ls.get("arrow", ("Ahead", "Left", "Right")[i])),
+                 "lanes": tk.StringVar(value=str(ls.get("lanes", 1))),
+                 "width": tk.StringVar(value=ls.get("width") or list(SB.ARM_WIDTHS)[0]),
+                 "road": tk.BooleanVar(value=ls.get("road", True)),
+                 "panel": tk.StringVar(value=(SB.PANELS.get(ls.get("panel") or "none") or ("None",))[0]
+                                       if ls.get("panel") not in (None, "none") else "None"),
+                 "rows": []}
+            hdr = ttk.Frame(f)
+            hdr.grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 4))
+            s["hdr"] = hdr
+            modef = ttk.Frame(hdr)
+            modef.pack(side="left")
+            s["arrowf"] = ttk.Frame(modef)
+            ttk.Label(s["arrowf"], text="Arrow").pack(side="left")
+            s["arrowbox"] = ttk.Combobox(s["arrowf"], textvariable=s["arrow"], values=list(SB.ARROWS),
+                                         state="readonly", width=12)
+            s["arrowbox"].pack(side="left", padx=6)
+            s["mapf"] = ttk.Frame(modef)
+            ttk.Label(s["mapf"], text="Route arm").pack(side="left")
+            ttk.Combobox(s["mapf"], textvariable=s["width"], values=list(SB.ARM_WIDTHS), state="readonly",
+                         width=32).pack(side="left", padx=6)
+            ttk.Checkbutton(s["mapf"], text="Stub when no destinations", variable=s["road"],
+                            command=self.show).pack(side="left", padx=(4, 0))
+            s["lanesf"] = ttk.Frame(modef)
+            ttk.Label(s["lanesf"], text="Lanes").pack(side="left", padx=(10, 0))
+            ttk.Spinbox(s["lanesf"], from_=1, to=4, width=3, textvariable=s["lanes"],
+                        state="readonly").pack(side="left", padx=6)
+            ttk.Label(hdr, text="Panel").pack(side="left", padx=(10, 0))
+            ttk.Combobox(hdr, textvariable=s["panel"], state="readonly", width=30,
+                         values=["None"] + [v[0] for v in SB.PANELS.values() if v]).pack(side="left", padx=6)
+            for c, t in enumerate(("Destination (/ for a second line)", "Route no.", "Route style",
+                                   "Distance", "Centred", "Symbol (Sch 12 Part 11)")):
+                ttk.Label(f, text=t, style="Hint.TLabel").grid(row=1, column=c, sticky="w", padx=2)
+            lrows = ls.get("rows") or []
+            for r in range(self.ROWS):
+                lr = lrows[r] if r < len(lrows) else {}
+                v = {"name": tk.StringVar(value=lr.get("name", "")), "route": tk.StringVar(value=lr.get("route", "")),
+                     "rstyle": tk.StringVar(value=self.STYLE_LABELS[lr.get("rstyle", "plain")]),
+                     "dist": tk.StringVar(value=lr.get("dist", "")),
+                     "centre": tk.BooleanVar(value=bool(lr.get("centre"))),
+                     "symbol": tk.StringVar(value=self.SYM_LABELS.get(lr.get("symbol", ""), ""))}
+                ttk.Entry(f, textvariable=v["name"], width=30).grid(row=r + 2, column=0, padx=2, pady=1)
+                ttk.Entry(f, textvariable=v["route"], width=9).grid(row=r + 2, column=1, padx=2, pady=1)
+                ttk.Combobox(f, textvariable=v["rstyle"], values=list(self.STYLE_LABELS.values()),
+                             state="readonly", width=12).grid(row=r + 2, column=2, padx=2, pady=1)
+                ttk.Entry(f, textvariable=v["dist"], width=7).grid(row=r + 2, column=3, padx=2, pady=1)
+                ttk.Checkbutton(f, variable=v["centre"], command=self.show).grid(row=r + 2, column=4, padx=2)
+                ttk.Combobox(f, textvariable=v["symbol"], values=list(self.SYM_LABELS.values()),
+                             state="readonly", width=24).grid(row=r + 2, column=5, padx=2, pady=1)
+                s["rows"].append(v)
+                for var in v.values():
+                    var.trace_add("write", lambda *a: self.show())
+            for var in (s["arrow"], s["panel"], s["lanes"], s["width"]):
+                var.trace_add("write", lambda *a: self.show())
+            self.secs.append(s)
+        ttk.Label(self, text="Distances in miles: 12, 2 1/2 or 2.5. A route number goes on the destination's line; "
+                             "type it on a row of its own to put it below.", style="Hint.TLabel"
+                  ).grid(row=2, column=0, sticky="w", padx=8)
+
+        pf = ttk.LabelFrame(self, text="Preview", padding=4)
+        pf.grid(row=3, column=0, sticky="ew", padx=6, pady=2)
+        self.cv = tk.Canvas(pf, width=640, height=280, highlightthickness=0, background="#d8d8d8")
+        self.cv.pack()
+        self.size = ttk.Label(pf, text="")
+        self.size.pack(anchor="w")
+        self.msgs = tk.Text(self, height=5, width=90, wrap="word", relief="flat", font="TkDefaultFont")
+        self.msgs.grid(row=4, column=0, sticky="ew", padx=6, pady=2)
+        b = ttk.Frame(self)
+        b.grid(row=5, column=0, pady=6)
+        self.ins = ttk.Button(b, text="Insert", command=self.insert)
+        self.ins.pack(side="left", padx=4)
+        ttk.Button(b, text="Open a saved sign...", command=self.open_saved).pack(side="left", padx=4)
+        ttk.Button(b, text="Clear", command=self.clear).pack(side="left", padx=4)
+        ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
+        for var in (self.kind, self.back, self.x, self.junction, self.header, self.hstyle, self.jtype, self.jdist):
+            var.trace_add("write", lambda *a: self.show())
+        self.geometry("+%d+%d" % (master.winfo_rootx() + 60, master.winfo_rooty() + 60))
+        theme_tk(self)
+        t = THEME
+        self.msgs.configure(background=t["bg"], foreground=t["fg"])
+        self.msgs.tag_configure("error", foreground="#e05252" if t["bg"] < "#8" else "#c0392b")
+        self.msgs.tag_configure("warn", foreground="#e0a030" if t["bg"] < "#8" else "#a35f00")
+        self.msgs.tag_configure("info", foreground=t["fg_dim"])
+        self.show()
+
+    # --- the sign as a dict for SignBuilder ---------------------------------
+    def type_key(self):
+        return {v: k for k, v in SB.SIGN_TYPES.items()}.get(self.kind.get(), "flag")
+
+    def sign(self):
+        rs = {v: k for k, v in self.STYLE_LABELS.items()}
+        pk = {v[0]: k for k, v in SB.PANELS.items() if v}
+        kind = self.type_key()
+        secs = []
+        sk = {v: k for k, v in self.SYM_LABELS.items()}
+        for s in self.secs[:3 if kind in ("stack", "lane", "map") else 1]:
+            rows = []
+            for v in s["rows"]:
+                r = {"name": v["name"].get().strip(), "route": v["route"].get().strip().upper(),
+                     "rstyle": rs.get(v["rstyle"].get(), "plain"), "dist": v["dist"].get().strip()}
+                if v["centre"].get():
+                    r["centre"] = True
+                if sk.get(v["symbol"].get()):
+                    r["symbol"] = sk[v["symbol"].get()]
+                if r["name"] or r["route"] or r.get("symbol"):
+                    rows.append(r)
+            sec = {"rows": rows}
+            if kind == "map":
+                sec["width"] = s["width"].get()
+                sec["road"] = s["road"].get()
+                sec["panel"] = pk.get(s["panel"].get(), "none")
+            if kind in ("stack", "lane"):
+                sec["arrow"] = s["arrow"].get()
+                sec["panel"] = pk.get(s["panel"].get(), "none")
+            if kind == "lane":
+                sec["lanes"] = int(s["lanes"].get() or 1)
+            secs.append(sec)
+        try:
+            x = float(self.x.get())
+        except ValueError:
+            x = 0
+        sign = {"type": kind, "back": {v[0]: k for k, v in SB.BACKS.items()}.get(self.back.get(), "primary"),
+                "x": int(x) if x == int(x) else x, "round": self.round.get(), "sections": secs}
+        if kind == "flag":
+            sign["point"] = self.point.get()
+        if kind in ("stack", "lane", "map") and self.junction.get().strip():
+            sign["junction"] = self.junction.get().strip()
+        if kind == "map":
+            sign["junction_type"] = {v: k for k, v in SB.JUNCTIONS.items()}.get(self.jtype.get(), "junction")
+        if kind == "lane" and self.jdist.get().strip():
+            sign["jdist"] = self.jdist.get().strip()
+        if kind == "confirm":
+            sign["header"] = self.header.get().strip().upper()
+            sign["hstyle"] = rs.get(self.hstyle.get(), "plain")
+        return sign
+
+    # --- preview ------------------------------------------------------------
+    def show(self):
+        kind = self.type_key()
+        for w in (self.jl, self.je, self.hl, self.he, self.hs, self.jtl, self.jtb, self.jdl, self.jde):
+            w.pack_forget()
+        if kind == "map":
+            self.jtl.pack(side="left"); self.jtb.pack(side="left", padx=(6, 12))
+        if kind in ("stack", "lane", "map"):
+            self.jl.pack(side="left"); self.je.pack(side="left", padx=6)
+        if kind == "lane":
+            self.jdl.pack(side="left", padx=(6, 0)); self.jde.pack(side="left", padx=6)
+        elif kind == "confirm":
+            self.hl.pack(side="left"); self.he.pack(side="left", padx=6); self.hs.pack(side="left")
+        if kind == "flag":
+            self.pointf.grid()
+        else:
+            self.pointf.grid_remove()
+        for i, s in enumerate(self.secs):
+            if kind in ("stack", "lane", "map"):
+                text = {"lane": "Lanes %d" % (i + 1), "stack": "Direction %d" % (i + 1), "map": SB.MAP_ARMS[i]}[kind]
+                self.nb.tab(i, state="normal", text=text)
+                s["hdr"].grid()
+                for w in (s["arrowf"], s["mapf"], s["lanesf"]):
+                    w.pack_forget()
+                if kind == "map":
+                    s["mapf"].pack(side="left")
+                else:
+                    s["arrowf"].pack(side="left")
+                if kind == "lane":
+                    s["lanesf"].pack(side="left")
+                    s["arrowbox"].configure(values=list(SB.LANE_ARROWS))
+                    if s["arrow"].get() not in SB.LANE_ARROWS:
+                        s["arrow"].set("Ahead")
+                elif kind == "stack":
+                    s["arrowbox"].configure(values=list(SB.ARROWS))
+            else:
+                self.nb.tab(i, state="normal" if i == 0 else "hidden", text="Destinations")
+                s["hdr"].grid_remove()
+        if kind not in ("stack", "lane", "map") and self.nb.index("current") != 0:
+            self.nb.select(0)
+        self.cv.delete("all")
+        sign = self.sign()
+        try:
+            d, W, H, msgs = SB.layout(sign)
+        except (ValueError, ZeroDivisionError) as e:
+            self.size.configure(text="")
+            self.put_msgs([("info", str(e))])
+            self.ok = False
+            return
+        cw, ch = int(self.cv["width"]), int(self.cv["height"])
+        k = min((cw - 20) / W, (ch - 20) / H)
+        ox, oy = (cw - W * k) / 2, (ch + H * k) / 2
+        for col, pts in d.fills:
+            flat = []
+            for px, py in SB.expand(pts):
+                flat += [ox + px * k, oy - py * k]
+            self.cv.create_polygon(flat, fill="#%02x%02x%02x" % SB.RGB[col], outline="")
+        fonts = {}
+        fams = set(tkfont.families(self))
+        real = {"TM": "Transport" in fams and SB.find_font("medium"),
+                "TH": "Transport Heavy" in fams and SB.find_font("heavy")}
+        for chr_, cx, by, font, col in d.chars:
+            # Tk sizes by the font size: capitals are 0.745 of it in Transport, 0.716 in Arial
+            size = max(1, int(round(SB.CAP * k / (0.745 if real[font] else 0.716))))
+            key = (font, size)
+            if key not in fonts:
+                if real[font]:
+                    fonts[key] = tkfont.Font(family="Transport" if font == "TM" else "Transport Heavy", size=-size)
+                else:
+                    fonts[key] = tkfont.Font(family="Arial", size=-size,
+                                             weight="normal" if font == "TM" else "bold")
+            fo = fonts[key]
+            self.cv.create_text(ox + cx * k, oy - by * k + fo.metrics("descent"), text=chr_, font=fo,
+                                fill="#%02x%02x%02x" % SB.RGB[col], anchor="s")
+        x = float(sign.get("x") or 100)
+        self.size.configure(text="%s, %.0f mm wide by %.0f mm high (%.1f by %.1f stroke widths)" % (
+            SB.SIGN_TYPES[kind], W * x / 4, H * x / 4, W, H))
+        if not (SB.find_font("medium") and SB.find_font("heavy")):
+            msgs.append(("info", "The preview and the drawing use Arial: the Transport fonts are not installed. "
+                                 "The letter spacing follows the Transport tiles all the same."))
+        self.put_msgs(msgs or [("info", "No problems found with TSRGD Schedule 12 or TSM chapter 7.")])
+        self.ok = not any(m[0] == "error" for m in msgs)
+
+    def put_msgs(self, msgs):
+        self.msgs.configure(state="normal")
+        self.msgs.delete("1.0", "end")
+        mark = {"error": "Error: ", "warn": "Warning: ", "info": ""}
+        for lvl, t in msgs:
+            self.msgs.insert("end", mark[lvl] + t + "\n", lvl)
+        self.msgs.configure(state="disabled")
+
+    # --- buttons ------------------------------------------------------------
+    def load(self, sign):
+        rs = self.STYLE_LABELS
+        self.kind.set(SB.SIGN_TYPES.get(sign.get("type"), SB.SIGN_TYPES["flag"]))
+        self.back.set(SB.BACKS.get(sign.get("back"), SB.BACKS["primary"])[0])
+        self.x.set(str(sign.get("x", 100)))
+        self.point.set(sign.get("point", "right"))
+        self.round.set(sign.get("round", True))
+        self.junction.set(sign.get("junction", ""))
+        self.header.set(sign.get("header", ""))
+        self.hstyle.set(rs.get(sign.get("hstyle", "plain"), "Plain"))
+        self.jtype.set(SB.JUNCTIONS.get(sign.get("junction_type", "junction")))
+        self.jdist.set(sign.get("jdist", ""))
+        secs = sign.get("sections") or []
+        for i, s in enumerate(self.secs):
+            ls = secs[i] if i < len(secs) else {}
+            s["arrow"].set(ls.get("arrow", ("Ahead", "Left", "Right")[i]))
+            s["lanes"].set(str(ls.get("lanes", 1)))
+            s["width"].set(ls.get("width") or list(SB.ARM_WIDTHS)[0])
+            s["road"].set(ls.get("road", True))
+            p = SB.PANELS.get(ls.get("panel") or "none")
+            s["panel"].set(p[0] if p else "None")
+            rows = ls.get("rows") or []
+            for j, v in enumerate(s["rows"]):
+                r = rows[j] if j < len(rows) else {}
+                v["name"].set(r.get("name", "")); v["route"].set(r.get("route", ""))
+                v["rstyle"].set(rs.get(r.get("rstyle", "plain"), "Plain")); v["dist"].set(r.get("dist", ""))
+                v["centre"].set(bool(r.get("centre")))
+                v["symbol"].set(self.SYM_LABELS.get(r.get("symbol", ""), ""))
+        self.show()
+
+    def clear(self):
+        for s in self.secs:
+            for v in s["rows"]:
+                v["name"].set(""); v["route"].set(""); v["dist"].set(""); v["rstyle"].set("Plain")
+                v["centre"].set(False); v["symbol"].set("")
+        self.junction.set(""); self.header.set("")
+        self.show()
+
+    def open_saved(self):
+        signs = SB.saved_signs()
+        if not signs:
+            messagebox.showinfo("Sign Builder", "No signs have been saved yet: Insert saves each sign.", parent=self)
+            return
+        w = tk.Toplevel(self)
+        w.title("Saved signs")
+        w.transient(self)
+        f, tv = tree(w, ("Block", "Sign"), (150, 420), height=12)
+        f.grid(row=0, column=0, padx=6, pady=6)
+        for name, s in signs:
+            tv.insert("", "end", iid=name, values=(name, SB.describe(s)))
+
+        def pick(*a):
+            sel = tv.selection()
+            if sel:
+                self.load(dict(signs)[sel[0]])
+                w.destroy()
+        tv.bind("<Double-Button-1>", pick)
+        tv.bind("<Return>", pick)
+        bb = ttk.Frame(w)
+        bb.grid(row=1, column=0, pady=4)
+        ttk.Button(bb, text="Open", command=pick).pack(side="left", padx=4)
+        ttk.Button(bb, text="Cancel", command=w.destroy).pack(side="left", padx=4)
+        theme_tk(w)
+
+    def insert(self):
+        if self.busy:
+            return
+        self.show()
+        if not getattr(self, "ok", False):
+            if not SB.layout_ok(self.sign()):
+                messagebox.showwarning("Sign Builder", "Enter the sign's destinations first.", parent=self)
+                return
+            if not messagebox.askyesno("Sign Builder", "The sign breaks the rules listed under the preview. "
+                                       "Insert it anyway?", parent=self):
+                return
+        sign = self.sign()
+        self.app.settings["signbuilder"] = sign
+        save_ribbon_settings(self.app.settings)
+        runner = self.app.runner
+        cli = runner.bridge.cli
+        self.busy = True
+        self.ins.configure(state="disabled")
+        self.app.set_status("Drawing the sign...", False)
+
+        def job():
+            try:
+                path = SB.save_sign(sign, cli)[0]
+            finally:
+                self.after(0, self.done)
+            runner.bridge.tool("cancel")
+            runner.prepare()
+            runner.bridge.lisp("(setq *MS-SIGN-FILE* %s *MS-SIGN-NAME* %s)" % (
+                lisp_str(path.replace("\\", "/")), lisp_str(os.path.splitext(os.path.basename(path))[0])))
+            runner.bridge.tool("command_line", text="MSSignInsert")
+        runner.submit(job, "Sign Builder: pick the point for the sign in CADCraft")
+
+    def done(self):
+        self.busy = False
+        try:
+            self.ins.configure(state="normal")
+        except tk.TclError:
+            pass
+
+
 class ASLPicker(tk.Toplevel):
     """Advanced stop lines (TSM chapter 6, 12.14; diagrams 1001.2, 1001.2A and 1001.2B):
     the approach for the cyclists as pictures, the distances and the markings."""
@@ -6488,6 +6895,13 @@ class Ribbon(tk.Tk):
                 self.runner.run_command(cmd, "(setq *MS-CR-OPTS* %s)" % lisp_alist(r))
             CrossingPicker(self, {"MSCROSSING": "signal", "MSFULLCROSSING": "full", "MSZEBRA": "zebra"}[u],
                            self.last_states.get(u), go_cr)
+        elif u == "MSSIGNBUILDER":
+            SignBuilderWindow(self)
+        elif u in ("MSSIGNFLAG", "MSSIGNSTACK", "MSSIGNLANE", "MSSIGNCONFIRM", "MSSIGNMAP"):
+            SignBuilderWindow(self, {"MSSIGNFLAG": "flag", "MSSIGNSTACK": "stack", "MSSIGNLANE": "lane",
+                                     "MSSIGNCONFIRM": "confirm", "MSSIGNMAP": "map"}[u])
+        elif u == "MSSIGNSAVED":
+            SignBuilderWindow(self).open_saved()
         elif u == "MSASL" and self.askstate.get():
             def go_asl(r):
                 self.last_states["ASL"] = r

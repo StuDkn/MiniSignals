@@ -3337,6 +3337,30 @@
 
 (defun T_Signs () (ms-layer (ReturnSignsLayer) 1))
 (defun ms-sign (base) (oldstuff) (T_Signs) (ms-insert "T_Signs" base nil nil) (oldback))
+
+;; A sign made with the Sign Builder on the ribbon: the ribbon saves it as a
+;; drawing, drawn at full size in metres with its base point at the bottom
+;; middle, and sets *MS-SIGN-FILE* and *MS-SIGN-NAME* (the block name) before
+;; running this. Inserted on the
+;; signs layer, scaled to the drawing units, turned from north like the
+;; other signs.
+(defun c:MSSignInsert ()
+  (if (and *MS-SIGN-FILE* (findfile *MS-SIGN-FILE*))
+    (progn
+      (oldstuff) (T_Signs)
+      (setvar "attreq" 0)
+      (ms-abs-angles)
+      (prompt "\nInsert the sign: ")
+      ;; the name comes from what is on the sign, so a block of that name
+      ;; already in the drawing is the same sign: insert it by name
+      (command "-insert" (if (and *MS-SIGN-NAME* (tblsearch "BLOCK" *MS-SIGN-NAME*)) *MS-SIGN-NAME* *MS-SIGN-FILE*)
+               pause (ms-scale) (ms-scale) 0)
+      (ms-rotate-north (entlast))
+      (setvar "attreq" oldattreq)
+      (oldback))
+    (princ "\nMake a sign with the Sign Builder on the Signs General tab first."))
+  (princ)
+)
 ;; on the Signs General tab and layer; the blocks are kept with the furniture
 (defun c:WarningLab () (oldstuff) (T_Signs) (ms-insert "T_Furniture" "Warning Sign" nil nil) (oldback))
 (defun c:SigsAhead () (oldstuff) (T_Signs) (ms-insert "T_Furniture" "Signals Ahead" nil nil) (oldback))
