@@ -4528,7 +4528,8 @@ class SignBuilderWindow(tk.Toplevel):
         ttk.Label(top, text="Type").grid(row=0, column=0, sticky="w")
         ttk.Combobox(top, textvariable=self.kind, values=list(SB.SIGN_TYPES.values()), state="readonly",
                      width=28).grid(row=0, column=1, sticky="w", padx=6)
-        ttk.Label(top, text="Background").grid(row=0, column=2, sticky="w", padx=(10, 0))
+        self.backl = ttk.Label(top, text="Background")
+        self.backl.grid(row=0, column=2, sticky="w", padx=(10, 0))
         self.backbox = ttk.Combobox(top, textvariable=self.back, state="readonly", width=34,
                                     values=[v[0] for k, v in SB.BACKS.items() if k != "diversion"])
         self.backbox.grid(row=0, column=3, sticky="w", padx=6)
@@ -4770,7 +4771,10 @@ class SignBuilderWindow(tk.Toplevel):
             w.pack_forget()
         gt = {v: k for k, v in SB.GANTRY_TYPES.items()}.get(self.gtype.get(), "drop")
         dstyle = {v: k for k, v in SB.DIVERSION_STYLES.items()}.get(self.dstyle.get(), "arrow")
-        self.backbox.configure(state="disabled" if kind == "diversion" else "readonly")
+        if kind == "diversion":            # always yellow (Sch 13 Part 9): no choice to show
+            self.backl.grid_remove(); self.backbox.grid_remove()
+        else:
+            self.backl.grid(); self.backbox.grid()
         if kind == "map":
             self.jtl.pack(side="left"); self.jtb.pack(side="left", padx=(6, 12))
         if kind in ("stack", "lane", "map", "gantry"):
