@@ -1723,7 +1723,7 @@
     {
      "text": "Map-type Sign",
      "cmd": "^C^C_MSSignMap",
-     "help": "Map-type advance direction sign for a T-junction, crossroads or roundabout: the route symbol with arms sized by route status, and the destinations around it (TSM 5.1 to 5.7 and 5.10)",
+     "help": "Map-type advance direction sign: T-junction, crossroads, Y-junction, dual carriageway, roundabout, double or mini-roundabout, or grade separated exit; arms sized by route status, inclined arms and no through roads (TSM section 5)",
      "icon": "MSSIGNMAP.png",
      "size": "LargeWithoutText"
     },
@@ -1739,6 +1739,20 @@
      "cmd": "^C^C_MSSignConfirm",
      "help": "Route confirmatory sign: the route number, then destinations and distances (TSM section 8)",
      "icon": "MSSIGNCONFIRM.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Gantry Sign",
+     "cmd": "^C^C_MSSignGantry",
+     "help": "Gantry sign: a lane drop sign with downward arrows over the lanes, or the two-sign assembly for a junction without a lane drop (TSM 9.1, figures 9-1 to 9-4)",
+     "icon": "MSSIGNGANTRY.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Diversion Sign",
+     "cmd": "^C^C_MSSignDiversion",
+     "help": "Yellow diversion route sign: a diversion symbol or words with an arrow or a pointed end (TSRGD Sch 13 Part 9, TSM 11.2)",
+     "icon": "MSSIGNDIVERSION.png",
      "size": "LargeWithoutText"
     },
     {

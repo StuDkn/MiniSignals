@@ -89,6 +89,8 @@ BACKS = {
     "tourist": ("Tourist or leisure facility (brown)", "brown", "white", "white", "white", 5, 50, 400),
     "lorry": ("Goods vehicle route (black)", "black", "white", "white", "white", 7, 50, 400),
     "cycle": ("Cycle route (blue)", "blue", "white", "white", "white", 8, 25, 60),
+    # temporary signs: Schedule 13 Part 9 paras 6 and 9 (item 0: not a Schedule 12 Part 2 background)
+    "diversion": ("Diversion (yellow, temporary)", "yellow", "black", "black", "black", 0, 35, 400),
 }
 # panels on stack signs (TSM 3.2, 3.3): background, legend, route number colour
 PANELS = {"none": None,
@@ -103,7 +105,10 @@ ARROWS = {"Ahead": 90, "Ahead left": 135, "Left": 180, "Ahead right": 45, "Right
           "Back left": 225, "Back right": 315}
 SIGN_TYPES = {"flag": "Flag direction sign", "stack": "Stack advance direction sign",
               "lane": "Lane advance direction sign", "map": "Map-type advance direction sign",
-              "confirm": "Route confirmatory sign"}
+              "confirm": "Route confirmatory sign", "gantry": "Gantry sign",
+              "diversion": "Diversion route sign (yellow)"}
+GANTRY_TYPES = {"drop": "Lane drop (downward arrows)", "nodrop": "No lane drop (two signs)"}
+DIVERSION_STYLES = {"arrow": "Arrow beside the legend", "point": "Pointed end (like a flag sign)"}
 
 
 # Symbols that can go beside a destination, from TSRGD Schedule 12 Part 11
@@ -137,9 +142,18 @@ SYMBOLS = {
     "t11": ("Restaurant (knife and fork)", "Part 14 item 11, T 11", 12.0, 10.0, ("tourist", "cycle")),
     "t12": ("Hotel or accommodation (bed)", "Part 14 item 12, T 12", 12.0, 10.0, ("tourist", "cycle")),
 }
+# Diversion route symbols (Part 11 item 13, TSM 11.2): black on a yellow
+# patch on a permanent sign, or on their own on a yellow sign. The shapes
+# are on DfT working drawing S 56; these follow the proportions of TSM
+# figures 11-4 to 11-6 (7.7 sw high on a yellow sign, the patch 7.5 sw high).
+DIV_SHAPES = {"tri": ("triangle", 1.15), "sq": ("square", 1.0), "ci": ("circle", 1.0), "di": ("diamond", 1.6)}
+for _k, (_n, _r) in DIV_SHAPES.items():
+    for _f, _fn in (("s", "solid"), ("h", "open")):
+        SYMBOLS["div_%s_%s" % (_k, _f)] = ("Diversion: %s %s" % (_fn, _n), "Part 11 item 13", 7.7 * _r, 7.7,
+                                           ("motorway", "primary", "nonprimary", "diversion"))
 # the sign or panel colour a symbol stands on, as a SYMBOLS background key
 GROUND_KEYS = {"green": "primary", "white": "nonprimary", "brown": "tourist", "blue": "motorway",
-               "black": "lorry"}
+               "black": "lorry", "yellow": "diversion"}
 
 
 def font_for(colour):
@@ -226,6 +240,28 @@ class Part:
         return not self.patch and any(c in DESCENDERS for c in self.text)
 
 
+class JNum:
+    """A junction number patch (TSM 10.1.4, figure 10-2): white Transport
+    Medium at 80% of the x-height on black, with a white border, in one of
+    three widths, centred on the characters of the motorway number after it."""
+    patch, border, desc, chars, route = None, True, False, [], True
+    K = 0.8
+    WIDTHS = {1: 8.0, 2: 14.0, 3: 20.0}       # in junction-number stroke widths
+
+    def __init__(self, text):
+        self.text = text
+        self.w = self.WIDTHS[max(1, min(3, len(text)))] * self.K
+        self.h = 10.0 * self.K
+
+    @property
+    def up(self):          # centred on the capitals: 2 + 2.8 sw above the tile bottom
+        return max(0.0, 4.8 + self.h / 2.0 - TILE)
+
+    @property
+    def down(self):
+        return max(0.0, self.h / 2.0 - 4.8)
+
+
 class Sym:
     """A Part 11 symbol on a line, centred on the tiles and raised 0.5 sw
     (TSM 3.5.1). ang is the way an aircraft points (90 = up)."""
@@ -235,6 +271,9 @@ class Sym:
         self.key, self.on, self.colour = key, on, colour
         self.name, self.ref, self.w, self.h, self.backs = SYMBOLS[key]
         self.ang = ang
+        if key.startswith("div_") and on != "yellow":     # on a yellow patch (TSM 11.2.1, figure 11-4)
+            self.w = (self.w / self.h) * 5.3 + 3.0
+            self.h = 7.5
 
     @property
     def up(self):
@@ -252,7 +291,7 @@ class Line:
         self.parts, self.kind, self.centre = parts, kind, centre
         self.dist = None                  # distance shown at the right of this line
         self.w = sum(p.w for p in parts) + WORD * (len(parts) - 1)
-        if any(p.patch or isinstance(p, Sym) for p in parts):
+        if any(p.patch or isinstance(p, (Sym, JNum)) for p in parts):
             self.kind = "patch"
 
     @property
@@ -261,12 +300,14 @@ class Line:
 
     @property
     def up(self):           # how far the line's box rises above its tiles
-        u = (2.0 if self.border else 1.5) if any(p.patch for p in self.parts) else 0.0
-        return max([u] + [p.up for p in self.parts if isinstance(p, Sym)])
+        u = (2.0 if any(p.border for p in self.parts if p.patch) else 1.5) if any(p.patch for p in self.parts) \
+            else 0.0
+        return max([u] + [p.up for p in self.parts if isinstance(p, (Sym, JNum))])
 
     @property
     def down(self):
-        return max([0.5 if self.border else 0.0] + [p.down for p in self.parts if isinstance(p, Sym)])
+        return max([0.5 if any(p.border for p in self.parts if p.patch) else 0.0] +
+                   [p.down for p in self.parts if isinstance(p, (Sym, JNum))])
 
     @property
     def h(self):
@@ -308,12 +349,15 @@ class Block:
         self.lines = [Line([Part(n, text)], centre=row.get("centre")) for n in names]
         if rno:
             rpart = Part(rno, route_colour, route=True, patch=patch, on=on)
+            if row.get("jnum"):              # the junction number goes before the motorway number
+                rpart = [JNum(row["jnum"]), rpart]
             below = len(names) >= 3 or row.get("below")
+            rparts = rpart if isinstance(rpart, list) else [rpart]
             if self.lines and not below:
                 last = self.lines[-1]
-                self.lines[-1] = Line(last.parts + [rpart], centre=last.centre)
+                self.lines[-1] = Line(last.parts + rparts, centre=last.centre)
             else:
-                self.lines.append(Line([rpart], kind="route" if not patch else "patch"))
+                self.lines.append(Line(rparts, kind="route" if not patch else "patch"))
         sym = row.get("symbol")
         if sym in SYMBOLS:
             sp = Sym(sym, on, text, sdir)
@@ -406,6 +450,46 @@ class Content:
 #  Shapes
 # --------------------------------------------------------------------------
 B90 = math.tan(math.pi / 8)          # bulge of a quarter circle
+
+
+def inset_poly(pts, dist):
+    """A convex polygon (counter-clockwise, (x, y)) moved in by dist."""
+    n = len(pts)
+    lines = []
+    for i in range(n):
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % n]
+        L = math.hypot(x1 - x0, y1 - y0)
+        nx, ny = -(y1 - y0) / L, (x1 - x0) / L          # inward for counter-clockwise
+        lines.append(((x0 + nx * dist, y0 + ny * dist), ((x1 - x0) / L, (y1 - y0) / L)))
+    out = []
+    for i in range(n):
+        (p, u), (q, v) = lines[i - 1], lines[i]
+        den = u[0] * v[1] - u[1] * v[0]
+        t = ((q[0] - p[0]) * v[1] - (q[1] - p[1]) * v[0]) / den
+        out.append((p[0] + u[0] * t, p[1] + u[1] * t))
+    return out
+
+
+def round_poly(pts, r):
+    """A convex polygon (counter-clockwise, (x, y)) with its corners
+    rounded to radius r, as (x, y, bulge) vertices."""
+    n = len(pts)
+    out = []
+    for i in range(n):
+        p0, p1, p2 = pts[i - 1], pts[i], pts[(i + 1) % n]
+        a = (p0[0] - p1[0], p0[1] - p1[1]); b = (p2[0] - p1[0], p2[1] - p1[1])
+        la, lb = math.hypot(*a), math.hypot(*b)
+        a, b = (a[0] / la, a[1] / la), (b[0] / lb, b[1] / lb)
+        cosang = max(-1.0, min(1.0, a[0] * b[0] + a[1] * b[1]))
+        ang = math.acos(cosang)                       # the inside angle
+        cut = r / math.tan(ang / 2.0) if r else 0.0
+        cut = min(cut, la / 2.0, lb / 2.0)
+        turn = math.pi - ang
+        bul = math.tan(turn / 4.0) if cut else 0.0
+        out.append((p1[0] + a[0] * cut, p1[1] + a[1] * cut, bul))
+        if cut:
+            out.append((p1[0] + b[0] * cut, p1[1] + b[1] * cut, 0.0))
+    return out
 
 
 def rrect(x0, y0, x1, y1, r):
@@ -562,6 +646,13 @@ class Draw:
     def fill(self, colour, pts):
         self.fills.append((colour, pts))
 
+    def take(self, other, dx, dy):
+        """Add the fills and letters of another Draw, moved by (dx, dy)."""
+        for col, pts in other.fills:
+            self.fills.append((col, [(x + dx, y + dy, b) for x, y, b in pts]))
+        for ch, cx, by, *rest in other.chars:
+            self.chars.append((ch, cx + dx, by + dy) + tuple(rest))
+
     def words(self, text, x, tile_top, colour, font, route=False):
         chars, w = tiles(text, font, route)
         base = tile_top - TILE + BASE
@@ -596,11 +687,46 @@ class Draw:
             k = w / 12.0
             for shape in FERRY:
                 self.fill(p.colour, [(x + u * k, y0 + v * k, 0.0) for u, v in shape])
+        elif p.key.startswith("div_"):
+            shape, fill = p.key.split("_")[1:]
+            if p.on != "yellow":                 # the yellow patch, the symbol 5.3 sw high on it
+                self.fill("yellow", rrect(x, y0, x + w, y0 + h, 1.0))
+                sh = 5.3
+            else:
+                sh = h
+            sw_ = sh * DIV_SHAPES[shape][1]
+            sx, sy = x + (w - sw_) / 2.0, y0 + (h - sh) / 2.0
+            ground = "yellow"
+            t = 0.2 * sh                         # the stroke of an open symbol
+            for k_, colr in ((0.0, "black"), (t, ground)) if fill == "h" else ((0.0, "black"),):
+                if shape == "ci":
+                    self.fill(colr, _C(sx + sw_ / 2.0, sy + sh / 2.0, sh / 2.0 - k_))
+                else:
+                    if shape == "sq":
+                        pts = [(sx, sy), (sx + sw_, sy), (sx + sw_, sy + sh), (sx, sy + sh)]
+                    elif shape == "tri":
+                        pts = [(sx, sy), (sx + sw_, sy), (sx + sw_ / 2.0, sy + sh)]
+                    else:
+                        pts = [(sx, sy + sh / 2.0), (sx + sw_ / 2.0, sy), (sx + sw_, sy + sh / 2.0),
+                               (sx + sw_ / 2.0, sy + sh)]
+                    pts = inset_poly(pts, k_) if k_ else pts
+                    self.fill(colr, [(px, py, 0.0) for px, py in pts])
         elif p.key in PICTOS:
             for part, pts in PICTOS[p.key]:
                 self.fill(p.colour if part == "f" else p.on, [(x + u, y0 + v, b) for u, v, b in pts])
 
     def part(self, p, x, tile_top):
+        if isinstance(p, JNum):
+            cy = tile_top - TILE + 4.8           # the middle of the capitals
+            k = p.K
+            self.fill("white", rrect(x, cy - p.h / 2.0, x + p.w, cy + p.h / 2.0, 1.0 * k))
+            self.fill("black", rrect(x + 0.5 * k, cy - p.h / 2.0 + 0.5 * k, x + p.w - 0.5 * k,
+                                     cy + p.h / 2.0 - 0.5 * k, 0.5 * k))
+            chars, tw = tiles(p.text, "TM", True)
+            x0 = x + (p.w - tw * k) / 2.0
+            for ch, ccx, cw in chars:
+                self.chars.append((ch, x0 + (ccx + cw / 2.0) * k, cy - CAP * k / 2.0, "TM", "white", k))
+            return
         if isinstance(p, Sym):
             self.symbol(p, x, tile_top - TILE + (TILE - p.h) / 2.0 + 0.5)
         elif p.patch:
@@ -640,7 +766,21 @@ def layout(sign):
     back = BACKS.get(sign.get("back", "primary"), BACKS["primary"])
     x = float(sign.get("x") or 100)
     msgs = check(sign)
+    sign, placed = _place_jnum(sign)
+    if not placed:
+        msgs.append(("warn", "The junction number goes in a black patch before a motorway number (TSM 10.1.4): "
+                             "give a route number such as M1 to show it."))
     d = Draw()
+    if kind == "diversion":
+        back = BACKS["diversion"]
+        if sign.get("style") == "point":
+            W, H = _flag(sign, back, x, d, msgs)
+        else:
+            W, H = _stack(dict(sign, sections=sign.get("sections", [])[:1]), back, x, d, msgs)
+        return d, W, H, msgs
+    if kind == "gantry":
+        W, H = _gantry(sign, back, x, d, msgs)
+        return d, W, H, msgs
     if kind == "flag":
         W, H = _flag(sign, back, x, d, msgs)
     elif kind == "stack":
@@ -744,7 +884,8 @@ def _flag(sign, back, x, d, msgs):
 
 
 def _stack(sign, back, x, d, msgs):
-    secs = [s for s in sign.get("sections", []) if any((r.get("name") or r.get("route")) for r in s.get("rows", []))]
+    secs = [s for s in sign.get("sections", [])
+            if any((r.get("name") or r.get("route") or r.get("symbol")) for r in s.get("rows", []))]
     if not secs:
         raise ValueError("Enter at least one destination.")
     bw, div = 1.5, 1.0
@@ -763,16 +904,20 @@ def _stack(sign, back, x, d, msgs):
         single = len(c.lines) == 1 and not pan or (pan and chh <= 14)
         alen = 14.0 if (ang == 90 and single) else 16.0
         apts, aw, ah = arrow_pts(alen, ang)
-        right = ang in (0, 45, 315)
+        right = ang in (0, 45, 315) or bool(s.get("aright"))
         tile_bottom = 2.5 if (panel_like or (c.last and c.last.kind == "patch")) else 1.5
         inner_h = max(ah + 5.0, chh + 2.5 + tile_bottom)
-        need_w = 2.5 + aw + 2.5 + cw + 2.5
+        lead = s.get("lead") or ""           # the distance before the arrow of a gantry sign (figure 9-1)
+        lead_w = (tiles(lead, font_for(back[3]))[1] + 1.0) if (lead and not right) else 0.0
+        need_w = 2.5 + lead_w + aw + 2.5 + cw + 2.5
         built.append(dict(c=c, pan=pan, pb=pb, cw=cw, chh=chh, panel_like=panel_like, apts=apts, aw=aw, ah=ah,
-                          right=right, inner_h=inner_h, need_w=need_w, tb=tile_bottom))
+                          right=right, inner_h=inner_h, need_w=need_w, tb=tile_bottom, lead=lead if lead_w else "",
+                          lead_w=lead_w))
     hd = _header(sign, back)
     inner_w = max([b["need_w"] for b in built] + [hd["w"] if hd else 0.0])
     rz = round_z(x) if sign.get("round", True) else 0
-    H = bw * 2 + sum(b["inner_h"] for b in built) + div * (len(built) - 1) + ((hd["h"] + 1.5) if hd else 0.0)
+    sky = 2.0 if sign.get("sky") else 0.0       # added at the top against open sky (TSM 9.1.9)
+    H = bw * 2 + sum(b["inner_h"] for b in built) + div * (len(built) - 1) + ((hd["h"] + 1.5) if hd else 0.0) + sky
     extra_v = 0.0
     if rz:
         H2 = _up(H, rz)
@@ -787,19 +932,24 @@ def _stack(sign, back, x, d, msgs):
     if hd:
         hd["draw"](d, bw, W - bw, y)
         y -= hd["h"] + 1.5
+    if sky:
+        d.fill(back[1], rrect(bw, y - sky - 3.0, W - bw, y, 1.5))
+        y -= sky
     for i, b in enumerate(built):
         h = b["inner_h"] + 2 * extra_v
         r_top = 1.5 if i == 0 else div
         r_bot = 1.5 if i == len(built) - 1 else div
         d.fill(back[1], rrect(bw, y - h, W - bw, y, (r_bot, r_bot, r_top, r_top)))
         # arrow: centred vertically, 2.5 sw from the left (or right) border
-        acx = (bw + 2.5 + b["aw"] / 2.0) if not b["right"] else (W - bw - 2.5 - b["aw"] / 2.0)
+        acx = (bw + 2.5 + b["lead_w"] + b["aw"] / 2.0) if not b["right"] else (W - bw - 2.5 - b["aw"] / 2.0)
+        if b["lead"]:                        # 1.5 sw above the bottom, 1 sw before the arrow
+            d.words(b["lead"], bw + 2.5, y - h + 1.5 + TILE, back[3], font_for(back[3]))
         acy = y - h / 2.0
-        arrow_col = "red" if back[1] == "red" else ("black" if back[1] == "white" else "white")
+        arrow_col = "red" if back[1] == "red" else ("black" if back[1] in ("white", "yellow") else "white")
         d.fill(arrow_col, [(acx + px, acy + py, 0.0) for px, py, _ in b["apts"]])
         # the legend: 2.5 sw from the arrow
         # ranged left: beside a left arrow, or from the left border when the arrow is on the right
-        lx = bw + 2.5 + (0.0 if b["right"] else b["aw"] + 2.5)
+        lx = bw + 2.5 + (0.0 if b["right"] else b["lead_w"] + b["aw"] + 2.5)
         if b["ah"] + 5.0 >= b["chh"] + 2.5 + b["tb"]:      # the arrow sets the height
             if b["panel_like"]:
                 ctop = acy + b["chh"] / 2.0
@@ -821,6 +971,95 @@ def _stack(sign, back, x, d, msgs):
     return W, H
 
 
+def down_arrow_pts(cx, top):
+    """The downward lane drop arrow (TSM figure 9-3, S12-5-8): 17 sw wide and
+    7 sw high, its shaft 4 sw wide; the top of the box at top."""
+    pts = [(-2.0, 0.0), (-2.0, -3.0), (-8.5, -1.0), (0.0, -7.0), (8.5, -1.0), (2.0, -3.0), (2.0, 0.0)]
+    return [(cx + x, top + y, 0.0) for x, y in pts]
+
+
+def _gantry(sign, back, x, d, msgs):
+    """Gantry mounted signs (TSM 9.1)."""
+    if sign.get("gantry") == "nodrop":
+        return _gantry_nodrop(sign, back, x, d, msgs)
+    bw = 1.5
+    rows = (sign.get("sections") or [{}])[0].get("rows", [])
+    c = Content(rows, _ctx(back))
+    if not c.lines:
+        raise ValueError("Enter the destinations for the lanes that leave.")
+    n = max(1, int(sign.get("lanes") or 1))
+    sw_mm = x / 4.0
+    try:
+        lane_m = float(sign.get("lanew") or 3.65)
+    except ValueError:
+        lane_m = 3.65
+    lane = lane_m * 1000.0 / sw_mm                       # the lane width in sw
+    hd = _header(sign, back)
+    sky = 2.0 if sign.get("sky") else 0.0                # against open sky (TSM 9.1.9)
+    top_m = 2.5 if hd else 4.5
+    inner_w = max(c.w + 5.0, 17.0 * n + 5.0, (n - 0.25) * lane, hd["w"] if hd else 0.0)
+    W = inner_w + 2 * bw
+    H = 2 * bw + top_m + sky + c.h + 2.5 + 1.0 + 1.5 + 7.0 + 2.5 + ((hd["h"] + 1.5) if hd else 0.0)
+    rz = round_z(x) if sign.get("round", True) else 0
+    if rz:
+        W, H = _up(W, rz), _up(H, rz)
+    dtext = adv_distance(sign.get("jdist"))
+    font = font_for(back[3])
+    plate = 0.0
+    if dtext:                     # a separate plate to the left, normal sign rules (figure 9-1)
+        pw_ = tiles(dtext, font)[1] + 5.0 + 2 * bw
+        ph_ = TILE + 2.5 + 1.5 + 2 * bw
+        plate = pw_ + 3.0
+        d.fill(back[2], rrect(0, 0, pw_, ph_, 3.0))
+        d.fill(back[1], rrect(bw, bw, pw_ - bw, ph_ - bw, 1.5))
+        d.words(dtext, bw + 2.5, bw + 1.5 + TILE, back[3], font)
+    X = plate
+    d.fill(back[2], rrect(X, 0, X + W, H, 3.0))
+    y = H - bw
+    if hd:
+        hd["draw"](d, X + bw, X + W - bw, y)
+        y -= hd["h"] + 1.5
+    d.fill(back[1], rrect(X + bw, bw, X + W - bw, y, 1.5))
+    y -= top_m + sky
+    c.draw(d, X + (W - c.w) / 2.0, y)                     # the legend centred (TSM 9.1.4)
+    bar_top = bw + 2.5 + 7.0 + 1.5 + 1.0
+    col = "black" if back[1] in ("white", "yellow") else "white"
+    d.fill(col, rrect(X + bw + 2.5, bar_top - 1.0, X + W - bw - 2.5, bar_top, 0.0))
+    span = (n - 1) * lane
+    for k in range(n):            # over the middles of the lanes
+        cx = X + W / 2.0 - span / 2.0 + k * lane if n > 1 else X + W / 2.0
+        d.fill(col, down_arrow_pts(cx, bw + 2.5 + 7.0))
+    if n > 1 and span + 17.0 > inner_w:
+        msgs.append(("warn", "The arrows do not fit over the lanes."))
+    return X + W, H
+
+
+def _gantry_nodrop(sign, back, x, d, msgs):
+    """The two-sign assembly for a junction without a lane drop (TSM 9.1.3,
+    figure 9-1): the upper sign has the ahead left arrow, offset to the left;
+    the lower one the ahead arrow on the right."""
+    secs = list(sign.get("sections") or []) + [{}, {}]
+    exit_, ahead = secs[1], secs[0]
+    has = lambda s_: any((r.get("name") or r.get("route") or r.get("symbol")) for r in s_.get("rows", []))
+    if not (has(exit_) and has(ahead)):
+        raise ValueError("Enter the destinations for the exit and for straight ahead.")
+    dtext = adv_distance(sign.get("jdist"))
+    up, lo = Draw(), Draw()
+    usign = dict(sign, sections=[dict(exit_, arrow="Ahead left", lead=dtext)], junction=sign.get("junction"))
+    lsign = dict(sign, sections=[dict(ahead, arrow="Ahead", aright=True)], junction="", sky=False)
+    uW, uH = _stack(usign, back, x, up, msgs)
+    lW, lH = _stack(lsign, back, x, lo, msgs)
+    # the upper sign: left edge at least 10 sw left of the lower; right end at least 14.5 sw short
+    lx = 10.0
+    ux = 0.0
+    if ux + uW > lx + lW - 14.5:
+        lx = uW + 14.5 - lW
+    gap = 1.5
+    d.take(lo, lx, 0.0)
+    d.take(up, ux, lH + gap)
+    return max(ux + uW, lx + lW), lH + gap + uH
+
+
 LANE_ARROWS = {"Ahead": 90, "Left": 180, "Right": 0}
 # the distances to the junction a lane sign may show (TSM 6.1.9)
 JUNCTION_DISTANCES = ["2", "1\u00be", "1\u2154", "1\u00bd", "1\u2153", "1\u00bc", "1", "\u00be", "\u2154",
@@ -839,58 +1078,117 @@ def junction_distance(s):
 
 
 def adv_distance(s):
-    """The distance to the junction on an advance direction sign: '300 yds'
-    or a mile figure such as '½ m'; '' for none; None if not understood."""
+    """The distance to the junction, such as '½ m'; '' for none; None if it
+    is not one of the distances TSM 3.9.3 lists."""
     s = (s or "").strip().lower()
     if not s:
         return ""
-    m = re.match(r"^(\d+)\s*(y|yd|yds|yard|yards)\.?$", s)
-    if m:
-        return "%d yds" % int(m.group(1))
     v = junction_distance(s)
-    if distance_value(v) is None:
+    if v not in JUNCTION_DISTANCES:
         return None
     return v + " m"
 
 
-def _header(sign, back, dist=True):
-    """The band across the top of a stack, lane or map-type sign: the
-    junction number in a black patch at the left (TSM 3.13), the junction
-    name in the middle (TSM 3.11) and, when dist, the distance to the
-    junction at the right. None when there is nothing to show; else a dict
-    with h, the width w it needs, and draw(d, x0, x1, ytop)."""
+def _header(sign, back, dist=False):
+    """The junction name band across the top of a sign (TSM 3.11): None
+    when there is no name; else a dict with h, the width w it needs, and
+    draw(d, x0, x1, ytop)."""
     font = font_for(back[3])
     jlines = [n.strip() for n in (sign.get("junction") or "").strip().upper().split("/") if n.strip()]
-    jnum = (sign.get("jnum") or "").strip().upper()
-    np_ = Part(jnum, "white", route=True, patch=("black", "white"), on=back[1]) if jnum else None
-    dtext = adv_distance(sign.get("jdist")) if dist else ""
-    if not dtext:
-        dtext = ""
-    if not (jlines or np_ or dtext):
+    if not jlines:
         return None
-    dwid = tiles(dtext, font)[1] if dtext else 0.0
-    nw = max([tiles(n, font)[1] for n in jlines] or [0.0])
-    pw = np_.w if np_ else 0.0
-    b = 0.5 if (np_ and np_.border) else 0.0
-    side = max(pw + 1.5 + 5.0 if np_ else 0.0, dwid + 2.5 + 5.0 if dtext else 0.0)
-    if jlines:
-        w = nw + 2 * max(side, 2.5)
-    else:
-        w = (pw + 1.5 if np_ else 2.5) + (2.5 if (np_ and dtext) else 0.0) + (dwid + 2.5 if dtext else 0.0)
-    h = max(4.0 + TILE * len(jlines) if jlines else 0.0, 3.0 + TILE + 1.5 + 2 * b if np_ else 0.0,
-            4.0 + TILE if dtext else 0.0)
+    w = max(tiles(n, font)[1] for n in jlines) + 5.0
+    h = 4.0 + TILE * len(jlines)
 
     def draw(d, x0, x1, ytop):
         d.fill(back[1], rrect(x0, ytop - h, x1, ytop, 1.5))
-        tt = ytop - 2.5 - 0.3 - (h - 4.0 - TILE * len(jlines)) / 2.0        # lowered 0.3 sw (TSM 3.11.2)
+        tt = ytop - 2.5 - 0.3                        # lowered 0.3 sw (TSM 3.11.2)
         for n in jlines:
             d.words(n, (x0 + x1 - tiles(n, font)[1]) / 2.0, tt, back[3], font)
             tt -= TILE
-        if np_:                              # 1.5 sw in from the top left of the band
-            d.part(np_, x0 + 1.5, ytop - 1.5 - b - 1.5)
-        if dtext:
-            d.words(dtext, x1 - 2.5 - dwid, ytop - (h - TILE) / 2.0 - 0.5, back[3], font)
     return dict(h=h, w=w, draw=draw)
+
+
+MOTORWAY_NO = re.compile(r"^\(?M\d")
+
+
+def _place_jnum(sign):
+    """A copy of the sign with its junction number put on the first row
+    with a motorway number (TSM 10.1.4), and whether there was one."""
+    jnum = (sign.get("jnum") or "").strip().upper()
+    if not jnum:
+        return sign, True
+    sign = json.loads(json.dumps(sign))
+    for sec in sign.get("sections", []):
+        for r in sec.get("rows", []):
+            if MOTORWAY_NO.match((r.get("route") or "").strip().upper()):
+                r["jnum"] = jnum
+                return sign, True
+    return sign, False
+
+
+def _thick(path, w):
+    """A polygon w wide round a polyline path, with mitred bends."""
+    h = w / 2.0
+    left, right = [], []
+    n = len(path)
+    for i in range(n):
+        if i == 0:
+            dx, dy = path[1][0] - path[0][0], path[1][1] - path[0][1]
+        elif i == n - 1:
+            dx, dy = path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]
+        else:
+            ax, ay = path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]
+            bx, by = path[i + 1][0] - path[i][0], path[i + 1][1] - path[i][1]
+            la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+            dx, dy = ax / la + bx / lb, ay / la + by / lb
+            L = math.hypot(dx, dy)
+            nx, ny = -dy / L, dx / L
+            cosh = (nx * -ay / la + ny * ax / la)
+            k = h / max(cosh, 0.3)
+            left.append((path[i][0] + nx * k, path[i][1] + ny * k))
+            right.append((path[i][0] - nx * k, path[i][1] - ny * k))
+            continue
+        L = math.hypot(dx, dy)
+        nx, ny = -dy / L, dx / L
+        left.append((path[i][0] + nx * h, path[i][1] + ny * h))
+        right.append((path[i][0] - nx * h, path[i][1] - ny * h))
+    return left + list(reversed(right))
+
+
+GAIN_ANGLE = 30.0                          # the diagonal of a lane gain arrow (TSM figure 6-10)
+
+
+def gain_line_bottom(L, ybot):
+    """Where the lane line beside a gained lane starts: 2 sw above where the
+    branch crosses it."""
+    dx = (L + 1) / 2.0
+    return ybot + 3.0 + dx * math.tan(math.radians(GAIN_ANGLE)) + 2.0
+
+
+def gain_arrow_pts(c0, c1, ybot, ytop):
+    """The arrow of a gained lane (TSM 6.4, figure 6-10): it leaves the shaft
+    of the arrow at c0 3 sw above its foot, climbs at 30 degrees to the middle
+    of its own lane at c1, then runs up to an 8 sw head with its tip at ytop."""
+    dx = c1 - c0
+    y1 = ybot + 3.0
+    y2 = y1 + abs(dx) * math.tan(math.radians(GAIN_ANGLE))
+    hb = ytop - 8.0                         # the base of the head
+    path = [(c0, ybot), (c0, y1), (c1, y2), (c1, hb + 8.0 / 3.0)]
+    if y2 > hb - 1.0:
+        path = [(c0, ybot), (c0, y1), (c1, hb - 1.0), (c1, hb + 8.0 / 3.0)]
+    pts = _thick(path, 8.0 / 3.0)
+    sh = [(c1 - 4.0 / 3.0, hb + 8.0 / 3.0), (c1 - 4.0, hb), (c1, ytop), (c1 + 4.0, hb), (c1 + 4.0 / 3.0, hb + 8.0 / 3.0)]
+    # the shaft polygon ends at the head; add the head as its own piece
+    return [(x, y, 0.0) for x, y in _merge_head(pts, sh)]
+
+
+def _merge_head(shaft, head):
+    """The shaft polygon (left side up, right side down) with the head put
+    in at its top end."""
+    n = len(shaft) // 2
+    left, right = shaft[:n], shaft[n:]
+    return left[:-1] + head + right[1:]
 
 
 def turn_arrow_pts(right=True):
@@ -924,7 +1222,7 @@ def _lane(sign, back, x, d, msgs):
     if not secs:
         raise ValueError("Enter at least one destination.")
     bw = 1.5
-    col = "red" if back[1] == "red" else ("black" if back[1] == "white" else "white")
+    col = "red" if back[1] == "red" else ("black" if back[1] in ("white", "yellow") else "white")
     groups = []
     for s in secs:
         n = max(1, min(4, int(s.get("lanes") or 1)))
@@ -948,6 +1246,21 @@ def _lane(sign, back, x, d, msgs):
         aw = 8.0 if arrow == "Ahead" else 14.0
         lane_w = max(aw + 6.0, (cw + 5.0 - (n - 1)) / n)
         groups.append(dict(c=c, pan=pan, pb=pb, cw=cw, chh=chh, n=n, arrow=arrow, above=above, lane=lane_w))
+    gain = sign.get("gain") or ""          # a lane gained on the left or right (TSM 6.4, figure 6-10)
+    if gain not in ("left", "right"):
+        gain = ""
+    if gain:
+        gg = groups[0] if gain == "left" else groups[-1]
+        if gg["arrow"] != "Ahead":
+            msgs.append(("error", "The lane gained branches from an ahead arrow (TSM 6.4): the %s lane has a "
+                                  "turn arrow, so the lane gain is left off." % gain))
+            gain = ""
+        else:
+            gg["n0"] = gg["n"]
+            gg["n"] += 1
+            gg["gain"] = gain
+            # the block now spans one more lane
+            gg["lane"] = max(14.0, (gg["cw"] + 5.0 - (gg["n"] - 1)) / gg["n"], gg["lane"] / 2.0)
     jd = junction_distance(sign.get("jdist"))
     if jd:
         if jd not in JUNCTION_DISTANCES:
@@ -957,7 +1270,7 @@ def _lane(sign, back, x, d, msgs):
         jtext = jd + " m"
         jfont = font_for(back[3])
         jwid = tiles(jtext, jfont)[1]
-        g0 = groups[0]
+        g0 = groups[-1] if gain == "left" else groups[0]     # on the side away from a lane gain
         aw0 = 8.0 if g0["arrow"] == "Ahead" else 14.0
         # the arrow stays centred in its lane, with the distance 2.5 sw either side of it
         g0["lane"] = max(g0["lane"], aw0 + 2 * (jwid + 5.0))
@@ -968,7 +1281,11 @@ def _lane(sign, back, x, d, msgs):
     inner_w = sum(g["n"] * g["lane"] for g in groups) + (lanes - 1) * 1.0
     hd = _header(sign, back, dist=False)
     inner_w = max(inner_w, hd["w"] if hd else 0.0)
-    body = 20.5 + max(g["above"] for g in groups) + 2.5
+    La = 18.0                              # the arrow length; longer for a lane gain (figure 6-10)
+    if gain:
+        gl = (groups[0] if gain == "left" else groups[-1])["lane"]
+        La = max(18.0, 3.0 + (gl + 1.0) * math.tan(math.radians(GAIN_ANGLE)) + 4.0 + 8.0)
+    body = La + 2.5 + max(g["above"] for g in groups) + 2.5
     H = 2 * bw + body + ((hd["h"] + 1.5) if hd else 0.0)
     W = inner_w + 2 * bw
     rz = round_z(x) if sign.get("round", True) else 0
@@ -979,41 +1296,63 @@ def _lane(sign, back, x, d, msgs):
         for g in groups:
             g["lane"] += extra / lanes
         H, W = H2, W2
-    d.fill(back[2], rrect(0, 0, W, H, 3.0))
     top = H - bw
+    cut = 0.0
+    if gain:                               # the lower outer corner cut at 30 degrees (figure 6-10)
+        gl = (groups[0] if gain == "left" else groups[-1])["lane"]
+        cut = 0.55 * gl
+        rise = cut * math.tan(math.radians(GAIN_ANGLE))
+        if gain == "right":
+            outer = [(0, 0), (W - cut, 0), (W, rise), (W, H), (0, H)]
+        else:
+            outer = [(cut, 0), (W, 0), (W, H), (0, H), (0, rise)]
+        d.fill(back[2], round_poly(outer, 3.0))
+    else:
+        d.fill(back[2], rrect(0, 0, W, H, 3.0))
     if hd:
         hd["draw"](d, bw, W - bw, top)
         top -= hd["h"] + 1.5
-    d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
-    atop = bw + 20.5                       # the tops of the arrows (TSM 6.1.3)
+    if gain:
+        o2 = [(px, top + bw if py == H else py) for px, py in outer]
+        d.fill(back[1], round_poly(inset_poly(o2, bw), 1.5))
+    else:
+        d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
+    atop = bw + 2.5 + La                   # the tops of the arrows (TSM 6.1.3)
 
-    def lane_line(lx, ytop):
+    def lane_line(lx, ytop, ybot=None):
         """A broken line 1 sw wide: 8 sw marks, 4 sw gaps, from 1.5 sw above
         the bottom border; a cut-short top mark is kept if 3 sw or more."""
-        y = bw + 1.5
+        y = ybot if ybot is not None else bw + 1.5
         while y < ytop - 1e-6:
             y2 = min(y + 8.0, ytop)
             if y2 - y >= 3.0 - 1e-6:
                 d.fill(col, [(lx, y, 0.0), (lx + 1, y, 0.0), (lx + 1, y2, 0.0), (lx, y2, 0.0)])
             y += 12.0
     if jd:                                 # bottom left, 1.5 sw above the border (figure 6-2)
-        d.words(jtext, bw + 2.5, bw + 1.5 + TILE, back[3], jfont)
+        d.words(jtext, (W - bw - 2.5 - jwid) if gain == "left" else bw + 2.5, bw + 1.5 + TILE, back[3], jfont)
     gx = bw
     for gi, g in enumerate(groups):
         L, n = g["lane"], g["n"]
         g_left, g_right = gx, gx + n * L + (n - 1)
+        gi_lane = (0 if g.get("gain") == "left" else n - 1) if g.get("gain") else -1
         for i in range(n):
             lx = gx + i * (L + 1)
             cx = lx + L / 2.0
+            if i == gi_lane:               # branches from the next lane's arrow
+                sg = 1 if g["gain"] == "right" else -1
+                c0 = cx - sg * (L + 1)
+                d.fill(col, gain_arrow_pts(c0, cx, bw + 2.5, atop))
+                continue
             if g["arrow"] == "Ahead":
-                pts, aw, ah = arrow_pts(18.0, 90)
-                d.fill(col, [(cx + px, bw + 2.5 + 9.0 + py, 0.0) for px, py, _ in pts])
+                pts, aw, ah = arrow_pts(La, 90)
+                d.fill(col, [(cx + px, bw + 2.5 + La / 2.0 + py, 0.0) for px, py, _ in pts])
             else:
                 d.fill(col, [(cx - 7.0 + px, bw + 2.5 + py, bb)
                              for px, py, bb in turn_arrow_pts(g["arrow"] == "Right")])
             if i < n - 1:                  # between lanes to the same place: up to 1 sw above the arrows
-                lane_line(lx + L, atop + 1.0)
-        if n > 1:                          # the bar, 2.5 sw from the lane lines or border (TSM 6.1.4)
+                gained = g.get("gain") and (i == gi_lane or i + 1 == gi_lane)
+                lane_line(lx + L, atop + 1.0, gain_line_bottom(L, bw + 2.5) if gained else None)
+        if g.get("n0", n) > 1:             # the bar, 2.5 sw from the lane lines or border (TSM 6.1.4)
             d.fill(col, [(g_left + 2.5, atop + 2.5, 0.0), (g_right - 2.5, atop + 2.5, 0.0),
                          (g_right - 2.5, atop + 3.5, 0.0), (g_left + 2.5, atop + 3.5, 0.0)])
         if gi < len(groups) - 1:           # between destinations: up to 1.5 sw short of the top
@@ -1037,7 +1376,6 @@ def _lane(sign, back, x, d, msgs):
 ARM_WIDTHS = {"Primary route or motorway (6 sw)": 6.0, "Numbered or important route (4 sw)": 4.0,
               "Local road (2.5 sw)": 2.5}
 MAP_ARMS = ("Ahead", "Left", "Right")      # the sections of a map-type sign, in order
-JUNCTIONS = {"junction": "T-junction or crossroads", "roundabout": "Roundabout"}
 
 
 def _blockinfo(s, back, ang):
@@ -1106,89 +1444,268 @@ def ring_pts(cx, cy, ro, ri, gap_from, gap_to):
     return pts
 
 
+MAP_TYPES = {"junction": "T-junction or crossroads", "dual": "Crossroads on a dual carriageway",
+             "roundabout": "Roundabout", "double": "Double roundabout", "mini": "Mini-roundabout",
+             "doublemini": "Double mini-roundabout", "gsj": "Grade separated junction (exit slip road)"}
+JUNCTIONS = MAP_TYPES
+# side arm angles above the horizontal (TSM 5.4)
+ARM_ANGLES = {"Horizontal": 0, "Up 30°": 30, "Up 45°": 45, "Up 60°": 60, "Down 30°": -30,
+              "Down 45°": -45}
+RINGS = {"Near roundabout": 1, "Far roundabout": 2}
+
+
+def _bounds(pts):
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _box_dist(cx, cy, box):
+    """Distance from a point to a box (x0, y0, x1, y1)."""
+    dx = max(box[0] - cx, 0.0, cx - box[2])
+    dy = max(box[1] - cy, 0.0, cy - box[3])
+    return math.hypot(dx, dy)
+
+
+def _circle(cx, cy, r):
+    return [(cx - r, cy, 1.0), (cx + r, cy, 1.0)]
+
+
+def _edge_fillets(c, u, h, edge_x=None, radius=None, ends=(1, -1)):
+    """Fillets of radius 1 where the two edges of an arm (centre line from
+    c along unit vector u, half width h) meet a vertical edge at x = edge_x
+    or a circle about c of the given radius. ends picks the edges: 1 the
+    left-hand edge looking along the arm, -1 the right-hand one."""
+    out = []
+    n = (-u[1], u[0])
+    for side in ends:
+        ox, oy = c[0] + n[0] * h * side, c[1] + n[1] * h * side
+        if edge_x is not None:
+            if abs(u[0]) < 1e-9:
+                continue
+            t = (edge_x - ox) / u[0]
+            P = (ox + u[0] * t, oy + u[1] * t)
+            tang = (0.0, 1.0) if n[1] * side > 0 else (0.0, -1.0)
+        else:
+            # the point on this edge at the radius from the centre c
+            bx, by = ox - c[0], oy - c[1]
+            bdu = bx * u[0] + by * u[1]
+            disc = bdu * bdu - (bx * bx + by * by - radius * radius)
+            if disc < 0:
+                continue
+            t = -bdu + math.sqrt(disc)
+            P = (ox + u[0] * t, oy + u[1] * t)
+            rx, ry = (P[0] - c[0]) / radius, (P[1] - c[1]) / radius
+            tang = (-ry, rx)
+            if tang[0] * n[0] * side + tang[1] * n[1] * side < 0:
+                tang = (ry, -rx)
+        out.append(fillet_pts(P[0], P[1], tang, u))
+    return out
+
+
 def _map(sign, back, x, d, msgs):
-    """Map-type advance direction sign for a T-junction, a crossroads or a
-    normal roundabout (TSM 5.1 to 5.7 and 5.10, figures 5-2 to 5-7, 5-13)."""
+    """Map-type advance direction sign (TSM section 5). Everything is placed
+    about the junction centre first, then the sign is fitted round it."""
+    jt = sign.get("junction_type") or "junction"
+    if jt == "gsj":
+        return _gsj(sign, back, x, d, msgs)
     secs = list(sign.get("sections", [])) + [{}] * 3
-    rbt = sign.get("junction_type") == "roundabout"
     bw = 1.5
-    col = "red" if back[1] == "red" else ("black" if back[1] == "white" else "white")
+    col = "red" if back[1] == "red" else ("black" if back[1] in ("white", "yellow") else "white")
+    rings = jt in ("roundabout", "double", "mini", "doublemini")
+    double = jt in ("double", "doublemini")
     arms = {}
-    for name, s, ang in zip(MAP_ARMS, secs[:3], (90, 180, 0)):
+    for name, s, side in zip(MAP_ARMS, secs[:3], (0, -1, 1)):
         has = any((r.get("name") or r.get("route") or r.get("symbol")) for r in s.get("rows", []))
         w = ARM_WIDTHS.get(s.get("width"), 6.0 if back[1] == "green" else 4.0)
-        ntr = bool(s.get("ntr")) and name != "Ahead"
-        arms[name] = dict(w=w, b=_blockinfo(s, back, ang) if has else None, ang=ang,
-                          stub=(not has and s.get("road", True)) or (ntr and not has), ntr=ntr)
+        ntr = bool(s.get("ntr")) and side != 0
+        if ntr and has:
+            msgs.append(("error", "A no through road stub does not carry destinations (TSM 5.20): the %s arm "
+                                  "is drawn without it." % name.lower()))
+            ntr = False
+        tilt = 0.0 if (side == 0 or ntr) else float(ARM_ANGLES.get(s.get("angle"), s.get("angle") or 0)
+                                                      if not isinstance(s.get("angle"), (int, float)) else s["angle"])
+        ring = 1
+        if double:
+            ring = 2 if side == 0 else RINGS.get(s.get("ring"), s.get("ring") if s.get("ring") in (1, 2) else 1)
+        arms[name] = dict(name=name, w=2.5 if ntr else w, b=_blockinfo(s, back, 90 if side == 0 else
+                                                                        (180 - tilt if side < 0 else tilt))
+                          if has else None, side=side, tilt=tilt, ring=ring, ntr=ntr,
+                          stub=(not has) and (not ntr) and s.get("road", True))
     A, Lf, Rt = arms["Ahead"], arms["Left"], arms["Right"]
     if not (A["b"] or Lf["b"] or Rt["b"]):
         raise ValueError("Enter at least one destination.")
-    wv = A["w"]                              # the approach and ahead arm
+    wv = A["w"]
+    exists = lambda a: bool(a["b"] or a["stub"] or a["ntr"])
     margin = lambda b: 2.5 if b["boxed"] else 1.5
-    NTR_T = 2.0                              # the red bar: 2 sw deep, 4 sw longer than the arm is wide
-    NTR_B = 0.5 if back[1] in DARK else 0.0  # with a white edge on a dark ground
-
-    def ntr_half(arm):
-        return arm["w"] / 2.0 + 2.0 + NTR_B
-    # --- horizontal: offsets from the centre line of the vertical arm ---
-    if rbt:
-        R, RI = 12.0, 7.0
-
-        def side_off(arm):                   # from the centre to the near edge of a block below the arm
-            dy = arm["w"] / 2.0 + 2.5
-            return max(wv / 2.0 + 2.5, math.sqrt(max(0.0, 14.5 ** 2 - dy ** 2)))
+    # --- the junction itself ---
+    mini = jt in ("mini", "doublemini")
+    primary = any(a["w"] >= 6.0 for a in arms.values() if exists(a) or a is A)
+    if mini:
+        RO, RI = (5.5, 2.5) if primary else (4.5, 2.0)          # TSM figures 5-27, 5-28
+        gap_c = (11.0 if primary else 9.5)                       # figures 5-29, 5-30
+        conn = 6.0 if primary else 4.0
     else:
-        def side_off(arm):
-            return wv / 2.0 + 2.5
+        RO, RI, gap_c, conn = 12.0, 7.0, 28.0, 5.0              # figures 5-13, 5-17
+    centres = {1: (0.0, 0.0), 2: (0.0, gap_c if double else 0.0)}
+    clear = RO + 2.5                                             # legends keep out (14.5 for a normal ring)
+    shapes = []        # (colour role, outline): "r" route colour, "b" background, "red", "white"
+    boxes = []         # (box, margins (l, b, r, t)) that the sign must hold
+    blocks = []        # (block info, x left, y top)
+    ws = max([a["w"] for a in (Lf, Rt) if exists(a)] or [0.0])   # side arm width at a junction
+    dual_off = (2.0 * wv) if jt == "dual" else 0.0               # the far carriageway, W beyond a W gap
 
-    def side_need(arm):
-        if arm["ntr"]:                       # the arm runs on past its block to the red bar
-            return arm_len(arm) + NTR_T / 2.0 + NTR_B + 2.5
-        if arm["b"]:
-            return side_off(arm) + arm["b"]["w"] + 2.5
-        if arm["stub"]:
-            return (R if rbt else wv / 2.0) + arm["w"] + 2.5
-        return (R if rbt else wv / 2.0) + 2.5
+    def add(role, pts, m=2.5):
+        shapes.append((role, pts))
+        bx = _bounds(pts)
+        boxes.append((bx, (m, m, m, m)))
 
-    def arm_len(arm):
-        """From the centre line to the end of a no through road arm."""
-        if arm["b"]:
-            return side_off(arm) + arm["b"]["w"] + 2.5 + NTR_T / 2.0
-        return (R if rbt else wv / 2.0) + max(arm["w"], 4.0) + 2.5
-    ahw = A["b"]["w"] / 2.0 + 2.5 if A["b"] else 0.0
-    left = max(side_need(Lf), ahw, (R + 2.5) if rbt else 0.0)
-    right = max(side_need(Rt), ahw, (R + 2.5) if rbt else 0.0)
-    inner_w = left + right
-    # --- vertical: the height of the side arms' centre line above the inner bottom ---
-    ws = max(Lf["w"] if (Lf["b"] or Lf["stub"]) else 0.0, Rt["w"] if (Rt["b"] or Rt["stub"]) else 0.0)
-    if rbt:
-        yc = 1.5 + 8.5 + R                   # approach arm at least 8.5 sw (TSM 5.10.1)
-    else:
-        yc = 1.5 + 8.5 + ws / 2.0
+    # --- side arms ---
+    side_shapes = []
     for arm in (Lf, Rt):
+        if not exists(arm):
+            continue
+        sg = arm["side"]
+        c = centres[arm["ring"]]
+        ang = math.radians(arm["tilt"])
+        u = (sg * math.cos(ang), math.sin(ang))
+        h = arm["w"] / 2.0
+        start = (RI + RO) / 2.0 if (rings and not mini) else 0.0
+        if arm["ntr"]:                       # TSM 5.20, figure 5-46: a 2.5 sw stub 6 sw long, then the bar
+            base = (RO if rings else wv / 2.0 + (dual_off if sg > 0 else 0.0))
+            e = base + 6.0
+            add("r", arm_pts(c[0] + sg * start, c[1], 0 if sg > 0 else 180, e - start, 2.5, point=False))
+            bx0, bx1 = (c[0] + sg * e, c[0] + sg * (e + 5.0))
+            if back[1] in DARK:              # the stub runs round the bar as a border 0.5 sw wide
+                add("r", rrect(min(bx0, bx1), c[1] - 5.5, max(bx0, bx1), c[1] + 5.5, 0.0))
+                add("red", rrect(min(bx0, bx1) + 0.5, c[1] - 5.0, max(bx0, bx1) - 0.5, c[1] + 5.0, 0.0))
+            else:                            # a 1 sw gap, then the bar 4 sw wide
+                r0, r1 = c[0] + sg * (e + 1.0), c[0] + sg * (e + 5.0)
+                add("red", rrect(min(r0, r1), c[1] - 5.0, max(r0, r1), c[1] + 5.0, 0.0))
+            side_shapes.append((arm, c, u, h))
+            continue
         if arm["b"]:
-            yc = max(yc, margin(arm["b"]) + arm["b"]["h"] + 2.5 + arm["w"] / 2.0)
-        if arm["ntr"]:                       # the red bar clear of the bottom
-            yc = max(yc, 1.5 + ntr_half(arm))
-    if rbt:
-        tip = yc + R + 12.0                  # exit arms at least 12 sw (TSM 5.10.1)
+            b = arm["b"]
+            near = (wv / 2.0 + 2.5 + (dual_off if sg > 0 else 0.0)) if not rings else 0.0
+            if rings:
+                lh = max((RO + 12.0) * math.cos(ang), 0.0)       # exit arms at least 12 sw (TSM 5.10.1)
+            else:
+                lh = wv / 2.0 + (dual_off if sg > 0 else 0.0) + 12.0 * math.cos(ang)   # TSM 5.4.4
+            lh = max(lh, near + b["w"] * 2.0 / 3.0)              # the tip 2/3 along the block (TSM 5.3.4)
+            for _ in range(400):
+                length = lh / max(math.cos(ang), 0.2)
+                pts = arm_pts(c[0] + u[0] * start, c[1] + u[1] * start, math.degrees(math.atan2(u[1], u[0])),
+                              length - start, arm["w"])
+                ax0, ay0, ax1, ay1 = _bounds(pts)
+                tipx = c[0] + u[0] * length
+                nx = tipx - sg * b["w"] * 2.0 / 3.0              # the near end of the block
+                bx0 = nx if sg > 0 else nx - b["w"]
+                if arm["tilt"] > 0:          # an upward arm: the block above it (TSM 5.4.1)
+                    gap = 2.5 if b["boxed"] else 1.5
+                    btop = ay1 + gap + b["h"]
+                else:                        # level or downward: below it
+                    btop = ay0 - 2.5
+                box = (bx0, btop - b["h"], bx0 + b["w"], btop)
+                ok = True
+                for cc in ([centres[1], centres[2]] if rings else []):
+                    if _box_dist(cc[0], cc[1], box) < clear - 1e-6:
+                        ok = False
+                if rings and box[1] < 0.0 and box[0] < wv / 2.0 + 2.5 and box[2] > -wv / 2.0 - 2.5:
+                    ok = False                   # clear of the approach arm
+                if not rings and (box[0] < -wv / 2.0 - 1e-6 < box[2] or box[0] < wv / 2.0 + 1e-6 < box[2]):
+                    ok = False
+                if ok:
+                    break
+                lh += 0.5
+            add("r", pts)
+            blocks.append((b, box[0], box[3]))
+            boxes.append((box, (2.5, margin(b), 2.5, 2.5)))
+            side_shapes.append((arm, c, u, h))
+        else:                                # a stub as long as it is wide (TSM 5.5.1)
+            base = (RO if rings else wv / 2.0 + (dual_off if sg > 0 else 0.0))
+            length = base / max(math.cos(ang), 0.5) + arm["w"]
+            add("r", arm_pts(c[0] + u[0] * start, c[1] + u[1] * start, math.degrees(math.atan2(u[1], u[0])),
+                             length - start, arm["w"], point=False))
+            side_shapes.append((arm, c, u, h))
+    if jt == "dual" and exists(Rt):          # the far carriageway across the junction (figure 5-10)
+        hr = Rt["w"] / 2.0 + wv
+        add("r", rrect(wv / 2.0 + wv, -hr, wv / 2.0 + 2.0 * wv, hr, 0.0))
+    # --- the ahead arm ---
+    ctop = centres[2] if double else centres[1]
+    up_start = ctop[1] + ((RI + RO) / 2.0 if (rings and not mini) else 0.0)
+    if rings:
+        tip_min = ctop[1] + RO + 12.0
     else:
-        tip = yc + ws / 2.0 + 12.5           # forward arm at least 12.5 sw (TSM 5.3.3)
-    for arm in (Lf, Rt):
-        if arm["ntr"]:
-            tip = max(tip, yc + ntr_half(arm) + 1.5)
+        tip_min = ws / 2.0 + 12.5                # forward arm at least 12.5 sw above the side arms (TSM 5.3.3)
+    ahead_box = None
     if A["b"]:
-        inner_h = tip + 1.5 + A["b"]["h"] + 2.5
+        b = A["b"]
+        tip = tip_min
+        for _ in range(400):                     # unrelated blocks 12 sw apart, 14 below a panel (TSM 5.6.2)
+            box = (-b["w"] / 2.0, tip + 1.5, b["w"] / 2.0, tip + 1.5 + b["h"])
+            ok = True
+            for bb, bl, bt in blocks:
+                ob = (bl, bt - bb["h"], bl + bb["w"], bt)
+                if ob[0] - 2.5 < box[2] and box[0] < ob[2] + 2.5 and box[1] < ob[3] + (14.0 if b["boxed"] else 12.0):
+                    ok = False
+            for role, pts in shapes:
+                sb = _bounds(pts)
+                if sb[0] - 2.5 < box[2] and box[0] < sb[2] + 2.5 and box[1] < sb[3] + 2.5 and sb[3] > ctop[1] + 1:
+                    ok = False
+            if ok:
+                break
+            tip += 0.5
+        add("r", arm_pts(0.0, up_start, 90, tip - up_start, wv))
+        ahead_box = box
+        boxes.append((box, (2.5, 2.5, 2.5, 2.5)))
     elif A["stub"]:
-        tip = (yc + R + wv) if rbt else (yc + ws / 2.0 + wv)
-        inner_h = tip + 2.5
+        top = (ctop[1] + RO + wv) if rings else (ws / 2.0 + wv)
+        add("r", arm_pts(0.0, up_start, 90, top - up_start, wv, point=False))
+    elif not rings:
+        add("r", arm_pts(0.0, -0.01, 90, ws / 2.0 + 0.01, wv, point=False), m=0.0)   # the corner of a T
+    # --- the connector of a double roundabout ---
+    if double:                               # between the rings only, never into their middles
+        cs = (RI + RO) / 2.0 if not mini else 0.0
+        add("r", arm_pts(0.0, cs, 90, gap_c - 2 * cs, conn, point=False), m=0.0)
+    # --- the distance to the junction, bottom left (TSM 5.9.10, figure 5-11) ---
+    dtext = adv_distance(sign.get("jdist"))
+    font = font_for(back[3])
+    dwid = tiles(dtext, font)[1] if dtext else 0.0
+    # --- vertical fit: the approach arm's base 1.5 sw above the inner bottom ---
+    if rings:
+        app_len = RO + 8.5                       # approach arm at least 8.5 sw (TSM 5.10.1)
     else:
-        inner_h = (yc + R + 2.5) if rbt else (yc + ws / 2.0 + 2.5)
-    for arm in (Lf, Rt):
-        if arm["ntr"]:
-            inner_h = max(inner_h, yc + ntr_half(arm) + 2.5)
+        app_len = ws / 2.0 + 8.5
+    inner0 = -app_len - 1.5
+    for (bx, m) in boxes:
+        inner0 = min(inner0, bx[1] - m[1])
+    if dtext:                                    # keep the left-hand parts above the distance
+        dtop_need = 1.5 + TILE + 2.5
+        for (bx, m) in boxes:
+            if bx[0] < -wv / 2.0 - 1e-6:
+                inner0 = min(inner0, bx[1] - dtop_need)
+        if rings:
+            dx = wv / 2.0 + 2.5
+            inner0 = min(inner0, -(math.sqrt(max(0.0, clear ** 2 - dx ** 2))) - 1.5 - TILE)
+    base = inner0 + 1.5
+    add("r", arm_pts(0.0, base, 90, (-(RI + RO) / 2.0 if (rings and not mini) else 0.0) - base, wv,
+                     point=False), m=0.0)
+    if rings:
+        for k in ((1, 2) if double else (1,)):
+            cx, cy = centres[k]
+            boxes.append(((cx - RO, cy - RO, cx + RO, cy + RO), (2.5, 2.5, 2.5, 4.0)))
+    # --- horizontal fit ---
+    left = max([-(bx[0]) + m[0] for bx, m in boxes] + [0.0])
+    right = max([bx[2] + m[2] for bx, m in boxes] + [0.0])
+    if dtext:
+        left = max(left, wv / 2.0 + 2.5 + dwid + 2.5)
+    top_in = max(bx[3] + m[3] for bx, m in boxes)
+    inner_w = left + right
+    inner_h = top_in - inner0
     hd = _header(sign, back)
-    inner_w = max(inner_w, hd["w"] if hd else 0.0)
+    if hd and hd["w"] > inner_w:
+        left += (hd["w"] - inner_w) / 2.0
+        right += (hd["w"] - inner_w) / 2.0
+        inner_w = hd["w"]
     W = inner_w + 2 * bw
     H = inner_h + 2 * bw + ((hd["h"] + 1.5) if hd else 0.0)
     rz = round_z(x) if sign.get("round", True) else 0
@@ -1197,70 +1714,176 @@ def _map(sign, back, x, d, msgs):
         W2, H2 = _up(W, rz), _up(H, rz)
         ex, ey = W2 - W, H2 - H
         W, H = W2, H2
-    xc = bw + left + ex / 2.0 + (inner_w - left - right) / 2.0
+    # the sign's coordinates of the junction centre
+    X0 = bw + left + ex / 2.0
+    Y0 = bw - inner0
     d.fill(back[2], rrect(0, 0, W, H, 3.0))
     top = H - bw
     if hd:
         hd["draw"](d, bw, W - bw, top)
         top -= hd["h"] + 1.5
     d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
-    y0 = bw                                  # the inner bottom
-    yc += y0
-    tip += y0 + ey                           # extra height lengthens the forward arm
-    # --- the route symbol ---
-    if rbt:
-        d.fill(col, ring_pts(xc, yc, R, RI, -60.0, -30.0))
-        d.fill(col, arm_pts(xc, y0 + 1.5, 90, yc - 9.5 - (y0 + 1.5), wv, point=False))
-        if A["b"]:
-            d.fill(col, arm_pts(xc, yc + 9.5, 90, tip - yc - 9.5, wv))
-        elif A["stub"]:
-            d.fill(col, arm_pts(xc, yc + 9.5, 90, R - 9.5 + wv, wv, point=False))
-    else:
-        d.fill(col, arm_pts(xc, y0 + 1.5, 90, yc - (y0 + 1.5), wv, point=False))
-        if A["b"]:
-            d.fill(col, arm_pts(xc, yc, 90, tip - yc, wv))
+    lift = ey                                    # spare height lengthens the forward arm
+    T = lambda pts, dy=0.0: [(X0 + px, Y0 + py + dy, b) for px, py, b in pts]
+    colour = {"r": col, "b": back[1], "red": "red", "white": "white"}
+    for role, pts in shapes:
+        d.fill(colour[role], T(pts))
+    if A["b"] and lift:                          # lengthen the forward arm into the spare height
+        d.fill(col, T(arm_pts(0.0, ahead_box[1] - 1.5 - wv, 90, lift + wv, wv)))
+    # --- the roundabouts ---
+    if rings:
+        for k in ((1, 2) if double else (1,)):
+            cx, cy = centres[k]
+            if mini:
+                d.fill(col, T(_circle(cx, cy, RO)))
+            else:
+                ra = [a for a in (Rt,) if exists(a) and a["ring"] == k]
+                g0, g1 = -60.0, -30.0
+                if ra and ra[0]["tilt"] < 0:     # a right turn below the horizontal (TSM 5.10.2)
+                    span = ra[0]["tilt"] + 90.0
+                    wid = min(30.0, span - 35.0)
+                    if wid < 25.0:
+                        msgs.append(("warn", "The cut-out in the roundabout is only %.0f° wide; 25° is "
+                                             "the recommended least (TSM 5.10.2): lift the right turn arm."
+                                     % max(wid, 10.0)))
+                    wid = max(wid, 10.0)
+                    mid = (-90.0 + ra[0]["tilt"]) / 2.0
+                    g0, g1 = mid - wid / 2.0, mid + wid / 2.0
+                d.fill(col, T(ring_pts(cx, cy, RO, RI, g0, g1)))
+    # --- fillets of radius 1 (TSM 5.7.3, figure 5-13) ---
+    fl = []
+    for arm, c, u, h in side_shapes:
+        if rings:
+            fl += _edge_fillets(c, u, h, radius=RO)
         else:
-            # no forward destinations: a stub (or just the corner of a T)
-            up = (ws / 2.0 + wv) if A["stub"] else ws / 2.0
-            d.fill(col, arm_pts(xc, yc - 0.01, 90, up, wv, point=False))
-    for arm, sgn in ((Lf, -1), (Rt, 1)):
-        start = (9.5 if rbt else 0.0)
-        if arm["ntr"]:
-            ln = arm_len(arm)
-            d.fill(col, arm_pts(xc + sgn * start, yc, arm["ang"], ln - start, arm["w"], point=False))
-            bx = xc + sgn * ln
-            hb, hh = NTR_T / 2.0, arm["w"] / 2.0 + 2.0
-            if NTR_B:
-                d.fill("white", rrect(bx - hb - NTR_B, yc - hh - NTR_B, bx + hb + NTR_B, yc + hh + NTR_B, 0.5))
-            d.fill("red", rrect(bx - hb, yc - hh, bx + hb, yc + hh, 0.0))
-            if arm["b"]:
-                off = side_off(arm)
-                lx = xc + off if sgn > 0 else xc - off - arm["b"]["w"]
-                _drawblock(d, arm["b"], lx, yc - arm["w"] / 2.0 - 2.5)
-        elif arm["b"]:
-            off = side_off(arm)
-            # the tip two thirds along the block from its near end (TSM 5.3.4)
-            reach = off + arm["b"]["w"] * 2.0 / 3.0
-            if rbt:
-                reach = max(reach, R + 12.0)
-            d.fill(col, arm_pts(xc + sgn * start, yc, arm["ang"], reach - start, arm["w"]))
-            lx = xc + off if sgn > 0 else xc - off - arm["b"]["w"]
-            _drawblock(d, arm["b"], lx, yc - arm["w"] / 2.0 - 2.5)
-        elif arm["stub"]:
-            d.fill(col, arm_pts(xc + sgn * start, yc, arm["ang"], (R if rbt else wv / 2.0) + arm["w"] - start,
-                                arm["w"], point=False))
-        else:
-            continue
-        if not rbt:                          # fillets where the side arm meets the vertical arm
-            ex_ = xc + sgn * wv / 2.0
-            h = arm["w"] / 2.0
-            if A["b"] or A["stub"]:          # above: only where the vertical arm carries on up
-                d.fill(col, fillet_pts(ex_, yc + h, (0, 1), (sgn, 0)))
-            d.fill(col, fillet_pts(ex_, yc - h, (0, -1), (sgn, 0)))
+            sg = arm["side"]
+            ends = (1, -1) if (A["b"] or A["stub"]) else ((-1,) if sg > 0 else (1,))
+            fl += _edge_fillets((0.0, 0.0), u, h, edge_x=sg * wv / 2.0, ends=ends)
+    if rings:
+        fl += _edge_fillets(centres[1], (0.0, -1.0), wv / 2.0, radius=RO)
+        if A["b"] or A["stub"]:
+            fl += _edge_fillets(ctop, (0.0, 1.0), wv / 2.0, radius=RO)
+        if double:
+            fl += _edge_fillets(centres[1], (0.0, 1.0), conn / 2.0, radius=RO)
+            fl += _edge_fillets(centres[2], (0.0, -1.0), conn / 2.0, radius=RO)
+    for f in fl:
+        d.fill(col, T(f))
+    if mini:                                     # the hole in a mini-roundabout
+        for k in ((1, 2) if double else (1,)):
+            d.fill(back[1], T(_circle(centres[k][0], centres[k][1], RI)))
+    for role, pts in shapes:                     # the red bars over their stubs
+        if role in ("red",):
+            d.fill("red", T(pts))
+    # --- the blocks ---
+    for b, bl, bt in blocks:
+        _drawblock(d, b, X0 + bl, Y0 + bt)
     if A["b"]:
-        aw = A["b"]["w"]
-        lx = min(max(xc - aw / 2.0, bw + 2.5), W - bw - 2.5 - aw)
-        _drawblock(d, A["b"], lx, tip + 1.5 + A["b"]["h"])
+        b = A["b"]
+        lx = min(max(X0 + ahead_box[0], bw + 2.5), W - bw - 2.5 - b["w"])
+        _drawblock(d, b, lx, Y0 + ahead_box[3] + lift)
+    if dtext:
+        d.words(dtext, X0 - wv / 2.0 - 2.5 - dwid, bw + 1.5 + TILE, back[3], font)
+    return W, H
+
+
+def _gsj(sign, back, x, d, msgs):
+    """Map-type sign on the main carriageway before a grade separated
+    junction (TSM 5.9, figure 5-11): a 5 sw symbol, the side arm leaving at
+    60 degrees to the vertical, its lower edge meeting the vertical arm 7 sw
+    above the bottom of it."""
+    secs = list(sign.get("sections", [])) + [{}] * 3
+    bw = 1.5
+    col = "red" if back[1] == "red" else ("black" if back[1] in ("white", "yellow") else "white")
+    has = lambda s: any((r.get("name") or r.get("route") or r.get("symbol")) for r in s.get("rows", []))
+    fb = _blockinfo(secs[0], back, 90) if has(secs[0]) else None
+    sb = _blockinfo(secs[1], back, 150) if has(secs[1]) else None
+    if has(secs[2]):
+        msgs.append(("warn", "A grade separated junction sign shows the exit to the left only: the right-hand "
+                             "destinations are left off."))
+    if not sb:
+        raise ValueError("Enter the destinations for the exit (the Left tab).")
+    W5 = 5.0
+    u = (-math.sin(math.radians(60)), math.cos(math.radians(60)))   # up and to the left
+    nlow = (-u[1], u[0])                                             # towards the lower edge
+    nlow = (nlow[0], nlow[1]) if nlow[1] < 0 else (-nlow[0], -nlow[1])
+    # the lower edge passes through (0, 7): local x = 0 is the left edge of the vertical arm
+    cl = (0.0 - nlow[0] * 2.5, 7.0 - nlow[1] * 2.5)                  # a point on the centre line
+    t0 = (0.0 - cl[0]) / u[0]                                       # where the centre line crosses x = 0
+    p0 = (0.0, cl[1] + u[1] * t0)
+    tstart = (W5 / 2.0 - cl[0]) / u[0]
+    start = (W5 / 2.0, cl[1] + u[1] * tstart)
+    margin = 2.5 if sb["boxed"] else 1.5
+    L = 24.0                                                        # along the centre line from x = 0 (5.9.4)
+    for _ in range(600):
+        tip = (p0[0] + u[0] * L, p0[1] + u[1] * L)
+        arm = arm_pts(start[0], start[1], 150, math.hypot(tip[0] - start[0], tip[1] - start[1]), W5)
+        ax0, ay0, ax1, ay1 = _bounds(arm)
+        if fb:      # below the arm, ranged left; the arm reaches two thirds along it
+            btop = None
+            bx1 = tip[0] + sb["w"] * 2.0 / 3.0
+            bx0 = bx1 - sb["w"]
+            # the top right corner 2.5 sw below the lower edge
+            y_low = 7.0 + (-bx1) * math.tan(math.radians(30))
+            btop = y_low - 2.5 / math.cos(math.radians(30))
+            box = (bx0, btop - sb["h"], bx1, btop)
+            if box[2] <= -2.5 and box[1] >= -1.5 + margin - 1e-6:
+                break
+        else:       # above the arm, the tip two thirds along it from the right
+            bx1 = tip[0] + sb["w"] * 2.0 / 3.0
+            box = (bx1 - sb["w"], ay1 + margin, bx1, ay1 + margin + sb["h"])
+            if box[2] <= -2.5:
+                break
+        L += 0.5
+    shapes = [arm]
+    if fb:
+        ftip = max(ay1, box[3]) + 2.5
+        while True:             # over the forward arm, its right end level with the arm's
+            fbox = (W5 - fb["w"], ftip + 1.5, W5, ftip + 1.5 + fb["h"])
+            if fbox[1] - box[3] >= (14.0 if fb["boxed"] else 12.0) - 1e-6:
+                break
+            ftip += 0.5
+        shapes.append(arm_pts(W5 / 2.0, 0.0, 90, ftip, W5))
+    else:
+        fbox = None
+        shapes.append(arm_pts(W5 / 2.0, 0.0, 90, tip[1], W5))      # its point level with the side arm's
+    dtext = adv_distance(sign.get("jdist"))
+    font = font_for(back[3])
+    dwid = tiles(dtext, font)[1] if dtext else 0.0
+    xs0 = [bx for s_ in shapes for bx in [_bounds(s_)[0]]] + [box[0]] + ([fbox[0]] if fbox else [])
+    left = -min(xs0) + 2.5
+    if dtext:       # bottom left, clear of the arm's lower edge
+        dright = -max(2.5, (TILE + 2.5 - 7.0) / math.tan(math.radians(30)))
+        left = max(left, -dright + dwid + 2.5)
+    right = W5 + 4.0                                                 # 4 sw to the right border (5.9.4)
+    tops = [_bounds(s_)[3] + 2.5 for s_ in shapes] + [box[3] + 2.5] + ([fbox[3] + 2.5] if fbox else [])
+    inner0 = min(-1.5, box[1] - margin)
+    inner_h = max(tops) - inner0
+    hd = _header(sign, back)
+    inner_w = max(left + right, hd["w"] if hd else 0.0)
+    left = inner_w - right
+    W, H = inner_w + 2 * bw, inner_h + 2 * bw + ((hd["h"] + 1.5) if hd else 0.0)
+    rz = round_z(x) if sign.get("round", True) else 0
+    if rz:
+        W2, H2 = _up(W, rz), _up(H, rz)
+        left += W2 - W
+        W, H = W2, H2
+    X0, Y0 = bw + left, bw - inner0
+    d.fill(back[2], rrect(0, 0, W, H, 3.0))
+    top = H - bw
+    if hd:
+        hd["draw"](d, bw, W - bw, top)
+        top -= hd["h"] + 1.5
+    d.fill(back[1], rrect(bw, bw, W - bw, top, 1.5))
+    T = lambda pts: [(X0 + px, Y0 + py, b) for px, py, b in pts]
+    for s_ in shapes:
+        d.fill(col, T(s_))
+    for f in _edge_fillets(start, u, 2.5, edge_x=0.0, ends=(1,)):
+        d.fill(col, T(f))
+    _drawblock(d, sb, X0 + box[0], Y0 + box[3])
+    if fbox:
+        _drawblock(d, fb, max(bw + 2.5, X0 + fbox[0]), Y0 + fbox[3])
+    if dtext:
+        d.words(dtext, X0 + dright - dwid, bw + 1.5 + TILE, back[3], font)
     return W, H
 
 
@@ -1300,14 +1923,19 @@ def _confirm(sign, back, x, d, msgs):
 def check(sign):
     msgs = []
     kind = sign.get("type", "flag")
-    key = sign.get("back", "primary")
+    key = "diversion" if kind == "diversion" else sign.get("back", "primary")
+    if kind != "diversion" and key == "diversion":
+        key = "primary"
     back = BACKS.get(key, BACKS["primary"])
     try:
         x = float(sign.get("x") or 0)
     except ValueError:
         x = 0
     lo, hi = back[6], back[7]
-    if not lo <= x <= hi:
+    if not lo <= x <= hi and kind == "diversion":
+        msgs.append(("error", "x-height %g mm is outside 35 to 400 mm for a diversion sign (TSRGD Sch 13 Part 9)."
+                     % x))
+    elif not lo <= x <= hi:
         msgs.append(("error", "x-height %g mm is outside %d to %d mm for a %s sign (TSRGD Sch 12 Part 2 "
                               "item %d, column 4)." % (x, lo, hi, back[0].split(" (")[0].lower(), back[5])))
     elif x not in STANDARD_X:
@@ -1315,8 +1943,27 @@ def check(sign):
                      % (x, ", ".join(str(v) for v in STANDARD_X),
                         "; use a multiple of 5 mm" if x % 5 else "")))
     secs = sign.get("sections", [])
-    if kind not in ("stack", "lane", "map"):
+    if kind not in ("stack", "lane", "map", "gantry"):
         secs = secs[:1]
+    if kind == "gantry" and sign.get("gantry") != "nodrop":
+        secs = secs[:1]
+    if kind == "diversion":
+        for r in (secs[0].get("rows", []) if secs else []):
+            if r.get("route") and (r.get("rstyle") or "plain") != "plain":
+                msgs.append(("error", "Route numbers on a diversion sign are black on the yellow ground, not in "
+                                      "patches (Sch 13 Part 9)."))
+                break
+        if not any((r.get("symbol") or "").startswith("div_") for s in secs for r in s.get("rows", [])) and \
+                not any(r.get("name") for s in secs for r in s.get("rows", [])):
+            msgs.append(("warn", "A diversion sign shows a diversion symbol or words such as 'Diverted traffic' "
+                                 "(TSM 11.2)."))
+    if kind == "gantry" and sign.get("gantry") != "nodrop":
+        try:
+            n = int(sign.get("lanes") or 1)
+        except ValueError:
+            n = 0
+        if not 1 <= n <= 4:
+            msgs.append(("error", "A lane drop sign covers 1 to 4 lanes."))
     if kind == "lane":
         n_l = sum(max(1, int(s.get("lanes") or 1)) for s in secs if s.get("rows"))
         if n_l > 5:
@@ -1361,7 +2008,8 @@ def check(sign):
                 msgs.append(("warn", "Route numbers must be white on blue or black, yellow on dark green or "
                                      "black on white (Sch 12 Part 3 item 4): on a brown ground put %s on a patch."
                              % r.get("route")))
-            if r.get("route") and st == "plain" and re.match(r"^\(?M\d", r.get("route", "")) and ground != "blue":
+            if r.get("route") and st == "plain" and re.match(r"^\(?M\d", r.get("route", "")) and ground != "blue" \
+                    and kind != "diversion":
                 msgs.append(("warn", "Motorway route number %s: motorway numbers on other signs go on a blue "
                                      "patch (TSM 3.2.3, Sch 12 Part 3 item 4 para 5)." % r.get("route")))
             sym = r.get("symbol")
@@ -1393,9 +2041,10 @@ def check(sign):
     if n_dest > 6:
         msgs.append(("warn", "%d destinations: more than 6 takes over the 4 second reading time "
                              "(TSM Appendix D)." % n_dest))
-    if kind in ("stack", "map") and (sign.get("jdist") or "").strip() and adv_distance(sign["jdist"]) is None:
-        msgs.append(("error", "Distance to the junction '%s': give yards (300 yds) or miles (1/2, 1 1/4) "
-                              "(TSM 3.9)." % sign["jdist"]))
+    if kind in ("lane", "map", "gantry") and (sign.get("jdist") or "").strip() and \
+            adv_distance(sign["jdist"]) is None:
+        msgs.append(("error", "Distance to the junction '%s': use one of %s miles (TSM 3.9.3, 6.1.9)."
+                     % (sign["jdist"], ", ".join(JUNCTION_DISTANCES))))
     if (sign.get("jnum") or "").strip() and not re.match(r"^\d{1,3}[A-Z]?$", sign["jnum"].strip().upper()):
         msgs.append(("warn", "Junction number '%s': normally a number, perhaps with a letter (e.g. 24, 6A) "
                              "(TSM 3.13)." % sign["jnum"]))
@@ -1483,7 +2132,7 @@ def _handles(r):
 def sign_name(sign):
     h = hashlib.sha1(json.dumps(sign, sort_keys=True).encode("utf-8")).hexdigest()[:8].upper()
     return {"flag": "MS-Flag-", "stack": "MS-Stack-", "confirm": "MS-Route-", "lane": "MS-Lane-",
-            "map": "MS-Map-"}.get(sign.get("type"), "MS-Sign-") + h
+            "map": "MS-Map-", "gantry": "MS-Gantry-", "diversion": "MS-Diversion-"}.get(sign.get("type"), "MS-Sign-") + h
 
 
 def draw(cc, sign, preview=None, save=None):
@@ -1519,9 +2168,11 @@ def draw(cc, sign, preview=None, save=None):
         cc.ex("properties.set", handles=pl + hh, color="%d,%d,%d" % RGB[col])
         cc.ex("draworder.front", handles=pl + hh)
     code = []
-    for ch, cx, by, font, col in d.chars:
+    for ch, cx, by, font, col, *sc in d.chars:
         r, g, b = RGB[col]
+        k = sc[0] if sc else 1.0
         th, dy = hts[font]
+        th, dy = th * k, dy * k
         tx, ty = P(cx, by - dy)
         esc = ch.replace("\\", "\\\\").replace('"', '\\"')
         code.append('(entmake (list (quote (0 . "TEXT")) (quote (8 . "0")) (cons 420 %d) (list 10 %f %f 0.0) '

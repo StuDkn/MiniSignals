@@ -185,8 +185,9 @@ already on the drawing. Cones and barriers are not changed.
 ## Sign Builder
 
 The Sign Builder tab makes directional signs to TSRGD 2016 Schedule 12, laid out by the rules
-of the Traffic Signs Manual chapter 7. Sign Builder opens the last sign made; the next five
-buttons start a sign of that type; Saved Signs opens one made before.
+of the Traffic Signs Manual chapter 7, and yellow diversion signs to Schedule 13 Part 9. Sign
+Builder opens the last sign made; the next seven buttons start a sign of that type; Saved Signs
+opens one made before.
 
 - **Flag direction sign**: pointing left or right, with the chevron sized to the sign (figure 7-1).
 - **Stack advance direction sign**: up to three directions, each with its arrow and an optional
@@ -195,31 +196,74 @@ buttons start a sign of that type; Saved Signs opens one made before.
   with 18 sw ahead or curved turn arrows, a bar under a destination that serves two or more
   lanes, and broken lane lines; the widest lane is kept to no more than twice the narrowest
   (section 6.1, figures 6-1 and 6-2). The distance to the junction (`1/2`, `1 3/4` and so on)
-  goes at the bottom left; only the distances listed in TSM 6.1.9 pass the checks.
-- **Map-type advance direction sign**: a T-junction, crossroads or roundabout, with destinations
-  ahead, left and right (sections 5.1 to 5.7 and 5.10, figures 5-2 to 5-7 and 5-13). Each arm
-  is 6, 4 or 2.5 sw wide for a primary, a numbered or important, or a local route. Side
-  destinations go below their arms, which reach two thirds of the way along them; the ahead
-  destination sits 1.5 sw above the point of the forward arm, centred over it. A direction with
-  no destinations gets a square stub as long as it is wide, unless you untick it (a T-junction
-  has no ahead stub). Arms meet with 1 sw fillets. The roundabout is a 12 sw ring, 5 sw wide,
-  with the cut-out between the approach and the right turn, exit arms at least 12 sw and the
-  legends kept outside a 14.5 sw circle. Tick **No through road** on the left or right arm to
-  end it in a red bar (with a white edge on a dark sign); the arm runs on past its destination
-  to reach the bar. Inclined arms, curved approaches, double roundabouts, grade separated
-  junctions and dual carriageway symbols are not drawn yet.
+  goes at the bottom left; only the distances listed in TSM 6.1.9 pass the checks. **Lane gain**
+  (left or right, section 6.4, figure 6-10) adds a lane on that side whose arrow branches off the
+  next lane's ahead arrow at 30°; the arrows grow taller to fit the branch, the lane line between
+  them starts above it, and the sign's lower outer corner is cut at 30°. The bends are drawn
+  sharp rather than to the figure's 8 sw radius.
+- **Map-type advance direction sign** (section 5). Each arm is 6, 4 or 2.5 sw wide for a
+  primary, a numbered or important, or a local route. Pick the junction:
+  - **T-junction or crossroads**: side destinations go below level arms, which reach two thirds
+    of the way along them; the forward arm reaches at least 12.5 sw above the side arms. The left
+    and right arms can be **inclined** up 30°, 45° or 60° or down 30° or 45° (5.4): an upward
+    arm has its destination above it, 1.5 sw clear (2.5 sw from a panel). Two arms inclined up
+    with no ahead destination, and its stub unticked, make a Y-junction.
+  - **Crossroads on a dual carriageway** (figure 5-10): the far carriageway is drawn beside the
+    main arm, W wide with a W gap, reaching W beyond the right-hand arm.
+  - **Roundabout** (5.10, figure 5-13): a ring 12 sw outside and 7 sw inside, exit arms at least
+    12 sw, the approach at least 8.5 sw, legends outside 14.5 sw. The cut-out sits between the
+    approach and the right turn (between -60° and -30°); if the right arm is inclined downwards
+    it moves to midway between them, and the checks warn when it is narrower than 25°.
+  - **Double roundabout** (figure 5-17): two rings 28 sw apart with a 5 sw connector; choose
+    which roundabout each side arm leaves from. Ahead leaves the far one.
+  - **Mini-roundabout** (5.13, figures 5-27 and 5-28): a ring 9 sw across with a 4 sw hole, or
+    11 sw with a 5 sw hole when any arm is 6 sw; no cut-out.
+  - **Double mini-roundabout** (figures 5-29, 5-30): centres 9.5 sw apart with a 4 sw
+    connector, or 11 sw and 6 sw on a primary route.
+  - **Grade separated junction** (5.9, figure 5-11): the exit slip road leaves the 5 sw
+    vertical arm at 60° to the left, its lower edge meeting it 7 sw above the foot, at least
+    24 sw long with a pointed end; the vertical arm is 4 sw from the right border. Put the
+    exit's destinations on the Left tab (above the arm, or below it when there are forward
+    destinations on the Ahead tab, which then go at the top, 12 or 14 sw clear).
+  A direction with no destinations gets a stub as long as it is wide, unless you untick it.
+  Arms meet the main arm and the rings with 1 sw fillets. Tick **No through road** on the left
+  or right arm for figure 5-46: a 2.5 sw stub 6 sw long, then a red bar 4 sw by 10 sw with a
+  1 sw gap, or on a dark sign the stub widens into a 5 sw by 11 sw frame round the bar. Curved
+  approaches are not drawn.
 - **Route confirmatory sign**: the route number at the top, then the destinations with their
   distances; tick Centred for a regional destination such as "The SOUTH WEST" (section 8).
+- **Gantry sign** (section 9.1):
+  - **Lane drop**: the legend centred, a bar 2.5 sw in from each side border, then a downward
+    arrow (figure 9-3, 17 sw by 7 sw) over the middle of each lane covered. Give the number of
+    lanes (1 to 4) and the lane width in metres: the sign is at least three quarters of a lane
+    wider than the gaps between the arrows (9.1.4). The distance goes on a separate plate to
+    the left (figure 9-1).
+  - **No lane drop**: two signs drawn as one block. The upper one (the Exit tab) has the
+    ahead-left arrow with the distance before it; the lower one (the Ahead tab) has the ahead
+    arrow at the right. The upper sign starts 10 sw to the left of the lower and ends at least
+    14.5 sw short of its right-hand end (figure 9-1).
+  - **Against open sky** adds 2 sw at the top (9.1.9).
+- **Diversion sign** (TSM 11.2, figures 11-4 to 11-6): yellow with a black border and legend,
+  x-height 35 to 400 mm. Put a diversion symbol, words such as `Diverted/traffic`, or a route
+  number and words on the Legend tab, with an arrow beside them or a pointed end like a flag sign.
 
-Stack, lane and map-type signs have a band across the top for the **junction number** (white on
-a black patch at the left, with a white edge on a dark sign), the **junction name** in the middle
-and, on stack and map-type signs, the **distance to the junction** at the right (`300 yds`, or
-miles such as `1/2`). On a lane sign the distance goes at the bottom left instead.
+Stack, lane, map-type and gantry signs can have the **junction name** in a band across the top
+(TSM 3.11). The **junction number** goes in a black patch with a white border just before the first
+motorway route number on the sign (TSM 10.1.4, figure 10-2): its numerals are 80% of the x-height,
+the patch 8, 14 or 20 of their stroke widths wide for one, two or three characters. With no
+motorway number on the sign it is left off, with a warning. The **distance to the junction** goes at
+the bottom left of lane and map-type signs and on a separate plate beside a gantry sign; it must be
+one of 2, 1¾, 1⅔, 1½, 1⅓, 1¼, 1, ¾, ⅔, ½ or ⅓ miles (TSM 3.9.3). Stack signs carry no
+distance.
 
 Any destination can have a symbol:
 
 - from Schedule 12 Part 11: airport, national railway station, vehicular ferry, public toilets,
   hospital with A&E (red H), hospital (blue H) and parking (P);
+- the diversion route symbols (Part 11 item 13): open or solid triangle, square, circle and
+  diamond. On a green, white or blue sign or panel they sit on a yellow patch 7.5 sw high; on a
+  diversion sign they stand on the yellow, 7.7 sw high. The shapes follow the TSM figures, not
+  working drawing S 56;
 - from Part 14, the tourist and leisure symbols: tourist information, castle, historic house,
   picnic area, youth hostel, caravan site, camping site, woodland, light refreshments,
   restaurant and hotel. These may only go on a brown sign, a cycle sign or a brown panel
@@ -256,12 +300,18 @@ The tab's icons are drawn from the layouts by `Tools/make_sign_icons.py`.
 
 The letters are drawn in the Transport Medium and Transport Heavy fonts when they are installed;
 otherwise Arial stands in. The spacing and sizes are the same either way, but only the Transport
-fonts give the right letter shapes. They are not included with Mini Signals: free versions
-(Crown copyright, Open Government Licence) can be downloaded from the fonts page of
-roads.org.uk. Install `Transport Medium.ttf` and `Transport Heavy.ttf` for your user
-(`~/.local/share/fonts` on Linux; right-click, Install on Windows), then reopen the Sign Builder.
-Each letter is centred on its tile from the working drawings, so the fonts' own spacing is not
-used.
+fonts give the right letter shapes. They are not included with Mini Signals, and it cannot install
+them. Free versions are on www.roads.org.uk/fonts (`transportmedium.zip` and `transportheavy.zip`;
+Crown copyright, Open Government Licence v1.0, offered there for private, non-commercial use).
+Unzip them, then:
+
+- **Windows**: right-click each .ttf and choose Install (for your user, no administrator rights).
+- **Linux**: copy both .ttf files to `~/.local/share/fonts` and run `fc-cache -f`.
+
+Restart the ribbon. Keep the file names: Mini Signals finds the fonts by names containing
+"Transport" and "Medium" or "Heavy". Each letter is centred on its tile from the working drawings,
+so the fonts' own spacing is not used. Signs inserted before the fonts were installed keep Arial:
+open them with Open a saved sign... and insert them again.
 
 ## Street Works
 

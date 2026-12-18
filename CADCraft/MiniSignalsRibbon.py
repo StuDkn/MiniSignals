@@ -4493,6 +4493,7 @@ class SignBuilderWindow(tk.Toplevel):
     STYLE_LABELS = {"plain": "Plain", "green": "Green patch", "blue": "Blue patch"}
 
     SYM_LABELS = dict([("", "")] + [(k, v[0]) for k, v in SB.SYMBOLS.items()])
+    GAIN_LABELS = {"": "None", "left": "On the left", "right": "On the right"}
 
     def __init__(self, master, kind=None):
         super().__init__(master)
@@ -4514,6 +4515,12 @@ class SignBuilderWindow(tk.Toplevel):
         self.jtype = tk.StringVar(value=SB.JUNCTIONS.get(last.get("junction_type", "junction")))
         self.jdist = tk.StringVar(value=last.get("jdist", ""))
         self.jnum = tk.StringVar(value=last.get("jnum", ""))
+        self.gtype = tk.StringVar(value=SB.GANTRY_TYPES.get(last.get("gantry", "drop")))
+        self.glanes = tk.StringVar(value=str(last.get("lanes", 1)))
+        self.lanew = tk.StringVar(value=str(last.get("lanew", 3.65)))
+        self.sky = tk.BooleanVar(value=last.get("sky", False))
+        self.dstyle = tk.StringVar(value=SB.DIVERSION_STYLES.get(last.get("style", "arrow")))
+        self.gain = tk.StringVar(value=self.GAIN_LABELS.get(last.get("gain", ""), "None"))
         self.busy = False
 
         top = ttk.LabelFrame(self, text="Sign", padding=6)
@@ -4522,8 +4529,9 @@ class SignBuilderWindow(tk.Toplevel):
         ttk.Combobox(top, textvariable=self.kind, values=list(SB.SIGN_TYPES.values()), state="readonly",
                      width=28).grid(row=0, column=1, sticky="w", padx=6)
         ttk.Label(top, text="Background").grid(row=0, column=2, sticky="w", padx=(10, 0))
-        ttk.Combobox(top, textvariable=self.back, values=[v[0] for v in SB.BACKS.values()], state="readonly",
-                     width=34).grid(row=0, column=3, sticky="w", padx=6)
+        self.backbox = ttk.Combobox(top, textvariable=self.back, state="readonly", width=34,
+                                    values=[v[0] for k, v in SB.BACKS.items() if k != "diversion"])
+        self.backbox.grid(row=0, column=3, sticky="w", padx=6)
         ttk.Label(top, text="x-height (mm)").grid(row=1, column=0, sticky="w", pady=(4, 0))
         ttk.Combobox(top, textvariable=self.x, values=[str(v) for v in SB.STANDARD_X],
                      width=8).grid(row=1, column=1, sticky="w", padx=6, pady=(4, 0))
@@ -4550,6 +4558,24 @@ class SignBuilderWindow(tk.Toplevel):
         self.jde = ttk.Entry(self.extra, textvariable=self.jdist, width=8)
         self.jnl = ttk.Label(self.extra, text="Junction no.")
         self.jne = ttk.Entry(self.extra, textvariable=self.jnum, width=5)
+        # gantry, diversion and lane gain choices, on a row of their own
+        self.extra2 = ttk.Frame(top)
+        self.extra2.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.gtl = ttk.Label(self.extra2, text="Gantry sign")
+        self.gtb = ttk.Combobox(self.extra2, textvariable=self.gtype, values=list(SB.GANTRY_TYPES.values()),
+                                state="readonly", width=28)
+        self.gll = ttk.Label(self.extra2, text="Lanes covered")
+        self.gle = ttk.Spinbox(self.extra2, from_=1, to=4, width=3, textvariable=self.glanes, state="readonly")
+        self.lwl = ttk.Label(self.extra2, text="Lane width (m)")
+        self.lwe = ttk.Entry(self.extra2, textvariable=self.lanew, width=6)
+        self.skyc = ttk.Checkbutton(self.extra2, text="Against open sky (+2 sw, TSM 9.1.9)", variable=self.sky,
+                                    command=self.show)
+        self.dsl = ttk.Label(self.extra2, text="Layout")
+        self.dsb = ttk.Combobox(self.extra2, textvariable=self.dstyle, values=list(SB.DIVERSION_STYLES.values()),
+                                state="readonly", width=30)
+        self.gnl = ttk.Label(self.extra2, text="Lane gain (TSM 6.4)")
+        self.gnb = ttk.Combobox(self.extra2, textvariable=self.gain, values=list(self.GAIN_LABELS.values()),
+                                state="readonly", width=14)
 
         self.nb = ttk.Notebook(self)
         self.nb.grid(row=1, column=0, sticky="ew", padx=6, pady=2)
@@ -4564,6 +4590,8 @@ class SignBuilderWindow(tk.Toplevel):
                  "width": tk.StringVar(value=ls.get("width") or list(SB.ARM_WIDTHS)[0]),
                  "road": tk.BooleanVar(value=ls.get("road", True)),
                  "ntr": tk.BooleanVar(value=ls.get("ntr", False)),
+                 "angle": tk.StringVar(value=ls.get("angle") or "Horizontal"),
+                 "ring": tk.StringVar(value=ls.get("ring") or list(SB.RINGS)[0]),
                  "panel": tk.StringVar(value=(SB.PANELS.get(ls.get("panel") or "none") or ("None",))[0]
                                        if ls.get("panel") not in (None, "none") else "None"),
                  "rows": []}
@@ -4586,6 +4614,13 @@ class SignBuilderWindow(tk.Toplevel):
             if i:                            # the side arms only
                 ttk.Checkbutton(s["mapf"], text="No through road", variable=s["ntr"],
                                 command=self.show).pack(side="left", padx=(8, 0))
+                s["sidef"] = ttk.Frame(f)
+                ttk.Label(s["sidef"], text="Arm angle").pack(side="left")
+                ttk.Combobox(s["sidef"], textvariable=s["angle"], values=list(SB.ARM_ANGLES), state="readonly",
+                             width=12).pack(side="left", padx=6)
+                s["ringl"] = ttk.Label(s["sidef"], text="Leaves from")
+                s["ringb"] = ttk.Combobox(s["sidef"], textvariable=s["ring"], values=list(SB.RINGS),
+                                          state="readonly", width=16)
             s["lanesf"] = ttk.Frame(modef)
             ttk.Label(s["lanesf"], text="Lanes").pack(side="left", padx=(10, 0))
             ttk.Spinbox(s["lanesf"], from_=1, to=4, width=3, textvariable=s["lanes"],
@@ -4615,7 +4650,7 @@ class SignBuilderWindow(tk.Toplevel):
                 s["rows"].append(v)
                 for var in v.values():
                     var.trace_add("write", lambda *a: self.show())
-            for var in (s["arrow"], s["panel"], s["lanes"], s["width"]):
+            for var in (s["arrow"], s["panel"], s["lanes"], s["width"], s["angle"], s["ring"]):
                 var.trace_add("write", lambda *a: self.show())
             self.secs.append(s)
         ttk.Label(self, text="Distances in miles: 12, 2 1/2 or 2.5. A route number goes on the destination's line; "
@@ -4638,7 +4673,7 @@ class SignBuilderWindow(tk.Toplevel):
         ttk.Button(b, text="Clear", command=self.clear).pack(side="left", padx=4)
         ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
         for var in (self.kind, self.back, self.x, self.junction, self.header, self.hstyle, self.jtype, self.jdist,
-                    self.jnum):
+                    self.jnum, self.gtype, self.glanes, self.lanew, self.dstyle, self.gain):
             var.trace_add("write", lambda *a: self.show())
         self.geometry("+%d+%d" % (master.winfo_rootx() + 60, master.winfo_rooty() + 60))
         theme_tk(self)
@@ -4659,7 +4694,9 @@ class SignBuilderWindow(tk.Toplevel):
         kind = self.type_key()
         secs = []
         sk = {v: k for k, v in self.SYM_LABELS.items()}
-        for s in self.secs[:3 if kind in ("stack", "lane", "map") else 1]:
+        gt = {v: k for k, v in SB.GANTRY_TYPES.items()}.get(self.gtype.get(), "drop")
+        nsec = 3 if kind in ("stack", "lane", "map") else (2 if (kind == "gantry" and gt == "nodrop") else 1)
+        for s in self.secs[:nsec]:
             rows = []
             for v in s["rows"]:
                 r = {"name": v["name"].get().strip(), "route": v["route"].get().strip().upper(),
@@ -4676,9 +4713,14 @@ class SignBuilderWindow(tk.Toplevel):
                 sec["road"] = s["road"].get()
                 if s["ntr"].get():
                     sec["ntr"] = True
+                if "sidef" in s:
+                    if s["angle"].get() != "Horizontal":
+                        sec["angle"] = s["angle"].get()
+                    sec["ring"] = s["ring"].get()
                 sec["panel"] = pk.get(s["panel"].get(), "none")
-            if kind in ("stack", "lane"):
+            if kind in ("stack", "lane") or kind == "diversion":
                 sec["arrow"] = s["arrow"].get()
+            if kind in ("stack", "lane", "gantry"):
                 sec["panel"] = pk.get(s["panel"].get(), "none")
             if kind == "lane":
                 sec["lanes"] = int(s["lanes"].get() or 1)
@@ -4691,13 +4733,28 @@ class SignBuilderWindow(tk.Toplevel):
                 "x": int(x) if x == int(x) else x, "round": self.round.get(), "sections": secs}
         if kind == "flag":
             sign["point"] = self.point.get()
-        if kind in ("stack", "lane", "map") and self.junction.get().strip():
+        if kind in ("stack", "lane", "map", "gantry") and self.junction.get().strip():
             sign["junction"] = self.junction.get().strip()
+        if kind == "gantry":
+            sign["gantry"] = gt
+            if gt == "drop":
+                sign["lanes"] = int(self.glanes.get() or 1)
+                sign["lanew"] = self.lanew.get().strip()
+            if self.sky.get():
+                sign["sky"] = True
+        if kind == "diversion":
+            sign["style"] = {v: k for k, v in SB.DIVERSION_STYLES.items()}.get(self.dstyle.get(), "arrow")
+            sign["point"] = self.point.get()
+            sign.pop("back", None)
+        if kind == "lane":
+            g = {v: k for k, v in self.GAIN_LABELS.items()}.get(self.gain.get(), "")
+            if g:
+                sign["gain"] = g
         if kind == "map":
             sign["junction_type"] = {v: k for k, v in SB.JUNCTIONS.items()}.get(self.jtype.get(), "junction")
-        if kind in ("stack", "lane", "map") and self.jdist.get().strip():
+        if kind in ("lane", "map", "gantry") and self.jdist.get().strip():
             sign["jdist"] = self.jdist.get().strip()
-        if kind in ("stack", "lane", "map") and self.jnum.get().strip():
+        if kind in ("stack", "lane", "map", "gantry") and self.jnum.get().strip():
             sign["jnum"] = self.jnum.get().strip()
         if kind == "confirm":
             sign["header"] = self.header.get().strip().upper()
@@ -4708,23 +4765,58 @@ class SignBuilderWindow(tk.Toplevel):
     def show(self):
         kind = self.type_key()
         for w in (self.jl, self.je, self.hl, self.he, self.hs, self.jtl, self.jtb, self.jdl, self.jde,
-                  self.jnl, self.jne):
+                  self.jnl, self.jne, self.gtl, self.gtb, self.gll, self.gle, self.lwl, self.lwe, self.skyc,
+                  self.dsl, self.dsb, self.gnl, self.gnb):
             w.pack_forget()
+        gt = {v: k for k, v in SB.GANTRY_TYPES.items()}.get(self.gtype.get(), "drop")
+        dstyle = {v: k for k, v in SB.DIVERSION_STYLES.items()}.get(self.dstyle.get(), "arrow")
+        self.backbox.configure(state="disabled" if kind == "diversion" else "readonly")
         if kind == "map":
             self.jtl.pack(side="left"); self.jtb.pack(side="left", padx=(6, 12))
-        if kind in ("stack", "lane", "map"):
+        if kind in ("stack", "lane", "map", "gantry"):
             self.jl.pack(side="left"); self.je.pack(side="left", padx=6)
-        if kind in ("stack", "lane", "map"):
             self.jnl.pack(side="left", padx=(6, 0)); self.jne.pack(side="left", padx=6)
+        if kind in ("lane", "map", "gantry"):
             self.jdl.pack(side="left", padx=(6, 0)); self.jde.pack(side="left", padx=6)
+        if kind == "gantry":
+            self.gtl.pack(side="left"); self.gtb.pack(side="left", padx=6)
+            if gt == "drop":
+                self.gll.pack(side="left", padx=(6, 0)); self.gle.pack(side="left", padx=6)
+                self.lwl.pack(side="left", padx=(6, 0)); self.lwe.pack(side="left", padx=6)
+            self.skyc.pack(side="left", padx=(6, 0))
+        if kind == "diversion":
+            self.dsl.pack(side="left"); self.dsb.pack(side="left", padx=6)
+        if kind == "lane":
+            self.gnl.pack(side="left"); self.gnb.pack(side="left", padx=6)
         elif kind == "confirm":
             self.hl.pack(side="left"); self.he.pack(side="left", padx=6); self.hs.pack(side="left")
-        if kind == "flag":
+        if kind == "flag" or (kind == "diversion" and dstyle == "point"):
             self.pointf.grid()
         else:
             self.pointf.grid_remove()
+        jt = {v: k for k, v in SB.JUNCTIONS.items()}.get(self.jtype.get(), "junction")
         for i, s in enumerate(self.secs):
-            if kind in ("stack", "lane", "map"):
+            if "sidef" in s:
+                s["sidef"].grid_remove()
+                s["ringl"].pack_forget(); s["ringb"].pack_forget()
+                if kind == "map" and jt != "gsj":
+                    s["sidef"].grid(row=8 + self.ROWS, column=0, columnspan=4, sticky="w", pady=(4, 0))
+                    if jt in ("double", "doublemini"):
+                        s["ringl"].pack(side="left", padx=(10, 0)); s["ringb"].pack(side="left", padx=6)
+            if kind == "gantry" and gt == "nodrop" and i < 2:
+                self.nb.tab(i, state="normal", text=("Ahead (lower sign)", "Exit (upper sign)")[i])
+                s["hdr"].grid()
+                for w in (s["arrowf"], s["mapf"], s["lanesf"]):
+                    w.pack_forget()
+            elif kind == "diversion" and i == 0:
+                self.nb.tab(i, state="normal", text="Legend")
+                s["hdr"].grid()
+                for w in (s["arrowf"], s["mapf"], s["lanesf"]):
+                    w.pack_forget()
+                if dstyle == "arrow":
+                    s["arrowf"].pack(side="left")
+                    s["arrowbox"].configure(values=list(SB.ARROWS))
+            elif kind in ("stack", "lane", "map"):
                 text = {"lane": "Lanes %d" % (i + 1), "stack": "Direction %d" % (i + 1), "map": SB.MAP_ARMS[i]}[kind]
                 self.nb.tab(i, state="normal", text=text)
                 s["hdr"].grid()
@@ -4744,7 +4836,7 @@ class SignBuilderWindow(tk.Toplevel):
             else:
                 self.nb.tab(i, state="normal" if i == 0 else "hidden", text="Destinations")
                 s["hdr"].grid_remove()
-        if kind not in ("stack", "lane", "map") and self.nb.index("current") != 0:
+        if kind not in ("stack", "lane", "map", "gantry") and self.nb.index("current") != 0:
             self.nb.select(0)
         self.cv.delete("all")
         sign = self.sign()
@@ -4767,9 +4859,9 @@ class SignBuilderWindow(tk.Toplevel):
         fams = set(tkfont.families(self))
         real = {"TM": "Transport" in fams and SB.find_font("medium"),
                 "TH": "Transport Heavy" in fams and SB.find_font("heavy")}
-        for chr_, cx, by, font, col in d.chars:
+        for chr_, cx, by, font, col, *sc in d.chars:
             # Tk sizes by the font size: capitals are 0.745 of it in Transport, 0.716 in Arial
-            size = max(1, int(round(SB.CAP * k / (0.745 if real[font] else 0.716))))
+            size = max(1, int(round(SB.CAP * k * (sc[0] if sc else 1.0) / (0.745 if real[font] else 0.716))))
             key = (font, size)
             if key not in fonts:
                 if real[font]:
@@ -4811,6 +4903,12 @@ class SignBuilderWindow(tk.Toplevel):
         self.jtype.set(SB.JUNCTIONS.get(sign.get("junction_type", "junction")))
         self.jdist.set(sign.get("jdist", ""))
         self.jnum.set(sign.get("jnum", ""))
+        self.gtype.set(SB.GANTRY_TYPES.get(sign.get("gantry", "drop")))
+        self.glanes.set(str(sign.get("lanes", 1)))
+        self.lanew.set(str(sign.get("lanew", 3.65)))
+        self.sky.set(sign.get("sky", False))
+        self.dstyle.set(SB.DIVERSION_STYLES.get(sign.get("style", "arrow")))
+        self.gain.set(self.GAIN_LABELS.get(sign.get("gain", ""), "None"))
         secs = sign.get("sections") or []
         for i, s in enumerate(self.secs):
             ls = secs[i] if i < len(secs) else {}
@@ -4819,6 +4917,8 @@ class SignBuilderWindow(tk.Toplevel):
             s["width"].set(ls.get("width") or list(SB.ARM_WIDTHS)[0])
             s["road"].set(ls.get("road", True))
             s["ntr"].set(ls.get("ntr", False))
+            s["angle"].set(ls.get("angle") or "Horizontal")
+            s["ring"].set(ls.get("ring") or list(SB.RINGS)[0])
             p = SB.PANELS.get(ls.get("panel") or "none")
             s["panel"].set(p[0] if p else "None")
             rows = ls.get("rows") or []
@@ -6913,9 +7013,11 @@ class Ribbon(tk.Tk):
                            self.last_states.get(u), go_cr)
         elif u == "MSSIGNBUILDER":
             SignBuilderWindow(self)
-        elif u in ("MSSIGNFLAG", "MSSIGNSTACK", "MSSIGNLANE", "MSSIGNCONFIRM", "MSSIGNMAP"):
+        elif u in ("MSSIGNFLAG", "MSSIGNSTACK", "MSSIGNLANE", "MSSIGNCONFIRM", "MSSIGNMAP", "MSSIGNGANTRY",
+                   "MSSIGNDIVERSION"):
             SignBuilderWindow(self, {"MSSIGNFLAG": "flag", "MSSIGNSTACK": "stack", "MSSIGNLANE": "lane",
-                                     "MSSIGNCONFIRM": "confirm", "MSSIGNMAP": "map"}[u])
+                                     "MSSIGNCONFIRM": "confirm", "MSSIGNMAP": "map", "MSSIGNGANTRY": "gantry",
+                                     "MSSIGNDIVERSION": "diversion"}[u])
         elif u == "MSSIGNSAVED":
             SignBuilderWindow(self).open_saved()
         elif u == "MSASL" and self.askstate.get():

@@ -8,22 +8,43 @@ Mini Signals adds a ribbon of buttons to CADCraft. Each button places a symbol, 
 
 ## What it does
 
-- **Signals:** poles, primary, secondary and high-level heads, pedestrian and cycle signals, wig-wags, hoods and louvres, box signs, pole numbers, phase letters, push buttons, detectors and controllers. Signal visibility cones and swept paths.
-- **Lining:** lane, centre, warning and edge lines to the Traffic Signs Manual, with lane arrows, give-way triangles and cycle symbols. Yellow and red lines trimmed back to a point, or cut with a gap.
+- **Signals:** poles, primary, secondary and high-level heads, pedestrian and cycle signals, wig-wags, hoods and louvres, box signs, pole numbers, phase letters, push buttons, detectors and controllers. Signal visibility cones.
+- **Swept paths:** a basic low-speed check that a car, bus, refuse vehicle, rigid HGV or articulated HGV fits a turn. You click the points it drives through, and it draws the wheel and body tracks, with the vehicle sizes set in Settings.
+- **Lining:** lane, centre, warning and edge lines to the Traffic Signs Manual, with lane arrows, give-way triangles and cycle symbols. Yellow and red lines trimmed back to a point, or cut with a gap. Advanced stop lines that follow the kerb, bus stops and speed limit roundels.
 - **Ducts and loops:** 1- to 9-way ducts, chambers and pole boxes; chevron, rectangular, MOVA and butterfly loops, with loops placed automatically in every lane at set distances from the stop line, following the kerb.
 - **Crossings:** signal, zebra and complete crossings, zig-zags, studs, dropped kerbs and tactile paving.
 - **Staging:** staging arrows and stop symbols, stage boxes, and intergreens worked out from each phase's path (Traffic Signs Manual chapter 6).
 - **Tables and schedules:** a key, an equipment schedule, phase and head tables, cable and chamber schedules and an intergreen matrix, all read from the drawing and exported to CSV. A drawing check lists problems, such as heads with no pole or a pole number used twice.
 - **Capacity check:** Webster's method from the drawing's phases and intergreens, with RR67 saturation flows, opposed right turns, pedestrian crossing times, phase delays, a staging diagram and a cycle time graph, saved as a PDF report.
 - **Signs:** traffic management, general, temporary and advisory signs.
+- **Sign Builder:** custom direction signs to TSRGD 2016 Schedule 12, laid out and checked to the Traffic Signs Manual chapter 7 as you type: flag, stack, lane, map-type (junctions, roundabouts, mini and double roundabouts, grade separated exits), route confirmatory and gantry signs, and yellow diversion signs.
+- **Street Works:** layouts from *Safety at Street Works and Road Works* (2013) and the ARTSM portable signals guidance, drawn along a kerb with their cones, barriers, signs and signals: give and take, priority signs, portable signals, Stop/Go boards, dual carriageway lane closures, shuttle works, pedestrian crossings and footway works.
 - **Drawing frames:** A4 to A0 title blocks, landscape and portrait, with layouts made for you.
 
 The [user manual](User%20Manual/Mini%20Signals%20User%20Manual.pdf) covers every button.
+
+## Pictures
+
+| | |
+|---|---|
+| ![A bus turning left, with its swept path](docs/swept-path.png) | ![A signal junction with poles, heads, pole numbers and phase letters](docs/junction.png) |
+| A bus turning left: its swept path over a 10 m kerb radius | A junction with poles, heads, pole numbers and phase letters |
+| ![Direction signs made by the Sign Builder](docs/sign-builder-types.png) | ![Map-type direction signs made by the Sign Builder](docs/sign-builder-maps.png) |
+| Sign Builder: flag, stack, lane, confirmatory, gantry and diversion signs | Sign Builder: map-type signs for junctions and roundabouts |
+| ![2-way shuttle works under portable signals](docs/shuttle-works.png) | ![Works across the footway with a walkway in the carriageway](docs/footway-works.png) |
+| Street Works: 2-way shuttle works under portable signals, with the clearance distance | Street Works: a footway closure with a walkway in the carriageway |
+| ![Signs on the Traffic Management and Signs General tabs](docs/signs.png) | ![An advanced stop line with a cycle lane](docs/advanced-stop-line.png) |
+| Signals Ahead with plates, and Changes Ahead signs | An advanced stop line with a nearside cycle lane |
+| ![Detector loops placed along a curved kerb](docs/loops.png) | ![Ducts between labelled chambers](docs/ducts.png) |
+| Loops placed in two lanes along a curved kerb | Ducts between labelled chambers |
+| ![The staging diagram](docs/staging-diagram.png) | ![The first page of a capacity check report](docs/capacity-report.png) |
+| The staging diagram from the capacity check | A capacity check report |
 
 ## What you need
 
 - [CADCraft](https://github.com/storytold/cadcraft) 0.21 or later, on Linux or Windows.
 - Python 3. On Windows, install it from python.org and tick "Add python.exe to PATH". `pip install pillow` is optional and gives smoother thumbnails.
+- For the Sign Builder: the **Transport Medium** and **Transport Heavy** fonts. They are not included and Mini Signals cannot install them; without them signs are lettered in Arial, with the right spacing but the wrong letter shapes. See step 4 below.
 
 ## Getting started
 
@@ -35,6 +56,11 @@ The [user manual](User%20Manual/Mini%20Signals%20User%20Manual.pdf) covers every
 
 2. Start the ribbon: `start_Linux.sh` on Linux, or double-click `start_windows.bat` on Windows.
 3. Press **Start CADCraft** on the ribbon's ☰ menu. The first time, use **Location...** on the same menu to show it where CADCraft is.
+4. Install the sign fonts. Download `transportmedium.zip` and `transportheavy.zip` from [roads.org.uk/fonts](https://www.roads.org.uk/fonts) and unzip them. The fonts are Crown copyright under the Open Government Licence v1.0, and the site offers them for private, non-commercial use: check that your use is covered.
+   - **Windows:** right-click each `.ttf` file and choose **Install**.
+   - **Linux:** copy both `.ttf` files to `~/.local/share/fonts`, then run `fc-cache -f`.
+
+   Keep the file names as they are, then close the ribbon and start it again.
 
 The folder can go anywhere; nothing in it uses a fixed path. [CADCraft/README.md](CADCraft/README.md) has the full details, including using the commands without the ribbon.
 

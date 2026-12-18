@@ -29,6 +29,10 @@ LANE = {"type": "lane", "back": "primary", "x": 100, "round": False,
 MAP = {"type": "map", "back": "primary", "x": 100, "round": False, "junction_type": "roundabout",
        "sections": [{"rows": [{"name": "Aaaaaa"}]}, {"rows": [{"name": "Llllll"}]},
                     {"rows": [{"name": "Rrrrrr"}]}]}
+GANTRY = {"type": "gantry", "gantry": "drop", "back": "primary", "x": 250, "lanes": 1, "round": False,
+          "sections": [{"rows": [{"name": "Llllll"}, {"route": "A46", "below": True}]}]}
+DIVERSION = {"type": "diversion", "x": 100, "round": False,
+             "sections": [{"arrow": "Left", "rows": [{"symbol": "div_tri_s"}]}]}
 CONFIRM = {"type": "confirm", "back": "primary", "x": 100, "round": False, "header": "A38",
            "sections": [{"rows": [{"name": "Wwwwww", "dist": "4"}, {"name": "Eeeeee", "dist": "29"},
                                   {"name": "Tttttt", "dist": "52"}]}]}
@@ -44,7 +48,7 @@ def draw_sign(dr, sign, box):
         dr.polygon([(ox + x * k, oy - y * k) for x, y in SB.expand(pts, 3)], fill=SB.RGB[col])
     # each run of characters on a line becomes one rounded bar
     lines = {}
-    for ch, cx, by, f, col in d.chars:
+    for ch, cx, by, f, col, *sc in d.chars:
         lines.setdefault((round(by, 3), col), []).append(cx)
     for (by, col), xs in lines.items():
         xs.sort()
@@ -92,6 +96,8 @@ if __name__ == "__main__":
     icon("MSSIGNLANE", [(LANE, (m, m, 1 - m, 1 - m))])
     icon("MSSIGNMAP", [(MAP, (m, m, 1 - m, 1 - m))])
     icon("MSSIGNCONFIRM", [(CONFIRM, (m, m, 1 - m, 1 - m))])
+    icon("MSSIGNGANTRY", [(GANTRY, (m, m, 1 - m, 1 - m))])
+    icon("MSSIGNDIVERSION", [(DIVERSION, (m, m, 1 - m, 1 - m))])
     # saved signs: a pile of three
     icon("MSSIGNSAVED", [(CONFIRM, (0.30, 0.06, 0.94, 0.52)), (STACK, (0.06, 0.26, 0.62, 0.76)),
                          (FLAG, (0.20, 0.58, 0.96, 0.94))])
