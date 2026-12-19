@@ -4734,7 +4734,8 @@ class SignBuilderWindow(tk.Toplevel):
                 "x": int(x) if x == int(x) else x, "round": self.round.get(), "sections": secs}
         if kind == "flag":
             sign["point"] = self.point.get()
-        if kind in ("stack", "lane", "map", "gantry") and self.junction.get().strip():
+        mway = sign["back"] == "motorway"    # has a junction number but never a junction name
+        if kind in ("stack", "lane", "map", "gantry") and not mway and self.junction.get().strip():
             sign["junction"] = self.junction.get().strip()
         if kind == "gantry":
             sign["gantry"] = gt
@@ -4755,7 +4756,7 @@ class SignBuilderWindow(tk.Toplevel):
             sign["junction_type"] = {v: k for k, v in SB.JUNCTIONS.items()}.get(self.jtype.get(), "junction")
         if kind in ("lane", "map", "gantry") and self.jdist.get().strip():
             sign["jdist"] = self.jdist.get().strip()
-        if kind in ("stack", "lane", "map", "gantry") and self.jnum.get().strip():
+        if (kind in ("stack", "lane", "map", "gantry") or (kind == "flag" and mway)) and self.jnum.get().strip():
             sign["jnum"] = self.jnum.get().strip()
         if kind == "confirm":
             sign["header"] = self.header.get().strip().upper()
@@ -4771,6 +4772,7 @@ class SignBuilderWindow(tk.Toplevel):
             w.pack_forget()
         gt = {v: k for k, v in SB.GANTRY_TYPES.items()}.get(self.gtype.get(), "drop")
         dstyle = {v: k for k, v in SB.DIVERSION_STYLES.items()}.get(self.dstyle.get(), "arrow")
+        mway = self.back.get() == SB.BACKS["motorway"][0]
         if kind == "diversion":            # always yellow (Sch 13 Part 9): no choice to show
             self.backl.grid_remove(); self.backbox.grid_remove()
         else:
@@ -4778,7 +4780,9 @@ class SignBuilderWindow(tk.Toplevel):
         if kind == "map":
             self.jtl.pack(side="left"); self.jtb.pack(side="left", padx=(6, 12))
         if kind in ("stack", "lane", "map", "gantry"):
-            self.jl.pack(side="left"); self.je.pack(side="left", padx=6)
+            if not mway:
+                self.jl.pack(side="left"); self.je.pack(side="left", padx=6)
+        if kind in ("stack", "lane", "map", "gantry") or (kind == "flag" and mway):
             self.jnl.pack(side="left", padx=(6, 0)); self.jne.pack(side="left", padx=6)
         if kind in ("lane", "map", "gantry"):
             self.jdl.pack(side="left", padx=(6, 0)); self.jde.pack(side="left", padx=6)

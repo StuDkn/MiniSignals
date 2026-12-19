@@ -256,9 +256,31 @@ the bottom left of lane and map-type signs and on a separate plate beside a gant
 one of 2, 1¾, 1⅔, 1½, 1⅓, 1¼, 1, ¾, ⅔, ½ or ⅓ miles (TSM 3.9.3). Stack signs carry no
 distance.
 
+**Motorway signs.** Pick the background **Motorway (blue)** (Part 2 item 1, x-height 100 to 400 mm)
+for any type except a diversion sign. The rules are those of TSM section 10:
+
+- Route numbers are in the enlarged Motorway alphabet, 8 sw high, spaced as figure 10-7. Compass
+  points such as `M5(N)` use their own tile, and `A1(M)` and `M1 (M18)` work too. The letters are
+  outlines in `MotorwayAlphabet.py`, after DfT working drawing MW 1, so this alphabet needs no font.
+  Place names still need Transport Medium.
+- Full-size brackets keep 4 sw from a border, other numbers 2.5 sw.
+- There is no junction name. The junction number goes in the bottom left corner of lane and map-type
+  signs, before the motorway number on a flag sign, under the arrow of a slip road sign, and beside
+  the distance on a gantry's plate (figure 10-12 A).
+- **Flag signs** get the motorway symbol at the square end (figure 10-3).
+- **Slip road signs** (figures 10-4 and 10-14) are stack signs with one direction and the arrow
+  **Slip road left**; put the Motorway symbol on a row of its own for figure 10-4.
+- **Map-type signs**, grade separated junction: the exit's destinations go beside the arm (figures
+  10-6 and 10-8).
+- **Gantry signs** put the exit's route number to the left of its destination. A number in brackets
+  after a place name is in Transport Medium (10.3.8).
+
+Not drawn: two exits on one sign (figure 10-9), the shared lane gantries of figure 10-6 (diagrams F
+to I) and the tiger-tail lane sign (diagram E).
+
 Any destination can have a symbol:
 
-- from Schedule 12 Part 11: airport, national railway station, vehicular ferry, public toilets,
+- from Schedule 12 Part 11: the motorway symbol (on blue only), airport, national railway station, vehicular ferry, public toilets,
   hospital with A&E (red H), hospital (blue H) and parking (P);
 - the diversion route symbols (Part 11 item 13): open or solid triangle, square, circle and
   diamond. On a green, white or blue sign or panel they sit on a yellow patch 7.5 sw high; on a
@@ -278,7 +300,7 @@ sign to be made, check them against the diagrams. The checks list a symbol on a 
 in a panel, that the regulations do not allow it on. The Part 14 viewpoint symbol (T 9), the
 other Part 11 symbols and a fuel symbol are not included yet.
 
-Pick the background (primary, non-primary, tourist, goods vehicle or cycle route) and the x-height.
+Pick the background (primary, non-primary, tourist, goods vehicle or cycle route, or motorway) and the x-height.
 Each row is one destination: type `/` in the name for a second line, add the route number and
 whether it is plain or on a green or blue patch, and the distance in miles (`12`, `2 1/2` or
 `2.5`). A route number goes on its destination's line; type it on a row of its own to put it below.

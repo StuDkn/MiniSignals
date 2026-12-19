@@ -17,7 +17,7 @@ Mini Signals adds a ribbon of buttons to CADCraft. Each button places a symbol, 
 - **Tables and schedules:** a key, an equipment schedule, phase and head tables, cable and chamber schedules and an intergreen matrix, all read from the drawing and exported to CSV. A drawing check lists problems, such as heads with no pole or a pole number used twice.
 - **Capacity check:** Webster's method from the drawing's phases and intergreens, with RR67 saturation flows, opposed right turns, pedestrian crossing times, phase delays, a staging diagram and a cycle time graph, saved as a PDF report.
 - **Signs:** traffic management, general, temporary and advisory signs.
-- **Sign Builder:** custom direction signs to TSRGD 2016 Schedule 12, laid out and checked to the Traffic Signs Manual chapter 7 as you type: flag, stack, lane, map-type (junctions, roundabouts, mini and double roundabouts, grade separated exits), route confirmatory and gantry signs, and yellow diversion signs.
+- **Sign Builder:** custom direction signs to TSRGD 2016 Schedule 12, laid out and checked to the Traffic Signs Manual chapter 7 as you type: flag, stack, lane, map-type (junctions, roundabouts, mini and double roundabouts, grade separated exits), route confirmatory and gantry signs, blue motorway signs with the Motorway alphabet, and yellow diversion signs.
 - **Street Works:** layouts from *Safety at Street Works and Road Works* (2013) and the ARTSM portable signals guidance, drawn along a kerb with their cones, barriers, signs and signals: give and take, priority signs, portable signals, Stop/Go boards, dual carriageway lane closures, shuttle works, pedestrian crossings and footway works.
 - **Drawing frames:** A4 to A0 title blocks, landscape and portrait, with layouts made for you.
 
@@ -31,6 +31,8 @@ The [user manual](User%20Manual/Mini%20Signals%20User%20Manual.pdf) covers every
 | A bus turning left: its swept path over a 10 m kerb radius | A junction with poles, heads, pole numbers and phase letters |
 | ![Direction signs made by the Sign Builder](docs/sign-builder-types.png) | ![Map-type direction signs made by the Sign Builder](docs/sign-builder-maps.png) |
 | Sign Builder: flag, stack, lane, confirmatory, gantry and diversion signs | Sign Builder: map-type signs for junctions and roundabouts |
+| ![Motorway signs made by the Sign Builder](docs/sign-builder-motorway.png) | |
+| Sign Builder: motorway signs | |
 | ![2-way shuttle works under portable signals](docs/shuttle-works.png) | ![Works across the footway with a walkway in the carriageway](docs/footway-works.png) |
 | Street Works: 2-way shuttle works under portable signals, with the clearance distance | Street Works: a footway closure with a walkway in the carriageway |
 | ![Signs on the Traffic Management and Signs General tabs](docs/signs.png) | ![An advanced stop line with a cycle lane](docs/advanced-stop-line.png) |
