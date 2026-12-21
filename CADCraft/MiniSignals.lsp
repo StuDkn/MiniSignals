@@ -2779,9 +2779,10 @@
         (if (and sp (= d 0.0) (/= (vl-string-trim " " (substr f (+ sp 2))) "0")) (setq n "" d (atof f)))
         (if (>= d 0.0) (setq out (cons (list n d) out))))))
   (reverse out))
-(defun ms-al-loops (set / x)
+(defun ms-al-list (set / x)
   (setq x (cond ((assoc set *ms-al-sets*)) ((= set "SDE") (assoc "SA" *ms-al-sets*)) (T (car *ms-al-sets*))))
-  (ms-al-parse (ms-getd (cadr x) (caddr x))))
+  (ms-getd (cadr x) (caddr x)))
+(defun ms-al-loops (set) (ms-al-parse (ms-al-list set)))
 
 ;; the kerb's segments, from a polyline (with arcs) or a line
 (defun ms-al-segs (e / d c r a1 a2 sw)
@@ -2847,7 +2848,7 @@
 (defun ms-al-opt (key def / v) (if (setq v (cdr (assoc key *ms-al-o*))) v def))
 
 (defun c:MSAutoLoops (/ sc set loops kind lanes w lab pre es kerb segs ps pu u0 c0 s1 dir side n tot
-                        miss d c u q tg nv l p0 a k lp txt th pair pd psp i0 i1)
+                        miss d c u q tg nv l p0 a k lp txt th pair pd psp i0 i1 v)
   (oldstuff) (ms-kerb-snaps)
   (setq *ms-al-o* *MS-AL-OPTS* *MS-AL-OPTS* nil sc (ms-scale))
   (setq set (ms-al-opt "set" nil))
@@ -2855,8 +2856,13 @@
     (progn (initget "SystemD SA SDE2 SDE3 MOVA Custom")
            (setq set (getkword "\nLoops [SystemD/SA/SDE2 (double)/SDE3 (triple)/MOVA/Custom] <SystemD>: "))
            (if (null set) (setq set "SystemD"))))
-  (setq loops (ms-al-loops set)
-        kind (ms-al-opt "shape" "Rectangular")
+  (setq loops (ms-al-opt "dist" nil))      ; this group's own distances, from the window
+  (if (and (null loops) (null *ms-al-o*))
+    (progn (setq v (ms-al-list set)
+                 loops (getstring T (strcat "\nName and metres from the stop line for each loop <" v ">: ")))
+           (if (= (vl-string-trim " " loops) "") (setq loops v))))
+  (setq loops (if loops (ms-al-parse loops) (ms-al-loops set))
+        kind (ms-al-opt "shape" (if (= set "MOVA") "MOVA" "Rectangular"))
         lanes (atoi (ms-al-opt "lanes" "0"))
         w (* sc (atof (ms-al-opt "width" (ms-getd "LoopLaneWidth" "3.0"))))
         lab (/= (ms-al-opt "labels" "Yes") "No")
@@ -2864,7 +2870,7 @@
   (if (< lanes 1)
     (progn (initget 6) (setq lanes (getint "\nNumber of lanes <1>: ")) (if (null lanes) (setq lanes 1))))
   (cond
-    ((null loops) (princ (strcat "\nThe " set " loops in Settings have no distances.")))
+    ((null loops) (princ (strcat "\nNo distances were given for the " set " loops.")))
     ((<= w 0) (princ "\nThe lane width must be more than 0."))
     (T
      (while (and (null kerb) (setq es (entsel "\nSelect the kerb line of the approach: ")))
@@ -6509,7 +6515,224 @@
   (if (and (numberp v) (>= v 1.7) (<= v 10.0)) v
     (ms-cr-ask "Stop lines to the studs" 3.0 1.7 10.0 "normally 3 m, TSM 6, 18.1.5")))
 
-(defun c:MSCrossing (/ off sc k k2 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid y dm side lh)
+;; ---- the crossing frame: straight kerbs, or kerbs to follow ---------------
+;; A crossing is laid out from p1 (*cf-o*) towards p2, in the direction *cf-a*,
+;; with y to the left. Line 1 is the kerb at p1, line 2 the kerb at p2 and line 0
+;; the centre line of the road. With no kerbs selected all three are straight and
+;; square to the crossing. With kerbs selected (*cf-k1*, *cf-k2*, *cf-kc*: points
+;; and distances, as *ms-kz*) the studs and stop lines stay straight and parallel
+;; and end on the kerbs; the zig-zags, dropped kerbs and paving run along them.
+(setq *cf-reach* 80.0)                   ; metres of kerb used each way
+
+(defun ms-cf-pick (msg / es pts z ty)
+  (setq z T)
+  (while z
+    (setq es (entsel msg))
+    (cond
+      ((null es) (setq z nil))
+      ((member (setq ty (cdr (assoc 0 (entget (car es))))) '("LINE" "ARC" "CIRCLE" "LWPOLYLINE" "SPLINE"))
+       (setq pts (ms-kz-points (car es)) z nil))
+      (T (princ "\nThe kerb must be a line, arc, circle, polyline or spline."))))
+  pts)
+;; the kerbs to follow: (points points), the second nil when it is parallel to
+;; the first; nil for straight kerbs
+(defun ms-cf-ask (/ k1)
+  (if (setq k1 (ms-cf-pick "\nSelect the kerb at one side to follow, or <Enter> for straight kerbs: "))
+    (list k1 (ms-cf-pick "\nSelect the kerb at the other side, or <Enter> if it is parallel to the first: "))))
+
+;; The kerb within reach of p, carried on straight past its ends: (points
+;; distances first last), first and last being the ends of the real kerb.
+(defun ms-cf-near (pts p / r tot s q out s1 s2 e1 e2 l)
+  (setq r (* *cf-reach* (ms-scale)))
+  (foreach q pts (if (or (null out) (> (distance q (car out)) 1e-9)) (setq out (cons q out))))
+  (setq pts (reverse out))
+  (ms-kz-set pts)
+  (setq s (ms-kz-station p) tot (last (cadr *ms-kz*)))
+  (if (and (cddr pts) (< (distance (car pts) (last pts)) 1e-6))
+    (progn                                ; closed: join it away from the crossing
+      (if (< s (/ tot 2.0)) (setq s (+ s tot)))
+      (setq pts (append pts (cdr pts)) r (min r (* 0.49 tot)) tot (* 2.0 tot))))
+  (setq s1 (max 0.0 (- s r)) s2 (min tot (+ s r))
+        out (ms-sub-pts pts s1 s2) l (- s2 s1) e1 0.0)
+  (if (> (- r (- s s1)) 1e-6)             ; it ends within reach
+    (setq e1 (- r (- s s1)) out (cons (polar (car out) (angle (cadr out) (car out)) e1) out)))
+  (if (> (- r (- s2 s)) 1e-6)
+    (setq e2 (- r (- s2 s)) out (reverse out)
+          out (reverse (cons (polar (car out) (angle (cadr out) (car out)) e2) out))))
+  (ms-kz-set out)
+  (append *ms-kz* (list e1 (+ e1 l))))
+;; how far p is from the points of a kerb
+(defun ms-cf-dist (pts p) (ms-kz-set pts) (distance p (car (ms-kz-at (ms-kz-station p)))))
+
+;; a line parallel to the kerb k from its point o, out from it on the side of p: at the distance d,
+;; or with the points of the other kerb pts at the fraction d of the way to it
+(defun ms-cf-offset (k o p d pts reach / sc s0 side st half q w h last0 i)
+  (setq sc (ms-scale) *ms-kz* k s0 (ms-kz-station o) q (ms-kz-at s0)
+        side (if (< (ms-cr-off (car q) (cadr q) p) 0) -1.0 1.0))
+  (foreach dir '(-1.0 1.0)
+    (setq i (if (< dir 0) 0 1) half nil last0 *cf-w*)
+    (while (<= (* i sc) (* reach 1.0001))
+      (setq q (ms-kz-at (+ s0 (* dir i sc))) h (+ (cadr q) (* side (/ pi 2))) w d)
+      (if pts
+        (progn
+          ;; where the road widens into a junction the last width is kept
+          (setq st (ms-ray-hit (car q) h pts) w (if st (distance (car q) st) 0.0))
+          (if (< (* 0.75 last0) w (* 1.3 last0)) (setq last0 w) (setq w last0))
+          (setq w (* d w))))
+      (setq half (cons (polar (car q) h w) half) i (1+ i)))
+    (if (< dir 0) (setq *cf-half* half) (setq half (append *cf-half* (reverse half)))))
+  half)
+
+;; start a crossing from p1 to p2: returns the two points, moved onto the kerbs
+(defun ms-cf-start (ks p1 p2 / a b q)
+  (setq *cf-k1* nil *cf-k2* nil *cf-kc* nil *cf-short* nil)
+  (if ks
+    (progn
+      (setq a (car ks) b (cadr ks))
+      ;; the kerbs may have been selected the other way round from the points
+      (if b
+        (if (> (+ (ms-cf-dist a p1) (ms-cf-dist b p2)) (+ (ms-cf-dist a p2) (ms-cf-dist b p1)))
+          (setq q a a b b q))
+        (if (> (ms-cf-dist a p1) (ms-cf-dist a p2)) (setq b a a nil)))
+      (if a (setq *cf-k1* (ms-cf-near a p1)))
+      (if b (setq *cf-k2* (ms-cf-near b p2)))
+      (setq *cf-w* (distance p1 p2))
+      (if (null b) (setq *cf-k2* (ms-cf-near (ms-cf-offset *cf-k1* p1 p2 (ms-cf-dist (car *cf-k1*) p2) nil (* *cf-reach* (ms-scale))) p2)))
+      (if (null a) (setq *cf-k1* (ms-cf-near (ms-cf-offset *cf-k2* p2 p1 (ms-cf-dist (car *cf-k2*) p1) nil (* *cf-reach* (ms-scale))) p1)))
+      (setq *ms-kz* *cf-k1* p1 (car (ms-kz-at (ms-kz-station p1)))
+            *ms-kz* *cf-k2* p2 (car (ms-kz-at (ms-kz-station p2))))))
+  (setq *cf-o* p1 *cf-a* (angle p1 p2) *cf-l* (distance p1 p2) *cf-m* nil)
+  (list p1 p2))
+;; the centre line of the road, m across from p1 (nil: none)
+(defun ms-cf-mid (m / q)
+  (setq *cf-m* m)
+  (if (and m *cf-k1*)
+    (progn
+      (setq *ms-kz* *cf-k1* q (ms-kz-at (ms-kz-station *cf-o*))
+            *cf-w* (* *cf-l* (abs (sin (- *cf-a* (cadr q)))))      ; square to the kerb
+            q (ms-cf-offset *cf-k1* *cf-o* (ms-cr-pt *cf-o* *cf-a* *cf-l* 0.0) (/ m *cf-l*) (car *cf-k2*) (* 75.0 (ms-scale))))
+      (ms-kz-set q)
+      (setq *cf-kc* (append *ms-kz* (list -1e99 1e99))))))
+(defun ms-cf-line (i) (cond ((= i 1) *cf-k1*) ((= i 2) *cf-k2*) (T *cf-kc*)))
+;; where the line across the road at y meets line i
+(defun ms-cf-pt (i y / k e f1 f2 p q best)
+  (setq e (ms-cr-pt *cf-o* *cf-a* (cond ((= i 1) 0.0) ((= i 2) *cf-l*) (T *cf-m*)) y))
+  (if (setq k (ms-cf-line i))
+    (progn
+      (setq f1 (polar e *cf-a* (* 2.0 *cf-l*)) f2 (polar e *cf-a* (* -2.0 *cf-l*)) p (car k))
+      (while (cdr p)
+        (if (setq q (inters f1 f2 (car p) (cadr p) T))
+          (if (or (null best) (< (distance q e) (distance best e))) (setq best (ms-2d q))))
+        (setq p (cdr p)))
+      (if best (setq e best))))
+  e)
+;; how far across the road the kerb at p2 reaches along the crossing
+(defun ms-cf-far (rows sgn)
+  (if *cf-k2*
+    (apply 'max (mapcar '(lambda (y) (ms-cr-along *cf-o* *cf-a* (ms-cf-pt 2 (* sgn y)))) rows))
+    *cf-l*))
+;; a zebra stripe at the fraction f across the road, from the edge to y
+(defun ms-cf-stripe (f y / i out p q)
+  (if *cf-k1*
+    (progn (setq i 0)
+           (while (<= i 8)
+             (setq p (ms-cf-pt 1 (* y (/ i 8.0))) q (ms-cf-pt 2 (* y (/ i 8.0)))
+                   out (cons (polar p (angle p q) (* f (distance p q))) out) i (1+ i)))
+           (reverse out))
+    (list (ms-cr-pt *cf-o* *cf-a* (* f *cf-l*) 0.0) (ms-cr-pt *cf-o* *cf-a* (* f *cf-l*) y))))
+
+;; ms-kz-pt works along line i from the crossing's y, dir 1 up or -1 down, with x
+;; into the road (on the centre line: towards p2)
+(defun ms-cf-along (i y dir / s k r)
+  (setq *ms-kz* (ms-cf-line i) s (ms-kz-station (ms-cf-pt i y)) k (ms-kz-at s) r (cadr k)
+        dir (if (> (* dir (sin (- r *cf-a*))) 0) 1.0 -1.0))
+  (if (< dir 0) (setq r (+ r pi)))
+  (setq *ms-kz-f* (list s dir (if (> (* (if (= i 2) -1.0 1.0) (sin (- *cf-a* r))) 0) 1.0 -1.0))))
+;; the points along it at x from y0 to y1
+(defun ms-cf-run (x y0 y1 / n i out)
+  (setq n (max 1 (fix (+ 0.5 (/ (abs (- y1 y0)) (* 0.5 (ms-scale)))))) i 0)
+  (repeat (1+ n) (setq out (cons (ms-kz-pt x (+ y0 (* (/ i (float n)) (- y1 y0)))) out) i (1+ i)))
+  (reverse out))
+
+;; One line of zig-zags and its far terminal line along line i, n marks from the
+;; stop line lw wide at y; term T: a terminal line there instead.
+(defun ms-cf-zigs (i y dir n lw term / sc a x xs zo mlen ye s)
+  (setq sc (ms-scale) a *cf-a* mlen (* sc (+ (* n 2.129) 0.15))
+        zo (if (= i 0) (* -0.25 sc) (* sc (/ (ms-cr-set "ZigZagOffset" 200.0 0.0 2000.0) 1000.0))))
+  (if (ms-cf-line i)
+    (progn
+      (ms-cf-along i y dir)
+      (setq x (if (= i 0) (* -0.3 sc) zo) ye (* 0.5 lw sc) s 0)
+      (if term (ms-kz-line x 0.0 (+ x (* 0.6 sc)) 0.0 0.2))
+      (while (< s n)
+        (ms-kz-line (+ zo (* sc (if (= (rem s 2) 0) 0.05 0.45))) (+ ye (* sc (+ 0.16 (* s 2.129))))
+                    (+ zo (* sc (if (= (rem s 2) 0) 0.45 0.05))) (+ ye (* sc (+ 0.16 (* s 2.129) 1.959))) 0.1)
+        (setq s (1+ s)))
+      (setq ye (+ ye mlen (* 0.1 sc)))
+      (ms-kz-line x ye (+ x (* 0.6 sc)) ye 0.2)
+      (setq s (+ (car *ms-kz-f*) (* (cadr *ms-kz-f*) ye)))
+      (if (or (< s (- (caddr *ms-kz*) (* 0.01 sc))) (> s (+ (cadddr *ms-kz*) (* 0.01 sc)))) (setq *cf-short* T)))
+    (progn
+      (setq xs (if (= i 2) -1.0 1.0) x (cond ((= i 1) 0.0) ((= i 2) *cf-l*) (T *cf-m*)) ye (+ y (* dir 0.5 lw sc)))
+      (if term (ms-fc-term *cf-o* a (+ x (* xs zo)) xs y))
+      (ms-fc-zig *cf-o* a (+ x (* xs zo)) xs ye dir n)
+      (ms-fc-term *cf-o* a (+ x (if (= i 0) (* -0.3 sc) (* xs zo))) xs (+ ye (* dir (+ mlen (* 0.1 sc))))))))
+
+;; the dropped kerb at kerb i, from y0 to y1; run = length of the footway ramp
+(defun ms-cf-kerb (i y0 y1 run / sc kw tr l b)
+  (if (null (ms-cf-line i))
+    (ms-fc-kerb *cf-o* *cf-a* (if (= i 1) 0.0 *cf-l*) (if (= i 1) -1.0 1.0) y0 y1 run)
+    (progn
+      (setq sc (ms-scale) kw (* 0.125 sc) tr (* sc (/ (ms-num "KerbDropperLength" 915.0) 1000.0)))
+      (ms-layer (ms-getd "DroppedKerbLayer" "MS_DroppedKerb") (ms-colour "DroppedKerbColour" 30))
+      (ms-cf-along i y0 1.0)
+      (setq l (abs (- (ms-kz-station (ms-cf-pt i y1)) (car *ms-kz-f*))) b (- 0.0 kw run))
+      (ms-cr-line (append (ms-cf-run 0.0 0.0 l) (ms-cf-run (- kw) l 0.0) (list (ms-kz-pt 0.0 0.0))) nil 0.0)
+      (foreach e (list (list 0.0 (- tr)) (list l (+ l tr)))
+        (ms-cr-line (append (ms-cf-run 0.0 (car e) (cadr e)) (ms-cf-run (- kw) (cadr e) (car e))
+                            (list (ms-kz-pt 0.0 (cadr e)))) nil 0.0))
+      (if (> run kw)
+        (progn
+          (ms-cr-line (append (list (ms-kz-pt (- kw) (- tr))) (ms-cf-run b 0.0 l) (list (ms-kz-pt (- kw) (+ l tr)))) nil 0.0)
+          (foreach y (list 0.0 l) (ms-cr-line (list (ms-kz-pt (- kw) y) (ms-kz-pt b y)) nil 0.0)))))))
+
+;; blister paving behind the dropped kerb at kerb i, from lo to hi. The rows follow
+;; the kerb; the stem of the L is straight, square to it.
+(defun ms-cf-tactile (i lo hi kind rear / sc kw a l size rows b y y1 x d td q)
+  (setq sc (ms-scale) kw (* 0.125 sc) a *cf-a*)
+  (if (null (ms-cf-line i))
+    (if (= i 1)
+      (ms-fc-tactile (ms-cr-pt *cf-o* a (- kw) lo) (+ a (/ pi 2)) (- hi lo) kind rear)
+      (ms-fc-tactile (ms-cr-pt *cf-o* a (+ *cf-l* kw) hi) (- a (/ pi 2)) (- hi lo) kind rear))
+    (progn
+      (setq size (* (/ (ms-num "TactileSize" 400.0) 1000.0) sc) rows (if (= kind "Three-rows") 3 2) b 0)
+      (ms-tactile-setup)
+      (if (= i 1) (ms-cf-along 1 lo 1.0) (ms-cf-along 2 hi -1.0))
+      (setq l (abs (- (ms-kz-station (ms-cf-pt i (if (= i 1) hi lo))) (car *ms-kz-f*))))
+      (while (< b rows)
+        (setq y 0.0 x (- 0.0 kw (* b size)))
+        (while (> (- l y) (if (> y 0) (* 0.05 sc) 0.0))
+          (setq y1 (min l (+ y size)))
+          (ms-pline (list (ms-kz-pt x y) (ms-kz-pt x y1) (ms-kz-pt (- x size) y1) (ms-kz-pt (- x size) y)) 0.0 T)
+          (setq y y1))
+        (setq b (1+ b)))
+      (if (= kind "L-shape")
+        (progn
+          (setq d (* 2 size) q (ms-kz-pt (- 0.0 kw d) (* 1.5 size))
+                b (angle (ms-kz-pt 0.0 (* 1.5 size)) q)        ; back from the kerb
+                q (polar q (+ b (/ pi 2)) (* 1.5 size)))
+          (while (> (setq td (min size (- rear d))) (* 0.05 sc))
+            (setq x q)
+            (repeat 3 (ms-square x (- b (/ pi 2)) td size) (setq x (polar x (- b (/ pi 2)) size)))
+            (setq d (+ d size) q (polar q b size))))))))
+
+(defun ms-cf-report ()
+  (if *cf-k1*
+    (progn
+      (princ "\nThe markings follow the kerbs: the marks are 2 m long along each line, so on a bend the lines do not end level.")
+      (if *cf-short* (princ "\nA kerb line ends before the zig-zags do: they carry on straight from its end.")))))
+
+(defun c:MSCrossing (/ ks off sc k k2 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid y dm side lh)
   (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
@@ -6519,6 +6742,7 @@
   (if (= k "Parallel")
     (progn (setq k2 (cond ((ms-cro "k2")) (T (initget "Toucan Pedestrian") (getkword "\nThe crossing beside the equestrian one [Toucan/Pedestrian] <Toucan>: "))))
            (if (null k2) (setq k2 "Toucan"))))
+  (setq ks (ms-cf-ask))
   (setq p1 (getpoint (strcat "\nEdge of the " (strcase (if k2 k2 k) T) " crossing, at one kerb: ")))
   (if p1 (setq p2 (getpoint p1 "\nThe same edge, at the other kerb: ")))
   (if p2 (setq p3 (getpoint (if k2 "\nSide of that edge the crossings are on: " "\nSide of that edge the crossing is on: "))))
@@ -6526,7 +6750,7 @@
     ((null p3))
     ((< (distance (ms-2d p1) (ms-2d p2)) (* 2.0 sc)) (princ "\nThe two kerbs are less than 2 m apart."))
     (T
-     (setq p1 (ms-2d p1) p2 (ms-2d p2) a (angle p1 p2) len (distance p1 p2)
+     (setq p1 (ms-cf-start ks (ms-2d p1) (ms-2d p2)) p2 (cadr p1) p1 (car p1) a (angle p1 p2) len (distance p1 p2)
            sgn (if (< (ms-cr-off p1 a p3) 0) -1.0 1.0))
      (setq w1 (ms-cr-width-o "w1" (if k2 k2 k) (cond ((= (if k2 k2 k) "Toucan") 4.0) ((= k "Equestrian") 3.0) (T 2.4))))
      (setq rows (list 0.0 w1) tot w1)
@@ -6546,11 +6770,12 @@
         (while (null side) (setq side (getpoint "\nPick a point on the approach, before the crossing: ")))
         (setq side (* sgn (ms-cr-off p1 a side)))))
      (setq dm (cond ((ms-cro "dm")) (T (initget "Yes No") (getkword "\nDimension the crossing widths [Yes/No] <Yes>: "))))
+     (ms-cf-mid mid)
      (setvar "osmode" 0)
      ;; the studs: 100 mm square, 600 mm apart
      (ms-load-ltype "studs")
      (setvar "celtype" "studs")
-     (foreach y rows (ms-studs (ms-cr-pt p1 a 0 (* sgn y)) (ms-cr-pt p1 a len (* sgn y)) sc))
+     (foreach y rows (ms-studs (ms-cf-pt 1 (* sgn y)) (ms-cf-pt 2 (* sgn y)) sc))
      (setvar "celtype" "Continuous")
      ;; traffic keeps left: on the approach at the left of the line p1-p2 it
      ;; heads back towards the line, so its nearside is the p2 kerb; on the
@@ -6561,17 +6786,17 @@
          (cond
            ((= sl "Two-way")
             (if (> (* sgn y) 0)
-              (ms-cr-line (list (ms-cr-pt p1 a mid (* sgn y)) (ms-cr-pt p1 a len (* sgn y))) nil lh)
-              (ms-cr-line (list (ms-cr-pt p1 a 0 (* sgn y)) (ms-cr-pt p1 a mid (* sgn y))) nil lh)))
+              (ms-cr-line (list (ms-cf-pt 0 (* sgn y)) (ms-cf-pt 2 (* sgn y))) nil lh)
+              (ms-cr-line (list (ms-cf-pt 1 (* sgn y)) (ms-cf-pt 0 (* sgn y))) nil lh)))
            ((or (and (> y 0) (> side (/ tot 2.0))) (and (< y 0) (<= side (/ tot 2.0))))
-            (ms-cr-line (list (ms-cr-pt p1 a 0 (* sgn y)) (ms-cr-pt p1 a len (* sgn y))) nil lh)))))
+            (ms-cr-line (list (ms-cf-pt 1 (* sgn y)) (ms-cf-pt 2 (* sgn y))) nil lh)))))
      (if (/= dm "No")
        (progn
          ;; far enough out to miss a dropped kerb's footway ramp
          (setq y rows off (* sc (+ 1.2 (/ (* (ms-num "KerbHeight" 100.0) (ms-cr-set "RampGradient" 20.0 12.0 nil)) 1000.0))))
          (while (cdr y)
-           (ms-cr-dim (ms-cr-pt p1 a len (* sgn (car y))) (ms-cr-pt p1 a len (* sgn (cadr y)))
-                      (ms-cr-pt p1 a (+ len off) (* sgn (car y))))
+           (ms-cr-dim (ms-cr-pt p1 a (ms-cf-far rows sgn) (* sgn (car y))) (ms-cr-pt p1 a (ms-cf-far rows sgn) (* sgn (cadr y)))
+                      (ms-cr-pt p1 a (+ (ms-cf-far rows sgn) off) (* sgn (car y))))
            (setq y (cdr y)))))
      (ms-cr-check (if k2 k2 k) w1)
      (if k2 (progn (ms-cr-check "Gap" gap) (ms-cr-check "Equestrian" w2)))
@@ -6711,7 +6936,8 @@
 
 ;; The kerb as a list of points, arcs and splines in short straight pieces.
 (defun ms-kz-arc (c r a0 sw / n i l)
-  (setq n (max 2 (fix (+ 1 (/ (abs sw) (degrad 2.0))))) i 0)
+  ;; pieces of 2 degrees, or shorter on a large radius so none is over 5 mm off the arc
+  (setq n (max 2 (fix (+ 1 (/ (abs sw) (min (degrad 2.0) (sqrt (/ (* 0.04 (ms-scale)) (max r 1e-6)))))))) i 0)
   (while (<= i n) (setq l (cons (polar c (+ a0 (* sw (/ i (float n)))) r) l) i (1+ i)))
   (reverse l))
 (defun ms-kz-bulge (p1 p2 b / th c sg r cen)
@@ -6924,8 +7150,8 @@
       (foreach y (list y0 y1)
         (ms-cr-line (list (ms-cr-pt o a (+ x (* xs kw)) y) (ms-cr-pt o a (+ x (* xs (+ kw run))) y)) nil 0.0)))))
 
-(defun c:MSFullCrossing (/ sc k k2 k1 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid side n tk rear dk dm
-                           lh zo y yy dir ye app kw g rise runf rune off lo hi ox mlen)
+(defun c:MSFullCrossing (/ ks sc k k2 k1 p1 p2 p3 a len sgn rows tot w1 gap w2 sl ds mid side n tk rear dk dm
+                           lh y yy dir ye app kw g rise runf rune off lo hi mlen)
   (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
@@ -6936,6 +7162,7 @@
     (progn (setq k2 (cond ((ms-cro "k2")) (T (initget "Toucan Pedestrian") (getkword "\nThe crossing beside the equestrian one [Toucan/Pedestrian] <Toucan>: "))))
            (if (null k2) (setq k2 "Toucan"))))
   (setq k1 (if k2 k2 k))
+  (setq ks (ms-cf-ask))
   (setq p1 (getpoint (strcat "\nEdge of the " (strcase k1 T) " crossing, at one kerb: ")))
   (if p1 (setq p2 (getpoint p1 "\nThe same edge, at the other kerb: ")))
   (if p2 (setq p3 (getpoint (if k2 "\nSide of that edge the crossings are on: " "\nSide of that edge the crossing is on: "))))
@@ -6943,7 +7170,7 @@
     ((null p3))
     ((< (distance (ms-2d p1) (ms-2d p2)) (* 2.0 sc)) (princ "\nThe two kerbs are less than 2 m apart."))
     (T
-     (setq p1 (ms-2d p1) p2 (ms-2d p2) a (angle p1 p2) len (distance p1 p2)
+     (setq p1 (ms-cf-start ks (ms-2d p1) (ms-2d p2)) p2 (cadr p1) p1 (car p1) a (angle p1 p2) len (distance p1 p2)
            sgn (if (< (ms-cr-off p1 a p3) 0) -1.0 1.0))
      (setq w1 (ms-cr-width-o "w1" k1 (cond ((= k1 "Toucan") 4.0) ((= k "Equestrian") 3.0) (T 2.4))))
      (setq rows (list 0.0 w1) tot w1)
@@ -6977,58 +7204,45 @@
                               (ms-cr-ask "Kerb to the back of the footway" (ms-cr-set "FootwayWidth" 2.0 1.0 nil) 1.0 nil "for the stem of the L")))))))
      (setq dk (cond ((ms-cro "dk")) (T (initget "Yes No") (getkword "\nDraw the dropped kerbs [Yes/No] <Yes>: "))))
      (setq dm (cond ((ms-cro "dm")) (T (initget "Yes No") (getkword "\nDimension the crossing widths [Yes/No] <Yes>: "))))
+     (ms-cf-mid mid)
      (setvar "osmode" 0)
      ;; the studs: 100 mm square, 600 mm apart
      (ms-load-ltype "studs")
      (setvar "celtype" "studs")
-     (foreach y rows (ms-studs (ms-cr-pt p1 a 0 (* sgn y)) (ms-cr-pt p1 a len (* sgn y)) sc))
+     (foreach y rows (ms-studs (ms-cf-pt 1 (* sgn y)) (ms-cf-pt 2 (* sgn y)) sc))
      (setvar "celtype" "Continuous")
      ;; stop lines, zig-zags and terminal lines on both sides. The terminal lines
      ;; are zo from the kerb. Nearside rule as in MSCrossing.
      (setq lh (if (= (atoi (ms-getd "ASLStopLine" "200")) 300) 0.3 0.2)
-           zo (* sc (/ (ms-cr-set "ZigZagOffset" 200.0 0.0 2000.0) 1000.0))
            mlen (* sc (+ (* n 2.129) 0.15)))
      (foreach y (list (+ tot ds) (- ds))
        (setq yy (* sgn y) dir (if (> yy 0) 1.0 -1.0) *ms-zz* nil)
-       (if (= sl "Two-way")
-         (if (> yy 0)
-           (progn (ms-cr-line (list (ms-cr-pt p1 a mid yy) (ms-cr-pt p1 a len yy)) nil lh)
-                  (ms-fc-term p1 a zo 1.0 yy))
-           (progn (ms-cr-line (list (ms-cr-pt p1 a 0 yy) (ms-cr-pt p1 a mid yy)) nil lh)
-                  (ms-fc-term p1 a (- len zo) -1.0 yy)))
-         (progn
-           (setq app (or (and (> y 0) (> side (/ tot 2.0))) (and (< y 0) (<= side (/ tot 2.0)))))
-           (if app
-             (ms-cr-line (list (ms-cr-pt p1 a 0 yy) (ms-cr-pt p1 a len yy)) nil lh)
-             (progn (ms-fc-term p1 a zo 1.0 yy) (ms-fc-term p1 a (- len zo) -1.0 yy)))))
-       ;; start from the outside of the stop line, so all the lines stay level
-       (setq ye (+ yy (* dir sc (/ (if (and (= sl "One-way") (not app)) 0.2 lh) 2.0))))
-       (ms-fc-zig p1 a zo 1.0 ye dir n)
-       (ms-fc-zig p1 a (- len zo) -1.0 ye dir n)
-       (if mid (ms-fc-zig p1 a (- mid (* 0.25 sc)) 1.0 ye dir n))
-       (setq yy (+ ye (* dir (+ mlen (* 0.1 sc)))))
-       (ms-fc-term p1 a zo 1.0 yy)
-       (ms-fc-term p1 a (- len zo) -1.0 yy)
-       (if mid (ms-fc-term p1 a (- mid (* 0.3 sc)) 1.0 yy))
-       (ms-zz-done (ms-cr-pt p1 a 0 (* sgn y))))
+       (setq app (or (= sl "Two-way") (and (> y 0) (> side (/ tot 2.0))) (and (< y 0) (<= side (/ tot 2.0))))
+             ye (if app lh 0.2))
+       ;; the stop line; a terminal line where there is none
+       (cond ((not app))
+             ((= sl "One-way") (ms-cr-line (list (ms-cf-pt 1 yy) (ms-cf-pt 2 yy)) nil lh))
+             ((> yy 0) (ms-cr-line (list (ms-cf-pt 0 yy) (ms-cf-pt 2 yy)) nil lh))
+             (T (ms-cr-line (list (ms-cf-pt 1 yy) (ms-cf-pt 0 yy)) nil lh)))
+       ;; the marks start from the outside of the stop line, so all the lines stay level
+       (ms-cf-zigs 1 yy dir n ye (or (not app) (and mid (> yy 0))))
+       (ms-cf-zigs 2 yy dir n ye (or (not app) (and mid (<= yy 0))))
+       (if mid (ms-cf-zigs 0 yy dir n ye nil))
+       (ms-zz-done (ms-cf-pt 1 (* sgn y))))
      ;; the footway at both kerbs: dropped kerbs, then blister paving behind them
      (setq g (ms-cr-set "RampGradient" 20.0 12.0 nil) rise (ms-num "KerbHeight" 100.0)
            runf (* sc (/ (* rise g) 1000.0)) rune (* sc (/ (* (max 0.0 (- rise 25.0)) g) 1000.0))
            lo (min 0.0 (* sgn w1)) hi (max 0.0 (* sgn w1)))
-     (foreach e (list (list 0.0 -1.0) (list len 1.0))
-       (setq ox (car e))
+     (foreach e '(1 2)
        (if (/= dk "No")
          (progn
-           (ms-fc-kerb p1 a ox (cadr e) lo hi (if (= k "Equestrian") rune runf))
-           (if k2 (ms-fc-kerb p1 a ox (cadr e) (min (* sgn (+ w1 gap)) (* sgn tot)) (max (* sgn (+ w1 gap)) (* sgn tot)) rune))))
-       (if (and tk (/= tk "None"))
-         (if (< (cadr e) 0)
-           (ms-fc-tactile (ms-cr-pt p1 a (- kw) lo) (+ a (/ pi 2)) w1 tk (if rear (- rear kw) 0.0))
-           (ms-fc-tactile (ms-cr-pt p1 a (+ len kw) hi) (- a (/ pi 2)) w1 tk (if rear (- rear kw) 0.0)))))
+           (ms-cf-kerb e lo hi (if (= k "Equestrian") rune runf))
+           (if k2 (ms-cf-kerb e (min (* sgn (+ w1 gap)) (* sgn tot)) (max (* sgn (+ w1 gap)) (* sgn tot)) rune))))
+       (if (and tk (/= tk "None")) (ms-cf-tactile e lo hi tk (if rear (- rear kw) 0.0))))
      (if (/= dm "No")
        (progn
          ;; clear of the footway ramp and the stem of the paving
-         (setq y rows off (max (+ kw runf) (if rear rear 0.0) (* 1.4 sc)))
+         (setq y rows off (+ (- (ms-cf-far rows sgn) len) (max (+ kw runf) (if rear rear 0.0) (* 1.4 sc))))
          (while (cdr y)
            (ms-cr-dim (ms-cr-pt p1 a (+ len off) (* sgn (car y))) (ms-cr-pt p1 a (+ len off) (* sgn (cadr y)))
                       (ms-cr-pt p1 a (+ len off (* 1.0 sc)) (* sgn (car y))))
@@ -7037,6 +7251,7 @@
      (if k2 (progn (ms-cr-check "Gap" gap) (ms-cr-check "Equestrian" w2)))
      (princ (strcat "\nZig-zags: " (itoa n) " marks of 2 m on each side, " (ms-cr-m (+ mlen (* sc (+ lh 0.2)))) " from the stop line to the terminal line"
                     (if (< n 8) ", fewer than the standard 8 (TSM 6, 15.8.9)." " (TSM 6, 15.8.8).")))
+     (ms-cf-report)
      (if (= sl "One-way") (princ "\nReplace any lane lines on the approach with zig-zags as well (TSM 6, 15.8.3)."))
      (if (or k2 (= k "Equestrian"))
        (princ "\nEquestrian crossing: no tactile paving, at least a 25 mm kerb upstand, and the push button at least 1.5 m high and about 2 m or more back from the kerb (TSM 6, 22.2.4 and 22.3.3)."))))
@@ -7045,8 +7260,8 @@
 ;; ---- zebra crossings ------------------------------------------------------
 ;; Black and white stripes, give way lines, zig-zags and yellow globes, to TSM 6,
 ;; 16.2 and Figure 16-2 (diagrams 1001.3, 1001.4, 1001.5 and 4007). Only the white
-;; stripes are drawn; the road shows as the black ones (16.2.10). The kerbs are
-;; taken as straight and square to the line picked across the road.
+;; stripes are drawn; the road shows as the black ones (16.2.10). They follow the
+;; kerbs when these are selected (see the crossing frame above MSCrossing).
 (defun T_Globe () (ms-layer (ReturnGlobeLayer) (ms-colour "GlobeColour" 2)))
 
 ;; (number of stripes, white width, width of the black one at each kerb), metres.
@@ -7065,11 +7280,12 @@
     (ms-cr-line (list (ms-cr-pt o a x y) (ms-cr-pt o a (+ x (* 0.5 sc)) y)) nil 0.2)
     (setq x (+ x sc))))
 
-(defun c:MSZebra (/ sc p1 p2 p3 a len sgn w1 sl mid side ds n g tk rear dk dm st x yy dir ye y app zo mlen kw rise runf lo hi off)
+(defun c:MSZebra (/ ks sc p1 p2 p3 a len sgn w1 sl mid side ds n g tk rear dk dm st x yy dir y app kw rise runf lo hi off)
   (oldstuff) (ms-kerb-snaps)
   (T_Lines) (ms-textstyle)
   (setq *ms-cr-o* *MS-CR-OPTS* *MS-CR-OPTS* nil)
   (setq sc (ms-scale) kw (* 0.125 sc))
+  (setq ks (ms-cf-ask))
   (setq p1 (getpoint "\nEdge of the zebra crossing, at one kerb: "))
   (if p1 (setq p2 (getpoint p1 "\nThe same edge, at the other kerb: ")))
   (if p2 (setq p3 (getpoint "\nSide of that edge the crossing is on: ")))
@@ -7077,7 +7293,7 @@
     ((null p3))
     ((< (distance (ms-2d p1) (ms-2d p2)) (* 2.0 sc)) (princ "\nThe two kerbs are less than 2 m apart."))
     (T
-     (setq p1 (ms-2d p1) p2 (ms-2d p2) a (angle p1 p2) len (distance p1 p2)
+     (setq p1 (ms-cf-start ks (ms-2d p1) (ms-2d p2)) p2 (cadr p1) p1 (car p1) a (angle p1 p2) len (distance p1 p2)
            sgn (if (< (ms-cr-off p1 a p3) 0) -1.0 1.0))
      (setq w1 (ms-cr-width-o "w1" "Zebra" 2.4))
      (setq sl (cond ((member (ms-cro "sl") '("Two-way" "One-way")) (ms-cro "sl")) (T (initget "Two-way One-way") (getkword "\nTwo-way or One-way road [Two-way/One-way] <Two-way>: "))))
@@ -7106,11 +7322,12 @@
                           (ms-cr-ask "Kerb to the back of the footway" (ms-cr-set "FootwayWidth" 2.0 1.0 nil) 1.0 nil "for the stem of the L")))))
      (setq dk (cond ((ms-cro "dk")) (T (initget "Yes No") (getkword "\nDraw the dropped kerbs [Yes/No] <Yes>: "))))
      (setq dm (cond ((ms-cro "dm")) (T (initget "Yes No") (getkword "\nDimension the crossing width [Yes/No] <Yes>: "))))
+     (ms-cf-mid mid)
      (setvar "osmode" 0)
      ;; the white stripes
      (setq st (ms-zeb-stripes (/ len sc)) x (* sc (+ (caddr st) (/ (cadr st) 2.0))))
      (repeat (/ (1- (car st)) 2)
-       (ms-cr-line (list (ms-cr-pt p1 a x 0.0) (ms-cr-pt p1 a x (* sgn w1))) nil (cadr st))
+       (ms-cr-line (ms-cf-stripe (/ x len) (* sgn w1)) nil (cadr st))
        (setq x (+ x (* 2.0 sc (cadr st)))))
      ;; optional studs, their outer edge 150 from the stripes (155 at most)
      (if (= (strcase (ms-getd "ZebraStuds" "No")) "YES")
@@ -7118,35 +7335,27 @@
          (ms-load-ltype "studs")
          (setvar "celtype" "studs")
          (foreach y (list (* -0.1 sc) (+ w1 (* 0.1 sc)))
-           (ms-studs (ms-cr-pt p1 a 0 (* sgn y)) (ms-cr-pt p1 a len (* sgn y)) sc))
+           (ms-studs (ms-cf-pt 1 (* sgn y)) (ms-cf-pt 2 (* sgn y)) sc))
          (setvar "celtype" "Continuous")))
      ;; give way lines, zig-zags and terminal lines on both sides. Where a one-way
      ;; road leaves the crossing there is no give way line, only terminal lines.
-     (setq zo (* sc (/ (ms-cr-set "ZigZagOffset" 200.0 0.0 2000.0) 1000.0)) mlen (* sc (+ (* n 2.129) 0.15)))
      (foreach y (list (+ w1 ds (* 0.1 sc)) (- (+ ds (* 0.1 sc))))
        (setq yy (* sgn y) dir (if (> yy 0) 1.0 -1.0) *ms-zz* nil
              app (or (= sl "Two-way") (and (> y 0) (> side (/ w1 2.0))) (and (< y 0) (<= side (/ w1 2.0)))))
        (if app
-         (ms-zeb-giveway p1 a len yy)
-         (progn (ms-fc-term p1 a zo 1.0 yy) (ms-fc-term p1 a (- len zo) -1.0 yy)))
-       (setq ye (+ yy (* dir 0.1 sc)))
-       (ms-fc-zig p1 a zo 1.0 ye dir n)
-       (ms-fc-zig p1 a (- len zo) -1.0 ye dir n)
-       (if mid (ms-fc-zig p1 a (- mid (* 0.25 sc)) 1.0 ye dir n))
-       (setq yy (+ ye (* dir (+ mlen (* 0.1 sc)))))
-       (ms-fc-term p1 a zo 1.0 yy)
-       (ms-fc-term p1 a (- len zo) -1.0 yy)
-       (if mid (ms-fc-term p1 a (- mid (* 0.3 sc)) 1.0 yy))
-       (ms-zz-done (ms-cr-pt p1 a 0 (* sgn y))))
+         (ms-zeb-giveway (ms-cf-pt 1 yy) a (distance (ms-cf-pt 1 yy) (ms-cf-pt 2 yy)) 0.0))
+       (ms-cf-zigs 1 yy dir n 0.2 (not app))
+       (ms-cf-zigs 2 yy dir n 0.2 (not app))
+       (if mid (ms-cf-zigs 0 yy dir n 0.2 nil))
+       (ms-zz-done (ms-cf-pt 1 (* sgn y))))
      ;; dropped kerbs, then blister paving behind them
      (setq g (ms-cr-set "RampGradient" 20.0 12.0 nil) rise (ms-num "KerbHeight" 100.0) runf (* sc (/ (* rise g) 1000.0))
            lo (min 0.0 (* sgn w1)) hi (max 0.0 (* sgn w1)))
      (if (/= dk "No")
-       (progn (ms-fc-kerb p1 a 0.0 -1.0 lo hi runf) (ms-fc-kerb p1 a len 1.0 lo hi runf)))
+       (progn (ms-cf-kerb 1 lo hi runf) (ms-cf-kerb 2 lo hi runf)))
      (if (/= tk "None")
-       (progn
-         (ms-fc-tactile (ms-cr-pt p1 a (- kw) lo) (+ a (/ pi 2)) w1 tk (if rear (- rear kw) 0.0))
-         (ms-fc-tactile (ms-cr-pt p1 a (+ len kw) hi) (- a (/ pi 2)) w1 tk (if rear (- rear kw) 0.0))))
+       (progn (ms-cf-tactile 1 lo hi tk (if rear (- rear kw) 0.0))
+              (ms-cf-tactile 2 lo hi tk (if rear (- rear kw) 0.0))))
      ;; a globe at each end, on the side traffic comes from: the nearside of each
      ;; approach (16.2.3; nearside rule as in MSCrossing), or both on a one-way approach
      (T_Globe)
@@ -7155,10 +7364,10 @@
                   (progn (setq y (if (> (* sgn side) (/ (+ lo hi) 2.0)) (+ hi (* 0.35 sc)) (- lo (* 0.35 sc))))
                          (list (list 0.0 y) (list len y))))
        (ms-insert-at "T_Furniture" "Yellow Globe" nil
-                     (ms-cr-pt p1 a (if (> (car e) 0) (+ len (* 0.6 sc)) (* -0.6 sc)) (cadr e)) sc (ms-deg a) nil))
+                     (if (> (car e) 0) (polar (ms-cf-pt 2 (cadr e)) a (* 0.6 sc)) (polar (ms-cf-pt 1 (cadr e)) (+ a pi) (* 0.6 sc))) sc (ms-deg a) nil))
      (if (/= dm "No")
        (progn
-         (setq off (max (+ kw runf) (if rear rear 0.0) (* 1.4 sc)))
+         (setq off (+ (- (ms-cf-far (list 0.0 w1) sgn) len) (max (+ kw runf) (if rear rear 0.0) (* 1.4 sc))))
          (ms-cr-dim (ms-cr-pt p1 a (+ len off) 0.0) (ms-cr-pt p1 a (+ len off) (* sgn w1))
                     (ms-cr-pt p1 a (+ len off (* 1.0 sc)) 0.0))))
      (ms-cr-check "Zebra" w1)
@@ -7167,6 +7376,7 @@
      (if (> ds (* 3.001 sc)) (princ "\nThe give way lines are over 3 m from the stripes: only if necessary (TSM 6, 16.2.11)."))
      (princ (strcat "\nZig-zags: " (itoa n) " marks of 2 m on each side"
                     (if (< n 8) ", fewer than the standard 8 (TSM 6, 15.8.9)." " (TSM 6, 15.8.8).")))
+     (ms-cf-report)
      (if (= sl "One-way") (princ "\nReplace any lane lines on the approach with zig-zags as well (TSM 6, 15.8.3)."))
      (princ "\nNot for roads with an 85th percentile speed of 35 mph or more without measures to slow traffic (TSM 6, 16.1.4).")))
   (oldback))

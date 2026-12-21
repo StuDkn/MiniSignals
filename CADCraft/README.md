@@ -41,14 +41,21 @@ The Crossings tab, with dimensions and limits from the Traffic Signs Manual chap
 | Button | Command | What it does |
 |---|---|---|
 | Signal Crossing | `MSCrossing` | Studs, stop lines and widths of a pedestrian, Toucan, equestrian or parallel (Pegasus) crossing. Add zig-zags, tactile paving and signals with their own buttons. A window of pictures sets the kind, the road and stop lines, the widths and the dimensions, then you pick the points |
-| Complete Crossing | `MSFullCrossing` | Everything Signal Crossing draws, with zig-zags, blister paving and dropped kerbs at both kerbs. The kerbs are taken as straight and square to the crossing. Signals and push buttons are added with their own buttons. A window of pictures sets the kind, road, widths, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
-| Zebra Crossing | `MSZebra` | Stripes fitted to the road width, give way lines, zig-zags, a yellow globe at each end, blister paving and dropped kerbs. The kerbs are taken as straight and square to the crossing. Only the white stripes are drawn. Stripe width, road studs and the globe's layer and colour are in Settings. A window of pictures sets the width, road and give way lines, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
+| Complete Crossing | `MSFullCrossing` | Everything Signal Crossing draws, with zig-zags, blister paving and dropped kerbs at both kerbs, all following the kerbs when you select them. Signals and push buttons are added with their own buttons. A window of pictures sets the kind, road, widths, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
+| Zebra Crossing | `MSZebra` | Stripes fitted to the road width, give way lines, zig-zags, a yellow globe at each end, blister paving and dropped kerbs, all following the kerbs when you select them. Only the white stripes are drawn. Stripe width, road studs and the globe's layer and colour are in Settings. A window of pictures sets the width, road and give way lines, zig-zags, blister paving, dropped kerbs and dimensions, then you pick the points |
 | Zig-Zags | `MSZigZag` | One line of zig-zags that follows a kerb or the centre line of the road, straight or curved (a line, arc, circle, polyline or spline), drawn the same way as the crossings; on a centre line they are centred on it, and **Flip** sets which side the first mark starts on. A window of pictures sets the position, the terminal lines (far end only, or both ends) and the number of marks (fitted to the length picked, or 2 to 18). Then select the kerb or centre line and pick the start and the end (and, beside a kerb, the road side). The same window sets **Draw as** separate lines or one block; the choice is kept and the complete and zebra crossings use it too |
 | Crossing Studs | `Mstds` | A row of crossing studs centred between two points |
 | Detection Zone | `MSDetectZone` | Kerbside or on-crossing zone (the manual gives no sizes: follow the detector maker) |
 | Dropped Kerb | `MSDropKerb` | Lowered kerb, droppers and footway ramp |
 | Tactile Paving | `TactileStraight2`, `TactileStraight3`, `TactilePaving` | Blister paving: a strip two or three slabs deep, or an L shape with a stem to the back of the footway |
 | Crossing Width | `MSCrossingDim` | A dimension, checked against the limits for the crossing type |
+
+**Following the kerbs.** Signal Crossing, Complete Crossing and Zebra Crossing first ask for the kerb at each side of
+the road: a line, arc, circle, polyline or spline, straight or curved. Press Enter at the second when it is parallel to
+the first, or at the first for straight kerbs square to the crossing. The studs and stop lines stay straight and
+parallel and end on the kerbs; the zig-zags, terminal lines, dropped kerbs and blister paving run along them, and the
+centre zig-zags keep their place between them. Each mark stays 2 m long, so on a bend the lines do not end level with
+each other. Past the end of a kerb line the zig-zags carry on straight, and the command line says so.
 
 Cycle, tram and bus heads are types of the primary and secondary head; equestrian signals are
 types of the pedestrian signal. `Tools/make_crossing_blocks.py` draws them. There is no
@@ -158,12 +165,13 @@ sizes: check them against the vehicles the scheme must take.
 
 **Automatic Loops** (`MSAutoLoops`, Loops tab) places detector loops in every lane at set distances
 from the stop line, measured along the kerb, so they follow a curved kerb and turn with it. A window
-sets the loops (System D, SA, double SDE, triple SDE, MOVA or Custom), the shape (rectangular, MOVA diamond, butterfly or
+sets the loops (System D, SA, double SDE, triple SDE, MOVA or Custom), their distances, the shape (rectangular, MOVA diamond, butterfly or
 chevron), the number of lanes, the lane width and labels with an optional prefix (`A` gives `AX1`,
 `AX2`...). Then select the kerb line (a line or polyline, with arcs), pick the stop line at the kerb
 and a point upstream in the lanes: lane 1 is beside the kerb. Each loop's near edge is at its
 distance, and the label gives the name and distance as the Loop Label with Distance button does.
-The distance lists are on the Settings **Loops** page, as a name and metres each. The defaults
+The distances are a name and metres for each loop, such as `IN 100, X 40`. The window starts with those on the
+Settings **Loops** page, and a change made in it is for that group of loops only. The defaults
 are the typical layouts of DfT Traffic Advisory Leaflet 2/03, on top of System D (`X 39, Y 25, Z 12`):
 SA adds speed loops at 151 m, double SDE (85th percentile 35-45 mph) at 79 m and triple SDE (over
 45 mph) at 91 and 159 m, with MOVA `IN 100, X 40`. The actual distances depend on the approach speed

@@ -3333,8 +3333,9 @@ class TableExportWindow(tk.Toplevel):
 
 
 class AutoLoopsPicker(tk.Toplevel):
-    """Detector loops in every lane at the distances in Settings, measured along
-    the kerb from the stop line, so they follow a curved kerb."""
+    """A group of detector loops in every lane, measured along the kerb from the
+    stop line, so they follow a curved kerb. The distances start as those in
+    Settings and can be changed for the group being drawn."""
 
     SETS = [("SystemD", "System D"), ("SA", "SA, speed assessment"), ("SDE2", "Double SDE, 35-45 mph"),
             ("SDE3", "Triple SDE, over 45 mph"), ("MOVA", "MOVA"), ("Custom", "Custom")]
@@ -3355,6 +3356,7 @@ class AutoLoopsPicker(tk.Toplevel):
         names = dict(self.SETS)
         self.set = tk.StringVar(value=names.get({"SDE": "SA"}.get(last.get("set"), last.get("set")), "System D"))
         self.shape = tk.StringVar(value=dict(self.SHAPES).get(last.get("shape"), "Rectangular"))
+        self.dist = tk.StringVar(value=last.get("dist") or self.settings_dist())
         self.lanes = tk.IntVar(value=int(last.get("lanes", 1) or 1))
         self.width = tk.StringVar(value=last.get("width") or get_setting("LoopLaneWidth", "3.0"))
         self.labels = tk.BooleanVar(value=last.get("labels", "Yes") != "No")
@@ -3362,6 +3364,7 @@ class AutoLoopsPicker(tk.Toplevel):
         r = 0
         for text, w in (("Loops", ttk.Combobox(f, textvariable=self.set, values=[n for _k, n in self.SETS],
                                                state="readonly", width=24)),
+                        ("Distances (m)", ttk.Entry(f, textvariable=self.dist, width=34)),
                         ("Shape", ttk.Combobox(f, textvariable=self.shape, values=[n for _k, n in self.SHAPES],
                                                state="readonly", width=24)),
                         ("Lanes", ttk.Spinbox(f, from_=1, to=6, textvariable=self.lanes, width=5, state="readonly")),
@@ -3372,18 +3375,18 @@ class AutoLoopsPicker(tk.Toplevel):
             r += 1
         ttk.Checkbutton(f, text="Label each loop with its name and distance", variable=self.labels).grid(
             row=r, column=0, columnspan=2, sticky="w", pady=2)
-        self.dist = ttk.Label(f, style="Hint.TLabel")
-        self.dist.grid(row=r + 1, column=0, columnspan=2, sticky="w", pady=(6, 2))
-        self.set.trace_add("write", lambda *a: self.show_dist())
-        self.show_dist()
-        ttk.Label(f, text="Then select the kerb line of the approach (it can be curved), pick the stop line\n"
-                          "at the kerb and a point upstream in the lanes. Lane 1 is beside the kerb.\n"
-                          "The distances are set on the Loops page of Settings: check them against\n"
-                          "the scheme's detection design.",
-                  style="Hint.TLabel").grid(row=r + 2, column=0, columnspan=2, sticky="w", pady=4)
+        self.set.trace_add("write", lambda *a: self.set_changed())
+        ttk.Label(f, text="Distances: a name and the metres from the stop line for each loop, such as\n"
+                          "IN 100, X 40. They start as those on the Loops page of Settings; a change here\n"
+                          "is for this group only. Check them against the scheme's detection design.\n\n"
+                          "Then select the kerb line of the approach (it can be curved), pick the stop line\n"
+                          "at the kerb and a point upstream in the lanes. Lane 1 is beside the kerb.",
+                  style="Hint.TLabel").grid(row=r + 1, column=0, columnspan=2, sticky="w", pady=4)
         b = ttk.Frame(self)
         b.grid(row=1, column=0, pady=6)
         ttk.Button(b, text="Draw", command=self.ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Distances from Settings", command=lambda: self.dist.set(self.settings_dist())).pack(
+            side="left", padx=4)
         ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left", padx=4)
         self.geometry("+%d+%d" % (master.winfo_pointerx() - 40, master.winfo_pointery() + 10))
         theme_tk(self)
@@ -3392,10 +3395,29 @@ class AutoLoopsPicker(tk.Toplevel):
     def key(self, pairs, name):
         return next(k for k, n in pairs if n == name)
 
-    def show_dist(self):
-        k = self.key(self.SETS, self.set.get())
-        v = get_setting("Loops" + k, SETTINGS_DEFAULTS["Loops" + k])
-        self.dist.configure(text="Loops and metres from the stop line: " + (v or "(none set)"))
+    def settings_dist(self):
+        k = "Loops" + self.key(self.SETS, self.set.get())
+        return get_setting(k, SETTINGS_DEFAULTS[k]) or SETTINGS_DEFAULTS[k]
+
+    def set_changed(self):
+        self.dist.set(self.settings_dist())
+        mova = dict(self.SHAPES)["MOVA"]           # MOVA loops are diamonds, the others are not
+        if self.key(self.SETS, self.set.get()) == "MOVA":
+            self.shape.set(mova)
+        elif self.shape.get() == mova:
+            self.shape.set("Rectangular")
+
+    @staticmethod
+    def parse(text):
+        """[(name, metres)] from "IN 100, X 40", or None when it can't be read."""
+        out = []
+        for part in re.split(r"[,;]", text):
+            if part.strip():
+                m = re.fullmatch(r"\s*(?:([A-Za-z][A-Za-z0-9]*)\s+)?(\d+(?:\.\d+)?)\s*m?\s*", part)
+                if not m:
+                    return None
+                out.append((m.group(1) or "", m.group(2)))
+        return out or None
 
     def ok(self):
         try:
@@ -3405,8 +3427,14 @@ class AutoLoopsPicker(tk.Toplevel):
         except ValueError:
             messagebox.showwarning("Automatic Loops", "Type a lane width in metres, more than 0.", parent=self)
             return
+        loops = self.parse(self.dist.get())
+        if not loops:
+            messagebox.showwarning("Automatic Loops", "Type a name and a distance in metres for each loop, with commas "
+                                   "between them, such as IN 100, X 40.", parent=self)
+            return
         p = re.sub(r"[^A-Za-z0-9]", "", self.prefix.get())
-        r = {"set": self.key(self.SETS, self.set.get()), "shape": self.key(self.SHAPES, self.shape.get()),
+        r = {"set": self.key(self.SETS, self.set.get()),
+             "dist": ", ".join(("%s %s" % d).strip() for d in loops), "shape": self.key(self.SHAPES, self.shape.get()),
              "lanes": str(self.lanes.get()), "width": "%g" % w,
              "labels": "Yes" if self.labels.get() else "No", "prefix": p}
         self.destroy()
@@ -5678,7 +5706,8 @@ class CrossingPicker(tk.Toplevel):
 
         self.msg = ttk.Label(self, text="", foreground="#d03030")
         self.msg.grid(row=1, column=0, columnspan=2, sticky="w", padx=8)
-        ttk.Label(self, text="Then pick one edge of the crossing at one kerb, the same edge at the other kerb and the side "
+        ttk.Label(self, text="Then select the kerb at each side for the markings to follow (or press Enter for straight "
+                             "kerbs).\nPick one edge of the crossing at one kerb, the same edge at the other kerb and the side "
                              "the crossing is on;\nthen the centre line of a two-way road, or a point on the approach of a "
                              "one-way road.", style="Hint.TLabel").grid(row=2, column=0, columnspan=2, sticky="w", padx=8)
         b = ttk.Frame(self)
