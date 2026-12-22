@@ -6,7 +6,7 @@
 ;;;  Load with:   (load "/path/to/Mini_Signals/CADCraft/MiniSignals.lsp")
 ;;;  or let the Mini Signals ribbon app load it for you.
 ;;;
-;;;  *MS-ROOT* is the Mini_Signals folder (with Blocks, LineTypes, CADCraft ...).
+;;;  *MS-ROOT* is the Mini_Signals folder (with CADCraft, LineTypes, Icons ...).
 ;;;  Set it before loading if the folder lives somewhere else.
 ;;; ==========================================================================
 
@@ -581,20 +581,14 @@
   (setq name (if state (strcat base "-" state) base))
   (cond ((tblsearch "BLOCK" name) name)
         ((= cat "Generated") (ms-path (strcat "CADCraft/Blocks/Generated/" base ".dwg")))
-        (state (ms-path (strcat "CADCraft/Blocks/" cat "/" name ".dwg")))
-        ((findfile (ms-path (strcat "CADCraft/Blocks/" cat "/" base ".dwg")))
-         (ms-path (strcat "CADCraft/Blocks/" cat "/" base ".dwg")))
-        (T (ms-path (strcat "Blocks/" cat "/" base ".dwg"))))
+        (T (ms-path (strcat "CADCraft/Blocks/" cat "/" name ".dwg"))))
 )
 
 ;; The block file for cat/base/state, even when the drawing has the block
 (defun ms-blockfile (cat base state / name)
   (setq name (if state (strcat base "-" state) base))
   (cond ((= cat "Generated") (ms-path (strcat "CADCraft/Blocks/Generated/" base ".dwg")))
-        (state (ms-path (strcat "CADCraft/Blocks/" cat "/" name ".dwg")))
-        ((findfile (ms-path (strcat "CADCraft/Blocks/" cat "/" base ".dwg")))
-         (ms-path (strcat "CADCraft/Blocks/" cat "/" base ".dwg")))
-        (T (ms-path (strcat "Blocks/" cat "/" base ".dwg"))))
+        (T (ms-path (strcat "CADCraft/Blocks/" cat "/" name ".dwg"))))
 )
 
 ;; If the drawing already has this block, reload its definition from the file
@@ -5125,7 +5119,7 @@
      (setq name "MSKey-TactilePaving" f sc a (- rot 90) cx 0.0 cy 0.0 w 1.0 h 1.0)
      (ms-layer (ms-getd "TactileLayer" "MS_TactilePaving") (ms-colour "TactileColour" 1))
      ;; from the file only the first time: CADCraft asks before redefining a block
-     (command "-insert" (if (tblsearch "BLOCK" "TactilePaving") "TactilePaving" (ms-path "Blocks/T_Signals/TactilePaving.dwg"))
+     (command "-insert" (if (tblsearch "BLOCK" "TactilePaving") "TactilePaving" (ms-path "CADCraft/Blocks/T_Signals/TactilePaving.dwg"))
               (list 0.0 0.0) 1 1 0)
      (setq e (entlast) box (assoc "TactilePaving" *ms-key-box*)))
     ;; a duct is drawn at its real size, as its linetype doesn't scale with a
@@ -5457,10 +5451,12 @@
       (setq *ms-sched-n* (subst (cons n (1+ (cdr c))) c *ms-sched-n*))
       (setq *ms-sched-n* (cons (cons n 1) *ms-sched-n*)))))
 
+;; drawings in the sign folders that are not scheduled as signs
+(setq *ms-sched-notsigns* '("Cone" "Traffic Barrier" "Sign Symbolic" "Signals Out"))
 ;; the sign folder a block comes from, or nil
 (defun ms-sched-signcat (n / r)
   (foreach c *ms-sched-signs*
-    (if (and (null r) (findfile (ms-path (strcat "CADCraft/Blocks/" (car c) "/" n ".dwg"))))
+    (if (and (null r) (not (member n *ms-sched-notsigns*)) (findfile (ms-path (strcat "CADCraft/Blocks/" (car c) "/" n ".dwg"))))
       (setq r c)))
   r)
 

@@ -68,7 +68,7 @@ class CC:
         return h
 
 
-TEMPLATE = os.path.join(ROOT, "Blocks", "T_TM", "Road Works Ahead.dwg")
+TEMPLATE = os.path.join(CAD, "Blocks", "T_TM", "Road Works Ahead.dwg")
 SYMBOL = "250"            # the dark grey the other TM signs use
 WHITE = "254,254,254"
 RED = "red"

@@ -41,7 +41,7 @@ def main():
         lisp('(progn (entdel e) "ok")')
         name = base + ("-" + state if state else "")
         out.append('  ("%s" %.3f %.3f %.3f %.3f)' % (name, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0))
-    lisp('(command "-insert" (ms-path "Blocks/T_Signals/TactilePaving.dwg") (list 0 0) 1 1 0)')
+    lisp('(command "-insert" (ms-path "CADCraft/Blocks/T_Signals/TactilePaving.dwg") (list 0 0) 1 1 0)')
     (x0, y0), (x1, y1) = c.tool("inspect_drawing")["extents"]
     out.append('  ("TactilePaving" %.3f %.3f %.3f %.3f)' % ((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0))
     body = A + "\n;; (block centre-x centre-y width height), at scale 1 and rotation 0\n(setq *ms-key-box* '(\n" + \

@@ -71,7 +71,7 @@ The folder can go anywhere; nothing in it uses a fixed path. [CADCraft/README.md
 | Folder | What is in it |
 |---|---|
 | `CADCraft` | The commands (`MiniSignals.lsp`), the ribbon (`MiniSignalsRibbon.py`) and its settings |
-| `Blocks`, `Icons`, `LineTypes` | The symbols, the ribbon's button pictures and the line types |
+| `CADCraft/Blocks`, `Icons`, `LineTypes` | The symbols, the ribbon's button pictures and the line types |
 | `Frames`, `Drawings` | The drawing frames and the drawing template |
 | `StandardDetails` | Standard detail drawings: controller bases, loop boxes and loops |
 | `User Manual` | The manual, in Word and PDF |

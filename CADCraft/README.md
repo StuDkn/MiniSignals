@@ -482,7 +482,7 @@ After changing one of the symbol blocks, or adding an item to `*ms-key-sections*
 | `MiniSignals defaults.xml` | The values the Reset button on each Settings page puts back, and the Default colour in the colour picker. To make the present settings the defaults, copy `MiniSignals.xml` over it |
 | `MiniSignalsRibbon.py` | The ribbon app (Python 3 + Tk + Pillow) |
 | `ribbon.json` | Ribbon layout, first taken from `Menu/minisignalsmenu.cuix` |
-| `Blocks/` | One plain block per visibility state of each dynamic block, the staging blocks without their block-editor objects, and the blocks the DLL used to build in code (`Generated/`) |
+| `Blocks/` | One plain block per visibility state of each dynamic block, the staging blocks without their block-editor objects, and the blocks the DLL used to build in code (`Generated/`), and the original drawings that are inserted as they are. `Originals (not used)` holds the old dynamic blocks the plain ones were made from, the old zig-zags and a duplicate; no command uses them |
 | `Previews/` | Thumbnails for the type picker and the Standards dialog |
 | `osnap1.txt`... | Saved snap settings (Moss1-3), replacing the registry |
 
@@ -490,7 +490,6 @@ After changing one of the symbol blocks, or adding an item to `*ms-key-sections*
 
 | Folder | What it is |
 |---|---|
-| `../Blocks` | Original block drawings still inserted as they are (ones without a copy in `CADCraft/Blocks`) |
 | `../Icons` | Ribbon button pictures |
 | `../LineTypes` | `MiniSignals.lin` |
 | `../StandardDetails` | Drawings for the Standards button |
