@@ -14,6 +14,11 @@ is found from where the ribbon sits inside the folder.
    (relative to the folder when CADCraft is inside it). A CADCraft kept in a subfolder of
    `Mini_Signals` (for example `Mini_Signals/CADCraft-App/`) is found without setting anything.
 
+**Drawing units:** while the ribbon is open it checks the units of the drawing on show, when CADCraft
+starts and when a drawing is opened, made or switched to. If they are not set, or are not metric (CADCraft's own
+blank drawing is in inches), a window offers **Metres**, **Millimetres** or **Leave as it is**. What is already
+drawn is not scaled. Settings, Other, **Units Not Set or Not Metric** turns the check off.
+
 The ribbon loads `MiniSignals.lsp` into the current drawing the first time a button is
 pressed, and creates the `Mini_Signals_Arial` text style. To use the commands without the
 ribbon, load the Lisp yourself and type the command names (Mpri, M4-2, Msll, KeyBuild, ...):

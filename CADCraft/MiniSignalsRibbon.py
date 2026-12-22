@@ -453,6 +453,13 @@ class Runner:
     def _loop(self):
         while True:
             fn, label = self.q.get()
+            if label is None:       # a background look at CADCraft: say nothing
+                try:
+                    fn()
+                except Exception:
+                    self.bridge.close()
+                    self.bridge.p = None
+                continue
             try:
                 fn()
                 self.status(label, False)
@@ -6086,6 +6093,51 @@ class TitleBlockDialog(tk.Toplevel):
         self.on_ok(size, values)
 
 
+UNIT_NAMES = {0: "not set", 1: "inches", 2: "feet", 3: "miles", 4: "millimetres", 5: "centimetres",
+              6: "metres", 7: "kilometres", 8: "microinches", 9: "mils", 10: "yards"}
+METRIC_UNITS = (4, 5, 6)        # INSUNITS values that are left alone
+
+
+class UnitsDialog(tk.Toplevel):
+    """The open drawing's units are not set, or are not metric: buttons to set them.
+    It stays until it is answered, the units are set in CADCraft or another drawing
+    is shown, and does not take the keyboard from CADCraft."""
+
+    def __init__(self, master, drawing, title, units, entities, on_pick):
+        super().__init__(master)
+        self.withdraw()
+        self.drawing, self.units, self.on_pick = drawing, units, on_pick
+        self.title("Drawing Units")
+        self.transient(master)
+        self.attributes("-topmost", True)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", lambda: self.pick(None))
+        self.bind("<Escape>", lambda e: self.pick(None))
+        name = UNIT_NAMES.get(units, "not metric")
+        head = ("The units of %s are not set." if units == 0 else "The units of %s are " + name + ".") % title
+        ttk.Label(self, text=head, wraplength=460, justify="left").pack(anchor="w", padx=12, pady=(10, 4))
+        text = "Mini Signals sizes everything from the drawing units. Which is this drawing in?"
+        if entities:
+            text += "\nWhat is already drawn keeps its size in units; it is not scaled."
+        ttk.Label(self, text=text, style="Hint.TLabel", wraplength=460, justify="left").pack(anchor="w", padx=12)
+        f = ttk.Frame(self)
+        f.pack(padx=12, pady=10)
+        for label, value in (("Metres", 6), ("Millimetres", 4), ("Leave as it is", None)):
+            ttk.Button(f, text=label, command=lambda v=value: self.pick(v)).pack(side="left", padx=4)
+        theme_tk(self)
+        self.update_idletasks()
+        x = max(0, master.winfo_rootx() + (master.winfo_width() - self.winfo_reqwidth()) // 2)
+        y = master.winfo_rooty() + master.winfo_height() + 8
+        if y + self.winfo_reqheight() > self.winfo_screenheight():
+            y = max(0, master.winfo_rooty() - self.winfo_reqheight() - 40)
+        self.geometry("+%d+%d" % (x, y))
+        self.deiconify()
+
+    def pick(self, units):
+        self.destroy()
+        self.on_pick(self.drawing, units)
+
+
 class FramePicker(tk.Toplevel):
     """Choose which layout's drawing frame to edit."""
 
@@ -6291,7 +6343,7 @@ SETTINGS_TABS = [
         ("Ducting", 0, [("DuctLayer", "Layer", "text", ""), ("DuctColour", "Colour", "colour", "")]),
         ("Standard Details", 0, [("StandardsLayer", "Layer", "text", ""), ("StandardsColour", "Colour", "colour", ""),
                                  ("StandardsSize", "Size (%)", "text", "")]),
-        ("Nag Screens", 1, [("UnitsCheck", "Units Not Set", "check", "")]),
+        ("Nag Screens", 1, [("UnitsCheck", "Units Not Set or Not Metric", "check", "")]),
         ("Drawing Frame", 1, [("FrameLayer", "Layer", "text", ""), ("FrameColour", "Colour", "colour", "")]),
         ("Equipment Schedule", 1, [("ScheduleLayer", "Layer", "text", ""), ("ScheduleColour", "Colour", "colour", ""),
                                    ("ScheduleTextHeight", "Text Height (mm)", "text", "(Default 500, all schedules)")])]),
@@ -6717,6 +6769,73 @@ class Ribbon(tk.Tk):
             self.runner.submit(self.runner.prepare, "Connected to CADCraft. Mini Signals loaded.")
         else:
             self.status_var.set("CADCraft is not running on %s. Use the \u2630 menu to start CADCraft." % connect)
+        self.units_window = None
+        self.units_left = set()         # drawings whose units were left as they are
+        self.units_waiting = False      # a look at CADCraft is queued or running
+        self.after(1500, self.watch_units)
+
+    # --- drawing units (Settings, Other, Units Not Set) -------------------
+    UNITS_EVERY = 2000                  # ms between looks at the open drawing
+
+    def watch_units(self):
+        """Look at the drawing on show every two seconds, so the units are checked when
+        CADCraft starts and when a drawing is opened, made or switched to. Reading them
+        this way leaves the running command, the history and Enter to repeat alone."""
+        self.after(self.UNITS_EVERY, self.watch_units)
+        if self.units_waiting or not self.runner.q.empty():
+            return
+        self.units_waiting = True
+        self.runner.submit(self.read_units, None)
+
+    def read_units(self):
+        """On the runner's thread: which drawing is on show, and its units."""
+        found = None
+        try:
+            if get_setting("UnitsCheck", "False").strip().lower() == "true" and port_open(self.connect):
+                bridge = self.runner.bridge
+                docs = bridge.tool("ui_inspect")["session"]["documents"]
+                keys = [d.get("path") or d.get("title") or "" for d in docs]
+                units = int(float(bridge.lisp('(getvar "insunits")')["value"]))
+                on = next((i for i, d in enumerate(docs) if d.get("active")), None)
+                if on is not None and not docs[on].get("blockEditor"):
+                    found = (keys, keys[on], docs[on].get("title") or "this drawing",
+                             units, docs[on].get("entities") or 0)
+        finally:
+            self.after(0, lambda: self.show_units(found))
+
+    def show_units(self, found):
+        self.units_waiting = False
+        w = self.units_window if self.units_window and self.units_window.winfo_exists() else None
+        if not found:                       # switched off, or CADCraft is closed
+            self.units_left.clear()
+            if w:
+                w.destroy()
+            return
+        keys, drawing, title, units, entities = found
+        self.units_left &= set(keys)        # a drawing that is closed and opened again is asked about again
+        ask = units not in METRIC_UNITS and drawing not in self.units_left
+        if w and ask and (w.drawing, w.units) == (drawing, units):
+            return
+        if w:
+            w.destroy()
+        self.units_window = UnitsDialog(self, drawing, title, units, entities, self.set_units) if ask else None
+
+    def set_units(self, drawing, units):
+        """The answer to the units window: INSUNITS 6 or 4, or None to leave them."""
+        self.units_window = None
+        self.units_left.add(drawing)        # not asked again while this is on its way
+        if units is None:
+            return
+
+        def job():
+            bridge = self.runner.bridge
+            docs = bridge.tool("ui_inspect")["session"]["documents"]
+            if not any(d.get("active") and drawing == (d.get("path") or d.get("title")) for d in docs):
+                self.after(0, lambda: self.units_left.discard(drawing))
+                raise RuntimeError("Another drawing is on show now, so the units were not changed")
+            bridge.lisp('(setvar "insunits" %d)' % units)
+            self.after(0, lambda: self.units_left.discard(drawing))
+        self.runner.submit(job, "Drawing units set to " + UNIT_NAMES[units])
 
     # --- CADCraft program -----------------------------------------------
     def cadcraft_path(self):
