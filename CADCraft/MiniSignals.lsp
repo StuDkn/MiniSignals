@@ -100,12 +100,6 @@
 (defun ReturnDuctLayer () (ms-getd "DuctLayer" "MS_Ducting"))
 (defun ReturnDuctColour () (ms-colour "DuctColour" 3))
 (defun ReturnLoopLineWidth () (* (/ (ms-num "LoopLineWidth" 50.0) 1000.0) (ms-scale)))
-(defun ReturnMS (key)
-  (cond ((wcmatch (strcase key) "*COLOUR*") (itoa (ms-colour key 7)))
-        ((= (strcase key) "DUCTSIZE") (rtos (* 0.1 (ms-scale))))
-        ((= (strcase key) "SCALE") (rtos (ms-scale)))
-        (T (ms-getd key "")))
-)
 
 ;;; --------------------------------------------------------------------------
 ;;;  General sub routines (save / restore the drawing state)
@@ -2353,15 +2347,6 @@
     (setq out (cons (list (cadr h1) (caddr h1) (cadr h2) (caddr h2)) out))
     (setq sorted (cddr sorted)))
   (reverse out))
-
-(defun ms-dist-to-piece (p pc / a b l t1)
-  (setq a (car pc) b (caddr pc) l (distance a b))
-  (if (< l 1e-9) (distance p a)
-    (progn
-      (setq t1 (/ (+ (* (- (car p) (car a)) (- (car b) (car a))) (* (- (cadr p) (cadr a)) (- (cadr b) (cadr a))))
-                  (* l l)))
-      (setq t1 (max 0.0 (min 1.0 t1)))
-      (distance p (list (+ (car a) (* t1 (- (car b) (car a)))) (+ (cadr a) (* t1 (- (cadr b) (cadr a)))))))))
 
 ;; The middle of the area: the points halfway between the two lines, taken at
 ;; the same fraction of each line's length.

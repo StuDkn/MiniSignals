@@ -11,7 +11,7 @@ CADCraft/ms-check.csv
 CADCraft/ms-schedule.scr
 CADCraft/ms-table.csv
 CADCraft/ms-tags.csv
-CADCraft/osnap1.txt
+CADCraft/osnap*.txt
 
 # Python's compiled copies
 __pycache__/
