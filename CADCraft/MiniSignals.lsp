@@ -2660,75 +2660,19 @@
       (list (polar (ms-2d spt1) ang off) ang len scale)))
 )
 
-(defun C:Msll (/ in spt0 ang len scale pt1 pt2 pt3 pt4)
+;; each button draws the outline that Automatic Loops does (ms-al-shape)
+(defun ms-loop-draw (kind / in)
   (oldstuff) (T_Loops)
   (if (setq in (ms-loop-input))
-    (progn
-      (setq spt0 (car in) ang (cadr in) len (caddr in) scale (cadddr in))
-      (setq pt1 (polar spt0 (+ ang (degrad 90)) (* scale 0.5)))
-      (setq pt2 (polar spt0 (+ ang (degrad 90)) (- len (* scale 0.5))))
-      (setq pt3 (polar pt2 ang (* scale 1.5)))
-      (setq pt4 (polar pt3 (- ang (/ pi 2.0)) (- len (* scale 1.0))))
-      (ms-pline (list pt1 pt2 pt3 pt4) Loop_Width T)))
+    (ms-pline (ms-al-shape kind (car in) (cadr in) (caddr in) (cadddr in)) Loop_Width T))
   (oldback)
 )
-
-(defun C:Mchvn (/ in spt0 ang len scale h pt1 pt2 pt3 pt4)
-  (oldstuff) (T_Loops)
-  (if (setq in (ms-loop-input))
-    (progn
-      (setq spt0 (car in) ang (cadr in) len (caddr in) scale (cadddr in))
-      (setq h (/ (- len scale) (cos (/ pi 4))))
-      (setq pt1 (polar spt0 (+ ang (/ pi 2.0)) (* scale 0.5)))
-      (setq pt2 (polar pt1 ang (* scale 1.1)))
-      (setq pt3 (polar pt2 (+ ang (- (/ pi 2) (/ pi 4))) h))
-      (setq pt4 (polar pt3 (+ ang pi) (* scale 1.1)))
-      (ms-pline (list pt1 pt2 pt3 pt4) Loop_Width T)))
-  (oldback)
-)
-
-(defun C:Mchvo (/ in spt0 ang len scale h pt1 pt2 pt3 pt4)
-  (oldstuff) (T_Loops)
-  (if (setq in (ms-loop-input))
-    (progn
-      (setq spt0 (car in) ang (cadr in) len (caddr in) scale (cadddr in))
-      (setq h (/ (- len scale) (cos (/ pi 4))))
-      (setq pt1 (polar spt0 (+ ang (/ pi 2.0)) (- len (* scale 0.5))))
-      (setq pt2 (polar pt1 ang (* scale 1.1)))
-      (setq pt3 (polar pt2 (- ang (- (/ pi 2) (/ pi 4))) h))
-      (setq pt4 (polar pt3 (+ ang pi) (* scale 1.1)))
-      (ms-pline (list pt1 pt2 pt3 pt4) Loop_Width T)))
-  (oldback)
-)
-
-(defun C:Mova (/ in spt0 ang len scale pt1 pt2 pt3 pt4 pt5)
-  (oldstuff) (T_Loops)
-  (if (setq in (ms-loop-input))
-    (progn
-      (setq spt0 (car in) ang (cadr in) len (caddr in) scale (cadddr in))
-      (setq pt1 (polar spt0 (+ ang (/ pi 2.0)) (* scale 0.5)))
-      (setq pt2 (polar spt0 (+ ang (/ pi 2.0)) (/ len 2)))
-      (setq pt3 (polar spt0 (+ ang (/ pi 2.0)) (- len (* scale 0.5))))
-      (setq pt4 (polar pt2 (+ ang pi) (* scale 0.85)))
-      (setq pt5 (polar pt2 ang (* scale 0.85)))
-      (ms-pline (list pt1 pt4 pt3 pt5) Loop_Width T)))
-  (oldback)
-)
-
-(defun ms-butterfly (rev / in spt0 ang len scale pt1 pt2 pt3 pt4)
-  (oldstuff) (T_Loops)
-  (if (setq in (ms-loop-input))
-    (progn
-      (setq spt0 (car in) ang (cadr in) len (caddr in) scale (cadddr in))
-      (setq pt1 (polar spt0 (+ ang (degrad 90)) (* scale 0.5)))
-      (setq pt2 (polar spt0 (+ ang (degrad 90)) (- len (* scale 0.5))))
-      (setq pt3 (polar pt2 ang (* scale 2)))
-      (setq pt4 (polar pt3 (- ang (/ pi 2.0)) (- len (* scale 1.0))))
-      (ms-pline (if rev (list pt1 pt3 pt4 pt2) (list pt1 pt3 pt2 pt4)) Loop_Width T)))
-  (oldback)
-)
-(defun C:Mbutterfly () (ms-butterfly nil))
-(defun C:MbutterflyRev () (ms-butterfly T))
+(defun C:Msll () (ms-loop-draw "Rectangular"))
+(defun C:Mchvn () (ms-loop-draw "ChevronN"))
+(defun C:Mchvo () (ms-loop-draw "ChevronO"))
+(defun C:Mova () (ms-loop-draw "MOVA"))
+(defun C:Mbutterfly () (ms-loop-draw "Butterfly"))
+(defun C:MbutterflyRev () (ms-loop-draw "ButterflyRev"))
 
 ;;; ==========================================================================
 ;;;  MSAutoLoops: detector loops in every lane at set distances from the stop
@@ -2792,37 +2736,36 @@
         (if (<= c (+ l 1e-9)) (setq done T u (+ i (if (> l 1e-12) (/ c l) 0.0))) (setq c (- c l) i (1+ i))))
       u)))
 
-;; the outline of a loop: as the Loops tab draws them, with its near edge
-;; corner at p0, ang along the lane (away from the stop line), across the lane
-;; towards ang + 90 degrees, w wide
-(defun ms-al-shape (kind p0 ang w sc / h p1 p2 p3 p4 p5)
+;; how far a loop is from the near side and the off side of its lane, on every
+;; loop in StandardDetails
+(setq *ms-loop-near* 0.3 *ms-loop-off* 0.5)
+;; the outline of a loop, sized as the standard details. p0 is the near side of
+;; the lane at the loop's distance from the stop line, ang along the lane (away
+;; from the stop line), the off side towards ang + 90 degrees, w the lane's
+;; width. The distance is to the near edge, or to the centre of a MOVA diamond.
+(defun ms-al-shape (kind p0 ang w sc / x a b h p1 p2 p3 p4)
+  (setq x (+ ang (/ pi 2)) a (* sc *ms-loop-near*) b (- w (* sc *ms-loop-off*)) h (/ (- b a) (cos (/ pi 4)))
+        p1 (polar p0 x a) p2 (polar p0 x b))
   (cond
     ((= kind "MOVA")
-     (setq p0 (polar p0 ang (* sc 0.85))         ; the diamond's near point is on the distance
-           p1 (polar p0 (+ ang (/ pi 2)) (* sc 0.5)) p2 (polar p0 (+ ang (/ pi 2)) (/ w 2))
-           p3 (polar p0 (+ ang (/ pi 2)) (- w (* sc 0.5)))
-           p4 (polar p2 (+ ang pi) (* sc 0.85)) p5 (polar p2 ang (* sc 0.85)))
-     (list p1 p4 p3 p5))
-    ((member kind '("ChevronN" "ChevronO"))
-     (setq h (/ (- w sc) (cos (/ pi 4))))
-     (if (= kind "ChevronN")
-       (setq p1 (polar p0 (+ ang (/ pi 2)) (* sc 0.5)) p2 (polar p1 ang (* sc 1.1))
-             p3 (polar p2 (+ ang (/ pi 4)) h))
-       (setq p1 (polar p0 (+ ang (/ pi 2)) (- w (* sc 0.5))) p2 (polar p1 ang (* sc 1.1))
-             p3 (polar p2 (- ang (/ pi 4)) h)))
+     (setq p3 (polar p0 x (/ (+ a b) 2)))
+     (list p1 (polar p3 (+ ang pi) (* sc 0.85)) p2 (polar p3 ang (* sc 0.85))))
+    ((= kind "ChevronN")
+     (setq p2 (polar p1 ang (* sc 1.1)) p3 (polar p2 (+ ang (/ pi 4)) h))
      (list p1 p2 p3 (polar p3 (+ ang pi) (* sc 1.1))))
-    ((= kind "Butterfly")
-     (setq p1 (polar p0 (+ ang (/ pi 2)) (* sc 0.5)) p2 (polar p0 (+ ang (/ pi 2)) (- w (* sc 0.5)))
-           p3 (polar p2 ang (* sc 2)) p4 (polar p3 (- ang (/ pi 2)) (- w sc)))
-     (list p1 p3 p2 p4))
-    (T                                         ; rectangular
-     (setq p1 (polar p0 (+ ang (/ pi 2)) (* sc 0.5)) p2 (polar p0 (+ ang (/ pi 2)) (- w (* sc 0.5)))
-           p3 (polar p2 ang (* sc 1.5)) p4 (polar p3 (- ang (/ pi 2)) (- w sc)))
-     (list p1 p2 p3 p4))))
-;; how far a loop reaches along the lane beyond its near edge
+    ((= kind "ChevronO")
+     (setq p1 (polar p2 ang (* sc 1.1)) p3 (polar p1 (- ang (/ pi 4)) h))
+     (list p2 p1 p3 (polar p3 (+ ang pi) (* sc 1.1))))
+    (T
+     (setq h (if (wcmatch kind "Butterfly*") (* sc 2.0) sc)      ; a rectangle is 1.0 m
+           p3 (polar p2 ang h) p4 (polar p1 ang h))
+     (cond ((= kind "Butterfly") (list p1 p3 p2 p4))
+           ((= kind "ButterflyRev") (list p1 p3 p4 p2))
+           (T (list p1 p2 p3 p4))))))
+;; how far a loop reaches along the lane beyond its distance
 (defun ms-al-depth (kind sc)
-  (cond ((= kind "MOVA") (* 1.7 sc)) ((= kind "Butterfly") (* 2.0 sc))
-        ((member kind '("ChevronN" "ChevronO")) (* 3.0 sc)) (T (* 1.5 sc))))
+  (cond ((= kind "MOVA") (* 0.85 sc)) ((= kind "Butterfly") (* 2.0 sc))
+        ((member kind '("ChevronN" "ChevronO")) (* 3.0 sc)) (T sc)))
 
 (defun ms-al-opt (key def / v) (if (setq v (cdr (assoc key *ms-al-o*))) v def))
 
@@ -2885,7 +2828,8 @@
                    ;; a speed pair (TAL 2/03, the Speed Discrimination detail): two loops
                    ;; pd deep, upstream edges psp apart, the nearer one's at the distance;
                    ;; one polyline, joined along the kerb side, so it counts as one loop
-                   (setq i0 (+ (* k w) (* sc (if (= k 0) 0.5 0.3))) i1 (- (* (1+ k) w) (* sc 0.3)))
+                   (setq i0 (+ (* k w) (* sc (if (= dir side) *ms-loop-near* *ms-loop-off*)))
+                         i1 (- (* (1+ k) w) (* sc (if (= dir side) *ms-loop-off* *ms-loop-near*))))
                    (ms-pline (list (ms-al-pt segs c0 dir side (- d pd) i0) (ms-al-pt segs c0 dir side (- d pd) i1)
                                    (ms-al-pt segs c0 dir side d i1) (ms-al-pt segs c0 dir side d i0)
                                    (ms-al-pt segs c0 dir side (- (+ d psp) pd) i0) (ms-al-pt segs c0 dir side (- (+ d psp) pd) i1)
@@ -5445,17 +5389,27 @@
       (setq r c)))
   r)
 
-;; the shape of a closed four-sided loop
-(defun ms-loop-kind (pts / a b c d s1 s2 s3 s4 sq)
+;; the corners of a loop, or nil for a loop's tail: a loop is closed, or drawn
+;; with its two ends together
+(defun ms-loop-pts (e / d pts)
+  (setq d (entget e) pts (ms-pline-pts e))
+  (cond
+    ((and (> (length pts) 3) (equal (car pts) (last pts) (* 0.01 (ms-scale)))) (reverse (cdr (reverse pts))))
+    ((= 1 (logand 1 (cdr (assoc 70 d)))) pts)))
+;; the shape of a closed four-sided loop, with some give for one traced from a
+;; survey. A square one is a MOVA diamond if it is 1.7 m corner to corner.
+(defun ms-loop-kind (pts / a b c d s1 s2 s3 s4 sq box m)
   (setq a (nth 0 pts) b (nth 1 pts) c (nth 2 pts) d (nth 3 pts))
   (setq s1 (distance a b) s2 (distance b c) s3 (distance c d) s4 (distance d a))
   (defun sq (p q r / x1 y1 x2 y2)       ; is the corner at q square?
     (setq x1 (- (car p) (car q)) y1 (- (cadr p) (cadr q)) x2 (- (car r) (car q)) y2 (- (cadr r) (cadr q)))
-    (< (abs (+ (* x1 x2) (* y1 y2))) (* 0.02 (distance p q) (distance r q))))
+    (< (abs (+ (* x1 x2) (* y1 y2))) (* 0.09 (distance p q) (distance r q))))     ; within 5 degrees
+  (setq box (and (sq d a b) (sq a b c) (sq b c d)) m (* 1.7 (ms-scale)))
   (cond
     ((or (inters a b c d T) (inters b c d a T)) "Butterfly loop")
-    ((and (sq d a b) (sq a b c) (sq b c d)) "Rectangular loop")
-    ((and (equal s1 s2 (* 0.02 s1)) (equal s2 s3 (* 0.02 s1)) (equal s3 s4 (* 0.02 s1))) "MOVA loop")
+    ((and (equal s1 s2 (* 0.04 s1)) (equal s2 s3 (* 0.04 s1)) (equal s3 s4 (* 0.04 s1))
+          (or (not box) (equal (distance a c) m (* 0.03 m)) (equal (distance b d) m (* 0.03 m)))) "MOVA loop")
+    (box "Rectangular loop")
     (T "Chevron loop")))
 
 ;; rows: (section order item type qty unit)
@@ -5495,18 +5449,19 @@
                            (cdr dc) "m") rows)))
   (if (> tot 0)
     (setq rows (cons (list "Ducting" 21 "Total duct (each way counted)" "" tot "m") rows)))
-  ;; loops, by shape
+  ;; loops, by shape; their tails are not loops
   (if (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE") (cons 8 (ReturnLoopLayer)))))
     (progn (setq i 0)
       (repeat (sslength ss)
-        (setq e (ssname ss i) d (entget e) i (1+ i) pts (ms-pline-pts e))
-        (setq k (cond ((/= 1 (logand 1 (cdr (assoc 70 d)))) "Loop (other shape)")
+        (setq pts (ms-loop-pts (ssname ss i)) i (1+ i))
+        (setq k (cond ((null pts) nil)
                       ((= (length pts) 4) (ms-loop-kind pts))
                       ((= (length pts) 8) "Speed loop pair (SA/SD)")
                       (T "Loop (other shape)")))
-        (if (setq c (assoc k loops))
-          (setq loops (subst (cons k (1+ (cdr c))) c loops))
-          (setq loops (cons (cons k 1) loops))))))
+        (if k
+          (if (setq c (assoc k loops))
+            (setq loops (subst (cons k (1+ (cdr c))) c loops))
+            (setq loops (cons (cons k 1) loops)))))))
   (foreach lc loops (setq rows (cons (list "Detector loops" 10 (car lc) "" (cdr lc) "No.") rows)))
   ;; in section order, then by order, item and type
   (vl-sort rows
@@ -7385,6 +7340,7 @@
   (setq tw (- (* 0.9 1.3 h (+ 3 (strlen title))) (apply '+ ws)))   ; room for the title
   (if (> tw 0) (setq ws (append (reverse (cdr (reverse ws))) (list (+ (last ws) tw)))))
   (if *ms-tab-widths* (setq ws *ms-tab-widths*))
+  (setq *ms-tab-w* (apply '+ ws))          ; for what goes under the table
   (ms-layer lay col)
   (setq e0 (entlast))
   (ms-run-script
@@ -7974,6 +7930,221 @@
   (princ))
 
 ;;; ==========================================================================
+;;;  Loop table (MSLoopTable): a row for each loop label, with its distance from
+;;;  the stop line, the loop's shape and its width along the lane. The distances
+;;;  from the near side and off side are asked for, as the lane's edges can't be
+;;;  read from a survey, and can be typed over in the table: MSUpdateTable keeps
+;;;  them, the widths and the notes.
+;;; ==========================================================================
+(setq *ms-lp-heads* '("Loop" "Stop line" "Near side A" "Off side B" "Width C" "Type" "Notes"))
+;; the text of an MTEXT without its format codes, a new line as a space
+(defun ms-lp-plain (s / i c n out)
+  (setq i 1 out "")
+  (while (<= i (strlen s))
+    (setq c (substr s i 1) n (substr s (1+ i) 1))
+    (cond
+      ((or (= c "{") (= c "}")))
+      ((/= c "\\") (setq out (strcat out c)))
+      ((= n "P") (setq out (strcat out " ") i (1+ i)))
+      ((member n '("\\" "{" "}")) (setq out (strcat out n) i (1+ i)))
+      ((member n '("L" "l" "O" "o" "K" "k" "~")) (setq i (1+ i)))
+      (T (while (and (<= i (strlen s)) (/= (substr s i 1) ";")) (setq i (1+ i)))))
+    (setq i (1+ i)))
+  (vl-string-trim " " out))
+;; "AIN1 @77m" -> ("AIN1" "77"); no distance: ("AIN1" "")
+(defun ms-lp-read (s / k d i)
+  (setq s (ms-lp-plain s) k (vl-string-search "@" s) d "" i 1)
+  (if k
+    (progn
+      (setq d (vl-string-trim " " (substr s (+ k 2))))
+      (while (wcmatch (substr d i 1) "#,`.") (setq i (1+ i)))
+      (setq d (substr d 1 (1- i)) s (vl-string-trim " " (substr s 1 k)))))
+  (list s d))
+;; the loop's width along the lane, as text: of its measurements, the one
+;; nearest the width that Mini Signals draws that shape
+(defun ms-lp-width (pts kind sc / l want a b c d best)
+  (if (= (length pts) 8)
+    (ms-al-num (/ (distance (nth 1 pts) (nth 2 pts)) sc))
+    (if (/= (length pts) 4) ""
+      (progn
+        (setq a (nth 0 pts) b (nth 1 pts) c (nth 2 pts) d (nth 3 pts))
+        (cond
+          ((= kind "MOVA loop") (setq want 1.7 l (list (distance a c) (distance b d))))
+          ((= kind "Butterfly loop") (setq want 2.0 l (list (distance a b) (distance b c) (distance c d) (distance d a) (distance a c) (distance b d))))
+          (T (setq want (if (= kind "Chevron loop") 1.1 1.25)     ; a rectangle is 1.0, or 1.5 from before the standard details were followed
+                   l (list (/ (+ (distance a b) (distance c d)) 2) (/ (+ (distance b c) (distance d a)) 2)))))
+        (foreach x l
+          (setq x (/ x sc))
+          (if (or (null best) (< (abs (- x want)) (abs (- best want)))) (setq best x)))
+        (ms-al-num best)))))
+;; the number a name ends in, or nil
+(defun ms-lp-num (s / i)
+  (setq i (strlen s))
+  (while (and (> i 0) (wcmatch (substr s i 1) "#")) (setq i (1- i)))
+  (if (< i (strlen s)) (atoi (substr s (1+ i)))))
+;; (rows notes loops): a row is the text of each column. old: the rows of the
+;; table being updated; a and b: the distances for a new one
+(defun ms-lp-rows (old a b / sc ss i d lbs lab pts kind got none rows notes n nums r o w c types txt miss)
+  (setq sc (ms-scale) n 0)
+  (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "TEXT,MTEXT") (cons 8 (ReturnLableLayer))))))
+    (progn (setq i 0)
+      (repeat (sslength ss)
+        (setq d (entget (ssname ss i)) i (1+ i)
+              lbs (cons (list i (ms-2d (cdr (assoc 10 d))) (ms-lp-read (cdr (assoc 1 d)))) lbs)))))
+  (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "LWPOLYLINE") (cons 8 (ReturnLoopLayer))))))
+    (progn (setq i 0)
+      (repeat (sslength ss)
+        (setq pts (ms-loop-pts (ssname ss i)) i (1+ i))       ; nil for a tail
+        (if pts
+          (progn
+            (setq n (1+ n) kind (cond ((= (length pts) 4) (ms-loop-kind pts)) ((= (length pts) 8) "Speed loop pair (SA/SD)") (T "Other shape"))
+                  lab nil d nil)
+            ;; the label nearest any corner, as the drawing check has it
+            (foreach v pts
+              (if (setq o (ms-nearest v lbs (* 5.0 sc)))
+                (if (or (null d) (< (distance v (cadr o)) d)) (setq lab o d (distance v (cadr o))))))
+            (setq w (list kind (ms-lp-width pts kind sc)))
+            (if lab
+              (setq got (if (setq o (assoc lab got)) (subst (append o (list w)) o got) (cons (list lab w) got)))
+              (setq none (cons w none))))))))
+  (foreach l lbs
+    (if (and (/= (car (caddr l)) "") (not (assoc l got)))
+      (setq notes (cons (strcat "The label " (car (caddr l)) " has no loop near it.") notes))))
+  ;; in the order of the detector numbers, if every loop has one of its own
+  (setq nums (mapcar '(lambda (g) (ms-lp-num (car (caddr (car g))))) got) o T)
+  (while nums (if (or (null (car nums)) (member (car nums) (cdr nums))) (setq o nil)) (setq nums (cdr nums)))
+  (setq got (vl-sort got (if o
+                           '(lambda (x y) (< (ms-lp-num (car (caddr (car x)))) (ms-lp-num (car (caddr (car y))))))
+                           '(lambda (x y) (ms-tag< (car (caddr (car x))) (car (caddr (car y))))))))
+  (setq got (append got (mapcar '(lambda (w) (list '(0 nil ("?" "")) w)) (reverse none))))
+  (if none (setq notes (cons (strcat (itoa (length none)) " loop(s) have no label within " (ms-cr-m (* 5.0 sc)) ": shown as ?.") notes)))
+  (foreach g got
+    (setq lab (caddr (car g)) types nil)
+    (foreach w (cdr g)
+      (setq txt (if (wcmatch (car w) "* loop") (substr (car w) 1 (- (strlen (car w)) 5)) (car w)))
+      (setq types (if (setq o (assoc txt types)) (subst (cons txt (1+ (cdr o))) o types) (append types (list (cons txt 1))))))
+    (setq txt (ms-tab-join (mapcar '(lambda (x) (strcat (if (> (cdr x) 1) (strcat (itoa (cdr x)) " x ") "") (car x))) types) ", ")
+          w (cadr (cadr g)) o (if (/= (car lab) "?") (assoc (car lab) old)))
+    (setq r (if o
+              (list (car lab) (if (= (cadr lab) "") (ms-lp-cell o 1) (cadr lab)) (ms-lp-cell o 2) (ms-lp-cell o 3)
+                    (if (= (setq c (ms-lp-cell o 4)) "") w c) txt (ms-lp-cell o 6))
+              (list (car lab) (cadr lab) a b w txt "")))
+    (if (= (cadr r) "") (setq miss (cons (car lab) miss)))
+    (if (and (/= w "") (> (abs (- (atof (nth 4 r)) (atof w))) 0.1))
+      (setq notes (cons (strcat (car lab) ": the table says " (nth 4 r) " m wide, but the loop is drawn " w " m wide.") notes)))
+    (setq rows (cons r rows)))
+  (if miss (setq notes (cons (strcat "No distance on the label of: " (ms-tab-join (reverse miss) ", ") ".") notes)))
+  (list (reverse rows) (reverse notes) n))
+(defun ms-lp-cell (r i) (if (nth i r) (vl-string-trim " " (nth i r)) ""))
+
+(defun ms-lp-layer () (ms-getd "LoopTableLayer" "MS_Loop_Table"))
+(defun ms-lp-place (r pt)
+  (ms-tab-make pt (ms-tab-height) (ms-lp-layer) (ms-colour "LoopTableColour" 7)
+               "LOOP TABLE (DISTANCES IN METRES)" *ms-lp-heads* (mapcar '(lambda (x) (cons "Item" x)) (car r)) "Mini_Signals_Loops")
+  (princ (strcat "\nLoop table: " (itoa (length (car r))) " rows, " (itoa (caddr r)) " loops."))
+  (foreach n (cadr r) (princ (strcat "\nCHECK: " n)))
+  (ms-tab-csv "Loop Table" (cons *ms-lp-heads* (car r))))
+;; The standard details that can go under the table: option, file and block name,
+;; and how far it reaches left, right and down from its insertion point (up is 10.4)
+(setq *ms-lp-details* '(("MOVA" "Loop - MOVA" 18.3 13.0 44.9) ("Stopline" "Loop - Stop Line" 12.4 15.1 34.9)))
+(defun ms-lp-inserts (/ ss i e l d p out xs ys)       ; the details with the last table, and their box
+  (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "INSERT,LWPOLYLINE") (cons 8 (ms-lp-layer))))))
+    (progn (setq i 0)
+      (repeat (sslength ss)
+        (setq e (ssname ss i) i (1+ i) d (entget e))
+        (if (= (cdr (assoc 0 d)) "INSERT")
+          (if (vl-some '(lambda (x) (= (strcase (cadr x)) (strcase (cdr (assoc 2 d))))) *ms-lp-details*)
+            (setq out (cons e out) p (cons (cdr (assoc 10 d)) p)))
+          (setq l (cons e l))))))
+  (foreach e l                               ; the box is the rectangle round a detail
+    (setq d (ms-pline-pts e) xs (mapcar 'car d) ys (mapcar 'cadr d))
+    (if (and (= (length d) 4)
+             (vl-some '(lambda (q) (and (< (apply 'min xs) (car q) (apply 'max xs)) (< (apply 'min ys) (cadr q) (apply 'max ys)))) p))
+      (setq out (cons e out))))
+  out)
+(defun ms-lp-table (/ ss)                   ; the last table: ssget can't look for a table by its layer
+  (if (tblsearch "LAYER" (ms-lp-layer))
+    (progn
+      (ms-run-script (list "select {\"clear\":true}" (strcat "qselect {\"type\":\"Table\",\"layer\":" (ms-json (ms-lp-layer)) "}")))
+      (setq ss (ssget "_I"))
+      (ms-run-script (list "select {\"clear\":true}"))
+      (if ss (ssname ss 0)))))
+;; the height of a table of n loops, each on one line
+(defun ms-lp-height (n) (* (ms-tab-height) (+ (/ 44.0 15.0) 2.0 (* 2.0 n))))
+;; the details in show, side by side in a box joined to the bottom of a table of
+;; n rows and tw wide; returns them and the box
+(defun ms-lp-place-details (show pt n tw / h k g x y w f l dn out)
+  (setq h (ms-tab-height) k (* (ms-scale) (/ (ms-num "LoopDetailSize" 35.0) 100.0)) g (* 2.0 h)
+        y (- (cadr pt) (ms-lp-height n)) w (- g) dn 0.0)
+  (foreach d *ms-lp-details*
+    (if (member (car d) show)
+      (progn
+        (setq f (ms-path (strcat "StandardDetails/" (cadr d) ".dwg")))
+        (if (or (tblsearch "BLOCK" (cadr d)) (findfile f))
+          (setq l (append l (list (cons (if (tblsearch "BLOCK" (cadr d)) (cadr d) f) d)))
+                w (+ w g (* k (+ (nth 2 d) (nth 3 d)))) dn (max dn (* k (nth 4 d))))
+          (princ (strcat "\nCHECK: the standard detail " (cadr d) " is missing from StandardDetails."))))))
+  (if l
+    (progn
+      (setq tw (max tw (+ w g g)) x (+ (car pt) (/ (- tw w) 2.0)) f (- y g (* 10.4 k)))
+      (ms-layer (ms-lp-layer) (ms-colour "LoopTableColour" 7))
+      (setvar "attreq" 0)
+      (foreach d l
+        (setq x (+ x (* k (nth 3 d))))
+        (command "-insert" (car d) (list x f) k k 0)
+        (setq out (cons (entlast) out) x (+ x (* k (nth 4 d)) g)))
+      (setq x (car pt) dn (- f dn g)
+            out (cons (ms-pline (list (list x y) (list (+ x tw) y) (list (+ x tw) dn) (list x dn)) 0.0 T) out))))
+  out)
+(defun ms-lp-opt (key) (cdr (assoc key *ms-lp-o*)))
+(defun c:MSLoopTable (/ r a b pt tbl keep show d ents)
+  (oldstuff) (ms-textstyle) (ms-abs-angles)
+  (setq *ms-lp-o* *MS-LP-OPTS* *MS-LP-OPTS* nil r (ms-lp-rows nil "" ""))
+  (if (null (car r))
+    (princ "\nNo loops on the drawing.")
+    (progn
+      (setvar "osmode" 0)
+      (setq tbl (ms-lp-table))
+      (if *ms-lp-o*                          ; from the window
+        (setq show (append (if (= (ms-lp-opt "mova") "Yes") '("MOVA")) (if (= (ms-lp-opt "stopline") "Yes") '("Stopline")))
+              keep (and tbl (= (ms-lp-opt "keep") "Yes")) a (ms-lp-opt "a") b (ms-lp-opt "b"))
+        (progn
+          (initget "Both MOVA Stopline None")
+          (setq show (getkword "\nStandard details to show under the table [Both/MOVA/Stopline/None] <Both>: "))
+          (setq show (cond ((or (null show) (= show "Both")) '("MOVA" "Stopline")) ((= show "None") nil) (T (list show))))
+          (if tbl
+            (progn (initget "Yes No")
+                   (setq keep (/= "No" (getkword "\nKeep the A, B, width and notes typed in the old table [Yes/No] <Yes>: ")))))
+          (if (not keep)
+            (setq a (ms-lp-ask "near side to the loops (A)" "0.3") b (ms-lp-ask "off side to the loops (B)" "0.5")))))
+      (if (setq pt (getpoint "\nTop left corner of the loop table (it replaces the old one): "))
+        (progn
+          (setq pt (ms-2d pt))
+          (if keep (setq d (ms-up-read tbl)))
+          (setq r (if d (ms-lp-rows (cddr (nth 5 d)) (if a a "") (if b b "")) (ms-lp-rows nil (if a a "") (if b b ""))))
+          (foreach e (ms-lp-inserts) (entdel e))
+          (ms-tab-erase (ms-lp-layer))
+          (ms-lp-place r pt)
+          (setq tbl (entlast) tbl (if (= (cdr (assoc 0 (entget tbl))) "") tbl)      ; a table has no type in Lisp
+                ents (ms-lp-place-details show pt (length (car r)) *ms-tab-w*))
+          ;; one group, so the table, its details and their box move together
+          (if (and tbl ents)
+            (ms-run-script
+              (list (strcat "group {\"handles\":[" (ms-tab-join (mapcar '(lambda (e) (ms-json (ms-ent-handle e))) (cons tbl ents)) ",") "]}")
+                    "select {\"clear\":true}")))))))
+  (oldback)
+  (princ))
+(defun ms-lp-ask (what def / s)
+  (setq s (getstring (strcat "\nDistance from the " what " in metres, or - for blank <" def " as the standard details>: ")))
+  (cond ((= s "") def) ((= s "-") "") (T s)))
+;; MSUpdateTable: the details keep their place under a table that has gained or lost rows
+(defun ms-lp-shift (rows / dy)
+  (setq dy (- (ms-lp-height rows) (ms-lp-height (- (cadr *ms-tab-into*) 2))))
+  (if (not (equal dy 0.0 1e-6))
+    (foreach e (ms-lp-inserts)
+      (entmod (mapcar '(lambda (x) (if (= (car x) 10) (append (list 10 (cadr x) (- (caddr x) dy)) (cdddr x)) x)) (entget e))))))
+
+;;; ==========================================================================
 ;;;  Drawing check: the problems Mini Signals can find, written to
 ;;;  CADCraft/ms-check.csv for the Mini Signals window to list. Nothing is drawn.
 ;;; ==========================================================================
@@ -8054,9 +8225,10 @@
   (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "LWPOLYLINE") (cons 8 (ReturnLoopLayer))))))
     (progn (setq i 0)
       (repeat (sslength ss)
-        (setq d (entget (ssname ss i)) i (1+ i) lps (mapcar 'cdr (vl-remove-if-not '(lambda (x) (= (car x) 10)) d)))
-        (setq p (list (/ (apply '+ (mapcar 'car lps)) (length lps)) (/ (apply '+ (mapcar 'cadr lps)) (length lps))))
-        (if (not (vl-some '(lambda (v) (ms-nearest (ms-2d v) lbs (* 5.0 sc))) lps))
+        (setq lps (ms-loop-pts (ssname ss i)) i (1+ i))       ; nil for a tail, which needs no label
+        (if lps (setq p (list (/ (apply '+ (mapcar 'car lps)) (length lps)) (/ (apply '+ (mapcar 'cadr lps)) (length lps)))))
+        (if (and lps
+                 (not (vl-some '(lambda (v) (ms-nearest (ms-2d v) lbs (* 5.0 sc))) lps)))
           (ms-chk-add "Warning" "Loops" (strcat "Detector loop with no label within " (ms-cr-m (* 5.0 sc)) ".") p)))))
   (setq *ms-chk* (reverse *ms-chk*))
   (ms-chk-write)
@@ -8089,6 +8261,156 @@
   (princ))
 
 ;;; ==========================================================================
+;;;  Quantities: what the drawing holds, measured for the Quantities and Cost
+;;;  window, which reads CADCraft/ms-quantities.csv. Nothing is drawn.
+;;;  The equipment, ducts, loops and signs are those of the equipment schedule;
+;;;  the road markings, paving, kerbs, cones and cables are added here.
+;;; ==========================================================================
+;; the marking blocks (T_Lines): base name, order, description
+(setq *ms-qty-lines* '(
+  ("Marw" 50 "Lane arrow, 4 m") ("M6arw" 51 "Lane arrow, 6 m") ("M9arw" 52 "Lane arrow, 9 m")
+  ("Mmerg" 53 "Deflection arrow") ("Mdea" 54 "Divide arrow") ("Mturn" 55 "Turn arrow")
+  ("Mcyclearw" 56 "Cycle lane arrow") ("Mgw" 57 "Give way triangle") ("Mbike" 58 "Cycle symbol")
+  ("Mhump" 59 "Road hump triangle") ("Mkeepapart" 60 "Keep apart chevron") ("Mslow" 61 "SLOW marking")
+  ("Mkeepclear" 62 "KEEP CLEAR marking") ("Mlook" 63 "LOOK RIGHT or LEFT marking") ("Mend" 64 "END marking")
+  ("Mcycleslow" 65 "Cycle SLOW marking") ("Mspeed" 66 "Speed limit roundel") ("Mbusstop" 67 "BUS STOP legend")))
+;; blocks the equipment schedule leaves out: name, section, order, description
+(setq *ms-qty-other* '(
+  ("Msc" "Signal equipment" 42 "Solar cell") ("Temporary Base" "Traffic management equipment" 10 "Temporary pole base")
+  ("Cone" "Traffic management equipment" 20 "Traffic cone") ("Traffic Barrier" "Traffic management equipment" 21 "Traffic barrier")))
+
+;; add q to the row (section order item type unit), or start it; info "Y": it
+;; measures again what other rows count
+(defun ms-qty-add (sec ord item type q unit info / k r)
+  (setq k (list sec ord item type unit info))
+  (if (setq r (assoc k *ms-qty*))
+    (setq *ms-qty* (subst (cons k (+ (cdr r) q)) r *ms-qty*))
+    (setq *ms-qty* (cons (cons k q) *ms-qty*))))
+
+(defun ms-qty-mm (x) (itoa (fix (+ 0.5 (* 1000.0 x)))))
+;; the painted length of a broken line len long
+(defun ms-qty-painted (len mark rep / n)
+  (setq n (fix (/ (+ len 0.001) rep)))
+  (+ (* n mark) (min mark (max 0.0 (- len (* n rep))))))
+
+;; one line of the lining layer; f: drawing units to metres
+(defun ms-qty-line (e d f / len w lt col r cn area)
+  (setq len (* f (ms-curve-length e))
+        w (cond ((cdr (assoc 43 d))) ((cdr (assoc 40 d))) (T 0.0)) w (* f w)
+        lt (strcase (cond ((ms-ltype-of e)) (T "Continuous"))) col (cdr (assoc 62 d))
+        cn (cond ((= col (ReturnYellowColour)) "yellow") ((= col (ReturnRedColour)) "red") (T "white")))
+  (cond
+    ((< len 1e-6))
+    ((= lt "STUDS") (ms-qty-add "Road markings" 40 "Crossing studs" "" (1+ (fix (/ (+ len 0.001) 0.6))) "No." ""))
+    ((= lt "TRAM2") (ms-qty-add "Road markings" 41 "Tram studs" "" (1+ (fix (/ (+ len 0.001) 2.0))) "No." ""))
+    ((wcmatch lt "RIB*") (ms-qty-add "Road markings" 30 "Raised ribs on an edge line" (strcat (substr lt 4) " mm apart") len "m" ""))
+    ((< w 1e-6) (setq *ms-qty-thin* (1+ *ms-qty-thin*)))
+    ((and (member col '(96 14)) (= cn "white"))        ; as ms-asl-fill draws it
+     (ms-qty-add "Surfacing and kerbs" 10 "Coloured surfacing" (if (= col 96) "Green" "Red") (* len w) "m2" ""))
+    (T
+     (setq r (assoc lt *ms-lt-pat*) area (* w (if r (ms-qty-painted len (cadr r) (caddr r)) len)))
+     (if r
+       (ms-qty-add "Road markings" 20 (strcat "Broken line, " (ms-qty-mm (cadr r)) " mark " (ms-qty-mm (- (caddr r) (cadr r))) " gap")
+                   (strcat (ms-qty-mm w) " mm wide, " cn) len "m" "")
+       (ms-qty-add "Road markings" 10 "Solid line" (strcat (ms-qty-mm w) " mm wide, " cn) len "m" ""))
+     (ms-qty-add "Road markings" 90 "Painted area of the lines" (strcat (strcase (substr cn 1 1)) (substr cn 2)) area "m2" "Y"))))
+
+;; a kerb outline of ms-cr-line: the lowered kerb ends where it started, a
+;; dropper ends on the far end of its first side; the ramp lines do neither
+(defun ms-qty-kerb (e f / pts z k)
+  (setq pts (ms-pline-pts e) z (last pts))
+  (if (> (length pts) 4)
+    (cond
+      ((equal z (car pts) 1e-6)
+       (ms-qty-add "Surfacing and kerbs" 30 "Lowered kerb" "" (/ (* f f (abs (ms-yb-area pts))) 0.125) "m" ""))
+      ((vl-some '(lambda (p) (equal p z 1e-6)) (cdr (reverse (cdr (reverse pts)))))
+       (ms-qty-add "Surfacing and kerbs" 31 "Dropper kerb" "" 1 "No." "")))))
+
+(defun ms-qty-ent (e f / d ly ty)
+  (setq d (entget e) ty (cdr (assoc 0 d)) ly (strcase (cdr (assoc 8 d))))
+  (cond
+    ((= ly (strcase (ReturnLiningLayer)))
+     (cond
+       ((member ty '("LWPOLYLINE" "LINE" "ARC")) (ms-qty-line e d f))
+       ((= ty "TEXT")
+        (ms-qty-add "Road markings" 70 "Letters and figures" (strcat (ms-qty-mm (* f (cdr (assoc 40 d)))) " mm high")
+                    (strlen (vl-list->string (vl-remove 32 (vl-string->list (cdr (assoc 1 d)))))) "No." ""))))
+    ((/= ty "LWPOLYLINE"))
+    ((= ly (strcase (ms-getd "TactileLayer" "MS_TactilePaving")))
+     (if (= 1 (logand 1 (cdr (assoc 70 d))))
+       (ms-qty-add "Surfacing and kerbs" 20 "Tactile paving" "" (* f f (abs (ms-yb-area (ms-pline-pts e)))) "m2" "")))
+    ((= ly (strcase (ms-getd "DroppedKerbLayer" "MS_DroppedKerb"))) (ms-qty-kerb e f))
+    ((= ly (strcase (ReturnLoopLayer)))
+     (if (ms-loop-pts e)
+       (ms-qty-add "Detector loops" 90 "Loop slot, once round each loop" "" (* f (ms-curve-length e)) "m" "Y")))))
+
+;; the lines inside a combined block (the zig-zags can be one)
+(defun ms-qty-walk (n f depth / b e d)
+  (if (and (< depth 10) (setq b (tblsearch "BLOCK" n)))
+    (progn
+      (setq e (cdr (assoc -2 b)))
+      (while e
+        (setq d (entget e))
+        (if (= (cdr (assoc 0 d)) "INSERT")
+          (if (wcmatch (strcase (cdr (assoc 2 d))) "MS-*") (ms-qty-walk (cdr (assoc 2 d)) (* f (abs (cdr (assoc 41 d)))) (1+ depth)))
+          (ms-qty-ent e f))
+        (setq e (entnext e))))))
+
+(setq *ms-qty-signs* "MS-FLAG-*,MS-STACK-*,MS-ROUTE-*,MS-LANE-*,MS-MAP-*,MS-GANTRY-*,MS-DIVERSION-*,MS-SIGN-*")
+(defun ms-qty-run (/ sc ss i d n b x signs notes f cab r)
+  (setq sc (ms-scale) *ms-qty* nil *ms-qty-thin* 0)
+  ;; the equipment schedule's rows; its total of the ducts is a second measure
+  (foreach r (ms-sched-rows)
+    (ms-qty-add (car r) (cadr r) (caddr r) (cadddr r) (nth 4 r) (nth 5 r) (if (wcmatch (caddr r) "Total duct*") "Y" "")))
+  ;; the blocks it leaves out
+  (foreach nc *ms-sched-n*
+    (setq n (car nc) b (ms-sched-split n))
+    (cond
+      ((setq x (assoc n *ms-qty-other*)) (ms-qty-add (cadr x) (caddr x) (cadddr x) "" (cdr nc) "No." ""))
+      ((setq x (assoc (car b) *ms-qty-lines*))
+       (ms-qty-add "Road markings" (cadr x) (caddr x) (if (cadr b) (cadr b) "") (cdr nc) "No." ""))))
+  ;; lines, paving and kerbs, in model space
+  (if (setq ss (ms-ss-model (ssget "_X" (list '(-4 . "<OR") (cons 8 (ReturnLiningLayer)) (cons 8 (ReturnLoopLayer))
+                                              (cons 8 (ms-getd "TactileLayer" "MS_TactilePaving"))
+                                              (cons 8 (ms-getd "DroppedKerbLayer" "MS_DroppedKerb")) '(-4 . "OR>")))))
+    (progn (setq i 0)
+      (repeat (sslength ss) (ms-qty-ent (ssname ss i) (/ 1.0 sc)) (setq i (1+ i)))))
+  (if (setq ss (ms-ss-model (ssget "_X" '((0 . "INSERT") (2 . "MS-*")))))
+    (progn (setq i 0)
+      (repeat (sslength ss)
+        (setq d (entget (ssname ss i)) i (1+ i) n (cdr (assoc 2 d)))
+        (if (wcmatch (strcase n) *ms-qty-signs*)
+          (setq signs (if (setq x (assoc n signs)) (subst (cons n (1+ (cdr x))) x signs) (cons (cons n 1) signs)))
+          (ms-qty-walk n (/ (abs (cdr (assoc 41 d))) sc) 0)))))
+  (if (> *ms-qty-thin* 0)
+    (setq notes (list (strcat (itoa *ms-qty-thin*) " line(s) with no width on the lining layer are not counted (kerbs, for example)."))))
+  ;; cables, by the duct route, from the cable schedule's rows
+  (setq x (ms-cs-rows) cab nil)
+  (foreach r (car x)
+    (cond ((= (car r) "Head") (setq cab (= (cadr r) "CABLE TO")))
+          (cab (ms-qty-add "Ducting" 30 "Cable from the controller" (if (wcmatch (strcase (cadr r)) "*POLE*") "To poles" "To loop boxes")
+                           (atof (last r)) "m" ""))))
+  (foreach n (cadr x)
+    (if (or (wcmatch n "No duct route*,No controller*") (vl-string-search "loose end" n)) (setq notes (append notes (list n)))))
+  (if (setq f (open (ms-path "CADCraft/ms-quantities.csv") "w"))
+    (progn
+      (write-line (strcat "Drawing," (ms-csv-field (getvar "dwgname"))) f)
+      ;; no folder for a drawing not saved yet: its name will be used again
+      (write-line (strcat "Folder," (if (= (getvar "dwgtitled") 0) "" (ms-csv-field (getvar "dwgprefix")))) f)
+      (foreach r (reverse *ms-qty*)
+        (setq x (car r))
+        (write-line (ms-tab-join (list "Qty" (ms-csv-field (car x)) (itoa (cadr x)) (ms-csv-field (caddr x)) (ms-csv-field (cadddr x))
+                                       (rtos (float (cdr r)) 2 3) (nth 4 x) (nth 5 x)) ",") f))
+      (foreach s signs (write-line (strcat "Sign," (ms-csv-field (car s)) "," (itoa (cdr s))) f))
+      (foreach n notes (write-line (strcat "Note," (ms-csv-field n)) f))
+      (close f)))
+  (length *ms-qty*))
+(defun c:MSQuantities (/ n)
+  (setq n (ms-qty-run))
+  (princ (strcat "\nQuantities: " (itoa n) " line(s) measured; press Quantities and Cost in Mini Signals to see them with your rates."))
+  (princ))
+
+;;; ==========================================================================
 ;;;  MSUpdateTable: work the selected table out again and refill it where it is
 ;;; ==========================================================================
 ;; what a table is, from its heading row: (entity rows columns title kind).
@@ -8107,6 +8429,7 @@
   (setq kind (cond ((and (= (car hd) "PHASE") (= (cadr hd) "TYPE")) "Phase")
                    ((and (= (car hd) "ITEM") (= (caddr hd) "QTY")) "Equipment")
                    ((or (= (car hd) "CHAMBER") (= (car hd) "DUCT RUN")) "Cable")
+                   ((and (= (car hd) "LOOP") (= (cadr hd) "STOP LINE")) "Loops")
                    ((= (car hd) "FROM/TO") "Intergreen")
                    ((and (= (car hd) "SYMBOL") (= (cadr hd) "DESCRIPTION")) "Key")))
   (if kind (list e (length recs) (length (car recs)) (car (car recs)) kind recs)))
@@ -8131,6 +8454,10 @@
      (setq chs (ms-ch-list (ms-inv)))
      (if (or chs (ms-cs-runs nil)) (progn (setq *ms-tab-into* d) (ms-cs-place chs nil) T)
        (princ "\nNo chambers or ducts on the drawing now, so the table was left alone.")))
+    ((= (nth 4 d) "Loops")
+     (setq r (ms-lp-rows (cddr (nth 5 d)) "" ""))
+     (if (car r) (progn (setq *ms-tab-into* d) (ms-lp-place r nil) (ms-lp-shift (length (car r))) T)
+       (princ "\nNo loops on the drawing now, so the table was left alone.")))
     ((= (nth 4 d) "Key") (ms-key-update d))
     ((= (nth 4 d) "Intergreen")
      (if (ms-ig-results) (progn (setq *ms-tab-into* d) (ms-ig-matrix nil) T)

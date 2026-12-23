@@ -1105,6 +1105,13 @@
      "size": "LargeWithoutText"
     },
     {
+     "text": "Loop Table",
+     "cmd": "^C^C_MSLoopTable",
+     "help": "Table of the loops: distances from the stop line and the lane's edges, width and type",
+     "icon": "MSLOOPTABLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
      "text": "Intergreen Matrix",
      "cmd": "^C^C_MSIntergreenTable",
      "help": "Table of the intergreens worked out on the drawing",
@@ -1123,6 +1130,13 @@
      "cmd": "^C^C_MSTableCSV",
      "help": "Save any table on the drawing as its own CSV file",
      "icon": "MSTABLECSV.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Quantities and Cost",
+     "cmd": "^C^C_MSQuantities",
+     "help": "Measure the equipment, ducts, cables, road markings, kerbs and signs on the drawing, and price them with your own rates",
+     "icon": "MSQUANTITIES.png",
      "size": "LargeWithoutText"
     },
     {

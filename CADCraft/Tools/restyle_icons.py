@@ -9,7 +9,7 @@ WHITE_BG = 225
 SKIP_TABS = {'Crossings', 'Staging'}           # drawn in this style already
 SKIP = {'MSSWEPT.png'}
 # a white page or table drawn on the icon: only the outside turns to road
-PANEL = {'KEYBUILD.png', 'MSSCHEDULE.png', 'MSPHASETABLE.png', 'MSCABLESCHEDULE.png',
+PANEL = {'KEYBUILD.png', 'MSSCHEDULE.png', 'MSQUANTITIES.png', 'MSPHASETABLE.png', 'MSCABLESCHEDULE.png', 'MSLOOPTABLE.png',
          'MSINTERGREENTABLE.png', 'MSUPDATETABLE.png', 'MSSTANDARDS.png', 'OPN.png', 'MSTITLEBLOCK.png'}
 # line drawings: every dark line turns white, as on the Lining tab
 LINES = {'MNORTH.png', 'MSCALE.png', 'MRST.png', 'MROTBLK.png'}

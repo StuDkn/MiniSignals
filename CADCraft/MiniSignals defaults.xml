@@ -95,6 +95,12 @@
     <PhaseReach>5</PhaseReach>
   </PhaseTable>
 
+  <LoopTable>
+    <LoopTableLayer>MS_Loop_Table</LoopTableLayer>
+    <LoopTableColour>(7) White</LoopTableColour>
+    <LoopDetailSize>35</LoopDetailSize>
+  </LoopTable>
+
   <CableSchedule>
     <ChamberLabelLayer>MS_Chamber_Labels</ChamberLabelLayer>
     <ChamberLabelColour>(3) Green</ChamberLabelColour>

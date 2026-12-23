@@ -162,15 +162,24 @@ def pic_gear(p):
     p.disc(0, 0, 0.32, WHITE)
 
 
-def pic_sheet(p, label=None, lines=True):
+def pic_sheet(p, label=None, lines=True, big=False):
     p.fill([(-0.75, -1.0), (0.75, -1.0), (0.75, 0.65), (0.4, 1.0), (-0.75, 1.0)], WHITE)
     p.line([(-0.75, -1.0), (0.75, -1.0), (0.75, 0.65), (0.4, 1.0), (-0.75, 1.0)], 0.07, closed=True)
     p.line([(0.4, 1.0), (0.4, 0.65), (0.75, 0.65)], 0.05)
     if lines:
-        for y in (0.45, 0.15, -0.15):
-            p.line([(-0.5, y), (0.5, y)], 0.06)
+        for y in (0.55, 0.3) if big else (0.45, 0.15, -0.15):
+            p.line([(-0.5, y), (0.2 if big and y > 0.5 else 0.5, y)], 0.06)
     if label:
-        p.text(0, -0.55, label, 0.42)
+        p.text(0, -0.4 if big else -0.55, label, 0.8 if big else 0.42)
+
+
+def pic_loop_table(p):
+    p.fill([(-1.0, -0.8), (1.0, -0.8), (1.0, 0.8), (-1.0, 0.8)], WHITE)
+    p.line([(-1.0, -0.8), (1.0, -0.8), (1.0, 0.8), (-1.0, 0.8)], 0.07, closed=True)
+    for y in (0.4, 0.0, -0.4):
+        p.line([(0.05, y), (1.0, y)], 0.05)
+    p.line([(0.05, -0.8), (0.05, 0.8)], 0.05)
+    p.line([(-0.48, -0.55), (-0.12, 0.0), (-0.48, 0.55), (-0.84, 0.0)], 0.1, "210,30,30", closed=True)
 
 
 def pic_intergreen(p):
@@ -389,7 +398,7 @@ PICS = {
     "MOSS3": lambda p: pic_snap(p, 3, True), "MOSS1R": lambda p: pic_snap(p, 1, False),
     "MOSS2R": lambda p: pic_snap(p, 2, False), "MOSS3R": lambda p: pic_snap(p, 3, False),
     "MSINFORMATION": pic_info, "MINISIGSETTINGS": pic_gear,
-    "MSSTANDARDS": lambda p: pic_sheet(p, "STD"), "MSSCHEDULE": lambda p: pic_sheet(p, "QTY"), "MSTITLEBLOCK": pic_title_block, "MSDRAWORDER": pic_draw_order, "MSINTERGREEN": pic_intergreen, "MSVISIBILITY": pic_visibility, "MSINTERGREENTABLE": lambda p: pic_sheet(p, "IG"), "MSYELLOWBOX": pic_yellow_box, "OPN": lambda p: pic_sheet(p, "dwt"),
+    "MSSTANDARDS": lambda p: pic_sheet(p, "STD"), "MSSCHEDULE": lambda p: pic_sheet(p, "QTY"), "MSQUANTITIES": lambda p: pic_sheet(p, "\u00a3", big=True), "MSLOOPTABLE": pic_loop_table, "MSTITLEBLOCK": pic_title_block, "MSDRAWORDER": pic_draw_order, "MSINTERGREEN": pic_intergreen, "MSVISIBILITY": pic_visibility, "MSINTERGREENTABLE": lambda p: pic_sheet(p, "IG"), "MSYELLOWBOX": pic_yellow_box, "OPN": lambda p: pic_sheet(p, "dwt"),
     "MRSZ": pic_resize, "MLLT": pic_linetypes, "MSCALE": pic_scale, "MRST": pic_reset,
     "MDCOL": pic_colour,
     "MDYW": lambda p: pic_yellow(p, True), "MSYW": lambda p: pic_yellow(p, False), "MDRL": lambda p: pic_yellow(p, True, "210,30,30"),

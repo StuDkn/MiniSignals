@@ -42,6 +42,7 @@ except ImportError:  # icons fall back to text buttons
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import Quantities as QT                          # quantities, rates and costs
 import SignBuilder as SB                        # the directional sign layouts (Sign Builder)
 ROOT = os.path.dirname(HERE) + os.sep           # the Mini_Signals folder
 LSP = os.path.join(HERE, "MiniSignals.lsp")
@@ -436,6 +437,408 @@ class Bridge:
                 self.p.terminate()
             except OSError:
                 pass
+
+
+class QuantitiesWindow(tk.Toplevel):
+    """Quantities measured from the drawing (MSQuantities), priced with your own
+    rates. The rates are kept for every drawing, the added items for this one.
+    The sums are in Quantities.py; nothing is drawn."""
+
+    COLS = ("Item", "Type", "Quantity", "Unit", "Rate (\u00a3)", "Cost (\u00a3)")
+    WIDTHS = (270, 230, 80, 50, 90, 110)
+
+    def __init__(self, master):
+        super().__init__(master)
+        self.app = master
+        self.title("Quantities and Cost")
+        self.transient(master)
+        self.measured, self.rows, self.at = [], [], {}
+        self.dwg = self.folder = ""
+        self.unsaved = []
+        self.entry = None
+        self.set = master.settings.setdefault("quantities", {})
+        self.rates = self.set.setdefault("rates", {})
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        self.summary = ttk.Label(self, text="Measuring the drawing...", padding=(8, 6, 8, 2))
+        self.summary.grid(row=0, column=0, sticky="w")
+        f, self.tv = tree(self, self.COLS, self.WIDTHS, height=20)
+        f.grid(row=1, column=0, sticky="nsew", padx=8, pady=4)
+        for c in ("Quantity", self.COLS[4], self.COLS[5]):
+            self.tv.heading(c, anchor="e")
+            self.tv.column(c, anchor="e", stretch=False)
+        self.tv.column("Unit", stretch=False)
+        t = THEME
+        self.tv.tag_configure("section", font=("TkDefaultFont", 10, "bold"))
+        self.tv.tag_configure("info", foreground=t["fg_dim"])
+        self.tv.tag_configure("norate", foreground="#e0a030" if t["bg"] < "#8" else "#a35f00")
+        self.tv.bind("<Double-Button-1>", self.clicked)
+        self.tv.bind("<Return>", lambda e: self.edit())
+        self.tv.bind("<Delete>", lambda e: self.remove())
+        for ev in ("<MouseWheel>", "<Button-4>", "<Button-5>", "<Configure>"):
+            self.tv.bind(ev, lambda e: self.close_entry(True), add="+")
+        self.notes = ttk.Label(self, style="Hint.TLabel", justify="left", wraplength=860)
+        self.notes.grid(row=2, column=0, sticky="w", padx=8)
+        g = ttk.Frame(self)
+        g.grid(row=3, column=0, sticky="e", padx=8, pady=(4, 0))
+        self.pc, self.sums = {}, {}
+        for i, (k, text) in enumerate((("items", "Items"), ("prelims", "Preliminaries (%)"),
+                                       ("contingency", "Contingency (%)"), ("total", "Total, excluding VAT"))):
+            ttk.Label(g, text=text).grid(row=i, column=0, sticky="e", padx=4)
+            if k in ("prelims", "contingency"):
+                self.pc[k] = tk.StringVar(value="%g" % self.set.get(k, 0))
+                ttk.Entry(g, textvariable=self.pc[k], width=7, justify="right").grid(row=i, column=1, padx=4, pady=1)
+                self.pc[k].trace_add("write", lambda *a: self.percent())
+            self.sums[k] = ttk.Label(g, width=16, anchor="e")
+            self.sums[k].grid(row=i, column=2, sticky="e")
+        self.sums["total"].configure(font=("TkDefaultFont", 11, "bold"))
+        b = ttk.Frame(self)
+        b.grid(row=4, column=0, pady=6)
+        for text, cmd in (("Set rate...", self.edit), ("Add item...", self.add), ("Remove item", self.remove),
+                          ("Measure again", self.run), ("Load rates...", self.load_rates),
+                          ("Save rates...", self.save_rates), ("Save as CSV...", self.export),
+                          ("Save as PDF...", self.pdf), ("Close", self.destroy)):
+            ttk.Button(b, text=text, command=cmd).pack(side="left", padx=3)
+        self.geometry("+%d+%d" % (master.winfo_rootx() + 60, master.winfo_rooty() + 40))
+        theme_tk(self)
+        self.run()
+
+    # --- measuring ----------------------------------------------------------
+    def run(self):
+        self.close_entry(True)
+        self.summary.configure(text="Measuring the drawing...")
+        path = os.path.join(ROOT, "CADCraft", "ms-quantities.csv")
+        runner = self.app.runner
+
+        def job():
+            try:
+                runner.bridge.tool("cancel")
+                runner.prepare()
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                r = runner.bridge.lisp("(ms-qty-run)")
+                if isinstance(r, dict) and r.get("error"):
+                    raise RuntimeError("Quantities: " + r["error"])
+                got = QT.read(path, SB.OUT_DIR, SB.layout, SB.describe)
+            except Exception:
+                self.after(0, lambda: self.winfo_exists() and self.summary.configure(
+                    text="The drawing could not be measured: see the message at the foot of the ribbon."))
+                raise
+            self.after(0, lambda: self.show(*got))
+        runner.submit(job, "Measured the drawing")
+
+    def show(self, dwg, folder, rows, notes):
+        if not self.winfo_exists():
+            return
+        if folder and not self.folder and self.unsaved:      # saved since: its items go with it
+            self.dwg, self.folder = dwg, folder
+            self.set_extras(self.extras() + self.unsaved)
+        if dwg != self.dwg or folder:
+            self.unsaved = []
+        self.dwg, self.folder, self.measured = dwg, folder, rows
+        hint = ["Double-click a line to type its rate; Enter goes on to the next line. Rates are your own and are kept "
+                "for every drawing; added items belong to this drawing."]
+        if not folder:
+            hint.append("This drawing is not saved yet: items you add are lost when this window closes.")
+        if any(r.info for r in rows):
+            hint.append("Grey lines measure again what other lines count: price one or the other, not both.")
+        self.notes.configure(text="\n".join(hint + notes))
+        self.fill()
+
+    # --- the added items, kept for each drawing -------------------------------
+    def extras(self):
+        """This drawing's added items, for reading. Those of a drawing not saved yet are
+        in self.unsaved: its name (Drawing1) will be another drawing's tomorrow."""
+        if not self.folder:
+            return self.unsaved
+        return self.set.get("extras", {}).get(os.path.join(self.folder, self.dwg), [])
+
+    def set_extras(self, items):
+        if self.folder:
+            every = self.set.setdefault("extras", {})
+            every.pop(os.path.join(self.folder, self.dwg), None)
+            if items:
+                every[os.path.join(self.folder, self.dwg)] = items
+            save_ribbon_settings(self.app.settings)
+        else:
+            self.unsaved = items
+        self.fill()
+
+    # --- the list -------------------------------------------------------------
+    def fill(self, select=None):
+        top = self.tv.yview()[0]
+        self.rows = QT.in_order(self.measured + [
+            QT.Row(QT.EXTRA, i, x["item"], "", x["qty"], x["unit"], extra=x) for i, x in enumerate(self.extras())])
+        self.tv.delete(*self.tv.get_children())
+        self.at, sec = {}, None
+        for i, r in enumerate(self.rows):
+            if r.section != sec:
+                sec = r.section
+                costs = [QT.cost_of(x, self.rates) for x in self.rows if x.section == sec]
+                costs = [c for c in costs if c is not None]
+                self.tv.insert("", "end", values=(sec, "", "", "", "", QT.money(sum(costs)) if costs else ""), tags=("section",))
+            rate = QT.rate_of(r, self.rates)
+            iid = "r%d" % i
+            self.at[iid] = r
+            self.tv.insert("", "end", iid=iid, tags=("info" if r.info else "norate" if rate is None else "priced",),
+                           values=("   " + r.item, r.kind, r.text, QT.UNITS.get(r.unit, r.unit),
+                                   QT.money(rate) if rate is not None else "" if r.info else "no rate",
+                                   QT.money(QT.cost_of(r, self.rates))))
+        self.tv.yview_moveto(top)
+        if select in self.at:
+            self.tv.selection_set(select)
+            self.tv.focus(select)
+            self.tv.see(select)
+        self.add_up()
+
+    def percents(self):
+        """The two percentages; one that is not a number counts as nothing (and is flagged)."""
+        out, bad = [], False
+        for k in ("prelims", "contingency"):
+            try:
+                out.append(QT.number(self.pc[k].get().replace("%", "")) or 0.0)
+            except ValueError:
+                out.append(0.0)
+                bad = True
+        return out[0], out[1], bad
+
+    def percent(self):
+        p, c, bad = self.percents()
+        if not bad:
+            self.set["prelims"], self.set["contingency"] = p, c
+            save_ribbon_settings(self.app.settings)
+        self.add_up()
+
+    def add_up(self):
+        p, c, bad = self.percents()
+        t = QT.totals(self.rows, self.rates, p, c)
+        for k, lab in self.sums.items():
+            lab.configure(text="\u00a3" + QT.money(t[k]))
+        if not self.rows:
+            text = "Nothing to measure on this drawing yet."
+        else:
+            text = "%s: %d line(s)." % (self.dwg or "Unsaved drawing", len(self.rows))
+            text += "  %d have no rate and are not in the total." % t["missing"] if t["missing"] else "  Every line has a rate."
+        if bad:
+            text += "  A percentage is not a number and counts as 0."
+        self.summary.configure(text=text)
+
+    # --- rates, typed in the list -----------------------------------------------
+    def clicked(self, e):
+        iid = self.tv.identify_row(e.y)
+        if iid in self.at:
+            self.edit(iid)
+        return "break"
+
+    def edit(self, iid=None):
+        """Open a box over the rate of the line (an added item: its own window)."""
+        self.close_entry(True)
+        iid = iid or (self.tv.selection() or ("",))[0]
+        if iid not in self.at:
+            if self.rows:
+                messagebox.showinfo("Quantities and Cost", "Choose a line in the list first.", parent=self)
+            return
+        r = self.at[iid]
+        if r.extra is not None:
+            self.add(r.extra)
+            return
+        self.tv.selection_set(iid)
+        self.tv.focus(iid)
+        self.tv.see(iid)
+        self.update_idletasks()
+        box = self.tv.bbox(iid, self.COLS[4])
+        if not box:
+            return
+        v = QT.rate_of(r, self.rates)
+        self.entry = tk.Entry(self.tv, justify="right")
+        self.entry.ms_iid = iid
+        self.entry.insert(0, "" if v is None else "%.2f" % v)
+        self.entry.select_range(0, "end")
+        self.entry.place(x=box[0], y=box[1], width=box[2], height=box[3])
+        theme_tk(self.entry)
+        self.entry.focus_set()
+        self.entry.bind("<Return>", lambda e: self.next_rate())
+        self.entry.bind("<KP_Enter>", lambda e: self.next_rate())
+        self.entry.bind("<Escape>", lambda e: (self.close_entry(False), "break")[1])
+        self.entry.bind("<FocusOut>", lambda e: self.close_entry(True))
+
+    def close_entry(self, keep):
+        """Put the rate box away; keep: store what was typed. False when it is not a number."""
+        e, self.entry = self.entry, None
+        if e is None:
+            return True
+        text, iid = e.get(), e.ms_iid
+        e.destroy()
+        if not keep:
+            return True
+        r = self.at[iid]
+        try:
+            v = QT.rate(text)
+        except ValueError:
+            self.app.set_status("%s is not a rate: type a number such as 125.50" % text, True)
+            return False
+        if v != self.rates.get(r.key):
+            if v is None:
+                self.rates.pop(r.key, None)
+            else:
+                self.rates[r.key] = v
+            save_ribbon_settings(self.app.settings)
+            self.fill(iid)
+        return True
+
+    def next_rate(self):
+        iid = self.entry.ms_iid
+        if not self.close_entry(True):
+            self.edit(iid)
+            return "break"
+        ids = [k for k, r in self.at.items() if r.extra is None]
+        i = ids.index(iid) + 1
+        if i < len(ids):
+            self.edit(ids[i])
+        else:
+            self.tv.focus_set()
+        return "break"
+
+    # --- added items --------------------------------------------------------------
+    def add(self, old=None):
+        """Type an item the drawing does not hold (or change one): traffic management, a day's work..."""
+        self.close_entry(True)
+        w = tk.Toplevel(self)
+        w.title("Change item" if old else "Add item")
+        w.transient(self)
+        vals = {}
+        for i, (k, text, v) in enumerate((("item", "Item", ""), ("qty", "Quantity", "1"), ("unit", "Unit", "No."),
+                                          ("rate", "Rate (\u00a3)", ""))):
+            ttk.Label(w, text=text).grid(row=i, column=0, sticky="e", padx=8, pady=3)
+            if old and old.get(k) is not None:
+                v = "%g" % old[k] if k == "qty" else "%.2f" % old[k] if k == "rate" else old[k]
+            vals[k] = tk.StringVar(value=v)
+            e = ttk.Entry(w, textvariable=vals[k], width=40 if k == "item" else 12)
+            e.grid(row=i, column=1, sticky="w", padx=8, pady=3)
+            if not i:
+                e.focus_set()
+
+        def ok():
+            try:
+                q, rate = QT.number(vals["qty"].get()), QT.rate(vals["rate"].get())
+            except ValueError as err:
+                messagebox.showwarning("Quantities and Cost", "%s is not a number." % err, parent=w)
+                return
+            name = vals["item"].get().strip()
+            if not name or not q:
+                messagebox.showwarning("Quantities and Cost", "Give the item a name and a quantity.", parent=w)
+                return
+            new = {"item": name, "qty": q, "unit": vals["unit"].get().strip() or "No.", "rate": rate}
+            items = [new if x is old else x for x in self.extras()] if old else self.extras() + [new]
+            w.destroy()
+            self.set_extras(items)
+        b = ttk.Frame(w)
+        b.grid(row=4, column=0, columnspan=2, pady=6)
+        ttk.Button(b, text="OK", command=ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Cancel", command=w.destroy).pack(side="left", padx=4)
+        w.bind("<Return>", lambda e: ok())
+        w.bind("<Escape>", lambda e: w.destroy())
+        w.geometry("+%d+%d" % (self.winfo_rootx() + 80, self.winfo_rooty() + 80))
+        theme_tk(w)
+
+    def remove(self):
+        r = self.at.get((self.tv.selection() or ("",))[0])
+        if r is None or r.extra is None:
+            messagebox.showinfo("Quantities and Cost", "Choose an item you added (under %s). A measured line goes when "
+                                "it is no longer on the drawing." % QT.EXTRA, parent=self)
+            return
+        self.set_extras([x for x in self.extras() if x is not r.extra])
+
+    # --- files ----------------------------------------------------------------------
+    def name(self, what):
+        return what + (" - " + os.path.splitext(self.dwg)[0] if self.dwg else "")
+
+    def load_rates(self):
+        self.close_entry(True)
+        path = filedialog.askopenfilename(parent=self, title="Load rates", initialdir=self.set.get("folder") or None,
+                                          filetypes=[("CSV files", "*.csv"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            new, bad = QT.read_rates(path)
+        except (OSError, csv.Error) as e:
+            messagebox.showwarning("Load rates", "Could not read %s:\n%s" % (path, e), parent=self)
+            return
+        if new:
+            self.rates.update(new)
+            self.set["folder"] = os.path.dirname(path)
+            save_ribbon_settings(self.app.settings)
+            self.fill()
+        messagebox.showinfo("Load rates", "%d rate(s) loaded; your other rates are as they were.%s" % (
+            len(new), "\n\nNot understood: line(s) %s." % ", ".join(map(str, bad[:20])) if bad else ""), parent=self)
+
+    def save_rates(self):
+        """The rates as a CSV to fill in or share: this drawing's lines, then the others held."""
+        self.close_entry(True)
+        self.saved(save_csv(self, "Save rates", "Mini Signals rates", QT.rate_rows(self.rows, self.rates), self.set.get("folder", "")))
+
+    def saved(self, path):
+        if path:
+            self.set["folder"] = os.path.dirname(path)
+            save_ribbon_settings(self.app.settings)
+            self.app.set_status("Saved " + os.path.basename(path), False)
+
+    def export(self):
+        self.close_entry(True)
+        if self.rows:
+            p, c, _bad = self.percents()
+            self.saved(save_csv(self, "Save the quantities", self.name("Quantities and Cost"),
+                                QT.table(self.rows, self.rates, p, c), self.set.get("folder", "")))
+
+    def pdf(self):
+        self.close_entry(True)
+        if not self.rows:
+            return
+        path = filedialog.asksaveasfilename(parent=self, title="Save the quantities",
+                                            initialdir=self.set.get("folder") or None,
+                                            initialfile=re.sub(r'[\\\\/:*?"<>|]', "-", self.name("Quantities and Cost")) + ".pdf",
+                                            defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")])
+        if not path:
+            return
+        try:
+            self.report(path)
+        except OSError as e:
+            messagebox.showwarning("Quantities and Cost", "Could not write %s:\n%s\n\nIs it open in another program?"
+                                   % (path, e), parent=self)
+            return
+        self.saved(path)
+
+    def report(self, path):
+        p, c, _bad = self.percents()
+        t = QT.totals(self.rows, self.rates, p, c)
+        rep = PdfReport("Quantities and Cost", os.path.splitext(self.dwg)[0] if self.dwg else "Unsaved drawing")
+        rep.heading("Quantities and Cost", 18)
+        rep.para("Drawing: %s.   Date: %s." % (self.dwg or "not saved", time.strftime("%d/%m/%Y")))
+        rep.para("Measured from the drawing by Mini Signals. The rates are the user's own. An estimate only: check the "
+                 "quantities before they are used for ordering or in a contract.", 9)
+        if t["missing"]:
+            rep.para("%d line(s) have no rate and are not in the total." % t["missing"], 9.5, True)
+        for sec, rows in itertools.groupby(self.rows, key=lambda r: r.section):
+            rows = list(rows)
+            costs = [x for x in (QT.cost_of(r, self.rates) for r in rows) if x is not None]
+            rep.heading(sec, 11)
+            lines = [[r.item + (" *" if r.info else ""), r.kind, r.text, QT.UNITS.get(r.unit, r.unit),
+                      QT.money(QT.rate_of(r, self.rates)) or ("" if r.info else "no rate"),
+                      QT.money(QT.cost_of(r, self.rates))] for r in rows]
+            if costs:
+                lines.append(["Section total", "", "", "", "", QT.money(sum(costs))])
+            rep.table(["Item", "Type", "Quantity", "Unit", "Rate (\u00a3)", "Cost (\u00a3)"], lines,
+                      [165, 145, 50, 35, 55, 65], right=(2, 4, 5))
+        if any(r.info for r in self.rows):
+            rep.para("* measures again what other lines count.", 8.5)
+        rep.heading("Total", 11)
+        rep.table(["", "\u00a3"], [["Items", QT.money(t["items"])], ["Preliminaries, %g%%" % p, QT.money(t["prelims"])],
+                                   ["Contingency, %g%%" % c, QT.money(t["contingency"])],
+                                   ["Total, excluding VAT", QT.money(t["total"])]], [200, 90], 9.5, right=(1,))
+        rep.save(path)
 
 
 class Runner:
@@ -1280,8 +1683,13 @@ class PdfReport:
                 line = t
         self.y -= 3
 
-    def table(self, heads, rows, widths=None, size=8.5):
+    def table(self, heads, rows, widths=None, size=8.5, right=()):
+        """right: the columns (0 first) whose text ends at the right-hand edge."""
         p = self.pdf
+
+        def cell(i, v, x, w, bold=False):
+            v = p.fit(v, size, w - 6, bold)
+            p.text(x + w - 3 - p.width(v, size, bold) if i in right else x + 3, self.y + 2, v, size, bold)
         full = p.W - 2 * self.M
         if not widths:
             widths = [full / len(heads)] * len(heads)
@@ -1294,8 +1702,8 @@ class PdfReport:
             self.y -= rh
             p.box(self.M, self.y - 2, sum(widths), rh, 0.85)
             x = self.M
-            for h, w in zip(heads, widths):
-                p.text(x + 3, self.y + 2, p.fit(h, size, w - 6, True), size, True)
+            for i, (h, w) in enumerate(zip(heads, widths)):
+                cell(i, h, x, w, True)
                 x += w
         head()
         for r in rows:
@@ -1304,8 +1712,8 @@ class PdfReport:
                 head()
             self.y -= rh
             x = self.M
-            for v, w in zip(r, widths):
-                p.text(x + 3, self.y + 2, p.fit(v, size, w - 6), size)
+            for i, (v, w) in enumerate(zip(r, widths)):
+                cell(i, v, x, w)
                 x += w
             p.line(self.M, self.y - 2, self.M + sum(widths), self.y - 2, 0.3, 0.75)
         self.y -= 8
@@ -3444,6 +3852,70 @@ class AutoLoopsPicker(tk.Toplevel):
              "dist": ", ".join(("%s %s" % d).strip() for d in loops), "shape": self.key(self.SHAPES, self.shape.get()),
              "lanes": str(self.lanes.get()), "width": "%g" % w,
              "labels": "Yes" if self.labels.get() else "No", "prefix": p}
+        self.destroy()
+        self.on_pick(r)
+
+
+class LoopTablePicker(tk.Toplevel):
+    """The standard details to put under the loop table, chosen by their pictures,
+    and the distances for the loops that the old table has no figures for."""
+
+    DETAILS = [("mova", "Loop - MOVA", "MOVA loop"), ("stopline", "Loop - Stop Line", "Stop line loop")]
+
+    def __init__(self, master, last, on_pick):
+        super().__init__(master)
+        self.title("Loop Table")
+        self.transient(master)
+        self.resizable(False, False)
+        self.on_pick = on_pick
+        last = dict(last or {})
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Return>", lambda e: self.ok())
+        lf = ttk.LabelFrame(self, text="Standard details under the table: click a picture to include it or leave it out",
+                            padding=6)
+        lf.grid(row=0, column=0, padx=8, pady=6)
+        self.on, self.tiles = {}, {}
+        for i, (key, name, _text) in enumerate(self.DETAILS):
+            self.on[key] = last.get(key, "Yes") != "No"
+            img = load_image(os.path.join(PREVIEWS, "Standards", name + ".png"), 230)
+            b = tk.Button(lf, image=img, compound="top", width=250, command=lambda k=key: self.toggle(k))
+            b.image = img
+            b.grid(row=0, column=i, padx=4, pady=2, sticky="nsew")
+            self.tiles[key] = b
+        f = ttk.Frame(self, padding=(8, 2))
+        f.grid(row=1, column=0, sticky="w")
+        self.keep = tk.BooleanVar(value=last.get("keep", "Yes") != "No")
+        ttk.Checkbutton(f, text="Keep the A, B, width and notes typed in the old table, if there is one",
+                        variable=self.keep).grid(row=0, column=0, columnspan=4, sticky="w", pady=2)
+        self.a, self.b = tk.StringVar(value=last.get("a", "0.3")), tk.StringVar(value=last.get("b", "0.5"))
+        for c, (text, v) in enumerate((("Near side A (m)", self.a), ("Off side B (m)", self.b))):
+            ttk.Label(f, text=text).grid(row=1, column=2 * c, sticky="w", padx=(0 if c == 0 else 14, 4), pady=2)
+            ttk.Entry(f, textvariable=v, width=8).grid(row=1, column=2 * c + 1, sticky="w")
+        ttk.Label(f, text="For loops with no figures to keep. Empty for a blank column.", style="Hint.TLabel").grid(
+            row=2, column=0, columnspan=4, sticky="w", pady=2)
+        b = ttk.Frame(self)
+        b.grid(row=2, column=0, pady=6)
+        ttk.Button(b, text="Place Table", command=self.ok).pack(side="left", padx=4)
+        ttk.Button(b, text="Cancel", command=self.destroy).pack(side="left", padx=4)
+        self.geometry("+%d+%d" % (master.winfo_pointerx() - 40, master.winfo_pointery() + 10))
+        theme_tk(self)
+        self.show()
+        self.focus_force()
+
+    def toggle(self, key):
+        self.on[key] = not self.on[key]
+        self.show()
+
+    def show(self):
+        for key, _name, text in self.DETAILS:
+            b, on = self.tiles[key], self.on[key]
+            b.ms_selected = on
+            b.configure(relief="sunken" if on else "raised", text=text + (": included" if on else ": left out"))
+            theme_tk(b)
+
+    def ok(self):
+        r = {k: "Yes" if v else "No" for k, v in self.on.items()}
+        r.update(keep="Yes" if self.keep.get() else "No", a=self.a.get().strip(), b=self.b.get().strip())
         self.destroy()
         self.on_pick(r)
 
@@ -6330,6 +6802,8 @@ SETTINGS_TABS = [
                      ("LoopLineWidth", "Line Width (mm)", "text", "")]),
         ("Label", 1, [("LableLayer", "Layer", "text", ""), ("LableColour", "Colour", "colour", ""),
                       ("LableSize", "Size %", "text", "")]),
+        ("Loop Table", 1, [("LoopTableLayer", "Layer", "text", ""), ("LoopTableColour", "Colour", "colour", ""),
+                           ("LoopDetailSize", "Standard Details Size (%)", "text", "(Default 35)")]),
         ("Automatic Loops", 0, [("LoopLaneWidth", "Lane Width (m)", "text", "(Default 3.0)"),
                                 ("LoopSpeedDepth", "SA/SD Loop Depth (m)", "text", "(Default 1.8)"),
                                 ("LoopSpeedSpacing", "SA/SD Pair Spacing (m)", "text", "Upstream edge to edge (default 3.66)"),
@@ -6372,7 +6846,7 @@ SETTINGS_TABS = [
 SETTINGS_DEFAULTS = {"SignsScale": "100", "TempSignsScale": "100", "AdvisorySignsScale": "100", "TMSignsScale": "100",
                      "BoxSignScale": "100", "KeyStyle": "List", "PhaseTableLayer": "MS_Phase_Table", "PhaseTableColour": "(7) White", "PhaseReach": "5", 
                      "ChamberLabelLayer": "MS_Chamber_Labels", "ChamberLabelColour": "(3) Green", "ChamberTextHeight": "400", 
-                     "ChamberCover": "B125", "CableTableLayer": "MS_Cable_Schedule", "CableTableColour": "(7) White", 
+                     "ChamberCover": "B125", "LoopTableLayer": "MS_Loop_Table", "LoopTableColour": "(7) White", "LoopDetailSize": "35", "CableTableLayer": "MS_Cable_Schedule", "CableTableColour": "(7) White", 
                      "DuctReach": "1.5", "CableSpare": "2", "ASLDepth": "5", "ASLStopLine": "200", "ASLLaneWidth": "1.5", "ASLLaneLength": "10",
                      "ASLCentreLine": "Yes", "ASLSurfacing": "None", "DetectionLayer": "MS_Detection",
                      "DetectionColour": "(4) Cyan", "KerbsideZoneDepth": "2", "DroppedKerbLayer": "MS_DroppedKerb",
@@ -7191,6 +7665,8 @@ class Ribbon(tk.Tk):
             DrawingCheckWindow(self)
         elif u == "MSCAPACITY":
             CapacityWindow(self)
+        elif u == "MSQUANTITIES":
+            QuantitiesWindow(self)
         elif u == "MSTABLECSV":
             TableExportWindow(self)
         elif u == "MSAUTOLOOPS":
@@ -7198,6 +7674,11 @@ class Ribbon(tk.Tk):
                 self.last_states["AutoLoops"] = r
                 self.runner.run_command(cmd, "(setq *MS-AL-OPTS* %s)" % lisp_alist(r))
             AutoLoopsPicker(self, self.last_states.get("AutoLoops"), go_al)
+        elif u == "MSLOOPTABLE":
+            def go_lp(r):
+                self.last_states["LoopTable"] = r
+                self.runner.run_command(cmd, "(setq *MS-LP-OPTS* %s)" % lisp_alist(r))
+            LoopTablePicker(self, self.last_states.get("LoopTable"), go_lp)
         elif u == "MSSTREETWORKS":
             def go_sw(r):
                 self.last_states["StreetWorks"] = r
