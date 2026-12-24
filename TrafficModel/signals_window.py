@@ -48,6 +48,7 @@ class Signals:
         self.tab, self.pair, self.phase = "lanes", None, None
         self.curve, self.curve_for, self.curve_run, self.todo = [], None, None, []
         self.drag, self.pulled = None, None
+        self.chart = None                                     # the chart of every junction, when it is open
         self.told = ""                                        # what the last change had to say, until the next one
         self.hunt = False                                     # whether lost time is being shown
         self.stream, self.gap = 0, 0                          # the stage stream shown, and the stage change on the delays tab
@@ -87,6 +88,8 @@ class Signals:
                                ("streams", "streams", "Streams", "Sets of stages that run side by side, such as a crossing worked on its own"))):
             self.tabs[k] = Tile(f, ic, nm, tip, lambda k=k: self.pick_tab(k), on=self.tab == k, w=66, h=64)
             self.tabs[k].grid(row=i % 3, column=i // 3, padx=1, pady=2)
+        Tile(f, "cycle_chart", "All stages", "One chart of every junction's stages, stage changes and phases over the cycle", self.open_chart, w=66, h=64).grid(
+            row=2, column=1, padx=1, pady=2)
         b = box("body", BG)
         b.pack_propagate(False)
         b.pack(side="left", fill="both", expand=True, padx=(0, 8), pady=(0, 8))
@@ -96,6 +99,13 @@ class Signals:
         self.fresh()
 
     def alive(self): return bool(self.top.winfo_exists())
+
+    def open_chart(self):
+        import cycle_chart
+        if self.chart and self.chart.alive():
+            self.chart.top.lift()
+        else:
+            self.chart = cycle_chart.Chart(self)
 
     def raise_(self, jid):
         self.jid = jid or self.jid
@@ -172,6 +182,8 @@ class Signals:
         return True
 
     def show(self):
+        if self.chart and self.chart.alive():
+            self.chart.draw()
         if not self.net:
             self.keys.clear()
             for n in self.boxes:
@@ -660,6 +672,8 @@ class Signals:
         if g != d["now"]:
             d["now"] = g
             self.work(g)
+            if self.chart and self.chart.alive():
+                self.chart.draw()
             self.timing()
             self.summary()
             if self.tab == "lanes":

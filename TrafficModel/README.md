@@ -54,6 +54,9 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
   **Most spare** and **Least delay** work on them all, and **Best cycle** looks for the best cycle time again after flows change.
 - **Intergreens** are measured from the drawing. Click one to see where the two paths meet, or to type your own.
 - **Cycle** plots spare capacity and delay for each cycle time. Click one to use it.
+- **All stages**, at the bottom left, opens one chart of every junction's stages, stage changes, intergreens and phases over the cycle, each
+  junction at its offset. The dotted lines are the times stages start and end. It follows as you change timings. Drag a
+  junction left or right to change its offset, with the total delay shown as you go; click one to work on it.
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,
   but not when you move things with CADCraft's own commands: press Refresh after that.
 
@@ -104,6 +107,8 @@ timings, lane results and queues drawn on the lanes, then the data behind them. 
 ![A page of the report](docs/report.png)
 
 ### Animate
+
+![Traffic driving through a sample junction](docs/simulation.gif)
 
 **Animate** plays traffic driving through your junctions, at true size, with its lights, queues and right turners waiting for gaps. It opens in
 its own window and draws nothing in CADCraft. Choose 5, 15 or 60 minutes of traffic and play it at 1 to 20 times real speed. Drag along
@@ -217,7 +222,7 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 |---|---|
 | `TrafficModel.py` | The palette |
 | `model.py` | The model, its geometry and its checks; no window or CADCraft in it |
-| `signals_window.py` | The signals window |
+| `signals_window.py`, `cycle_chart.py` | The signals window; its chart of every junction's stages |
 | `report.py` | The PDF report; no window or CADCraft in it |
 | `signals.py` | Phases, intergreens, timings, queues and delay; no window or CADCraft in it |
 | `steps.py` | The checklist: what is done and what comes next |
@@ -227,5 +232,5 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `backdrop.py` | Reads layers of the drawing to show with the animation |
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
-| `Tools/make_icons.py`, `Tools/make_letters.py` | Draw the button pictures, and the letters for videos (need Pillow) |
+| `Tools/make_icons.py`, `Tools/make_letters.py`, `Tools/make_gif.py` | Draw the button pictures, the letters for videos, and the moving picture on this page (need Pillow) |
 | `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_backdrop.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |
