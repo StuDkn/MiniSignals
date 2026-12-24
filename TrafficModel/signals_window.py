@@ -18,22 +18,21 @@ DARK = "#15181d"
 
 def plot(c, net, jid, W, H, top=0, base=0):
     """Draw the junction's lanes in grey; returns drawing -> canvas."""
-    m = net.m
     x0, y0, x1, y1 = G.view(net, jid)
     k = min((W - 6) / (x1 - x0), (H - top - base - 6) / (y1 - y0))
     cx, cy, mx, my = (x0 + x1) / 2, (y0 + y1) / 2, W / 2, top + (H - top - base) / 2
     P = lambda p: (mx + (p[0] - cx) * k, my - (p[1] - cy) * k)
-    for a in m.kind("arm"):
-        if a["j"] != jid:
-            continue
-        for e in G.stubs(m, a):
-            c.create_polygon(*[v for p in e for v in P(p)], fill=ROAD, outline="#59616d")
+    for e in G.outlines(net, jid):
+        c.create_polygon(*[v for p in e for v in P(p)], fill=ROAD, outline="#59616d")
     return P
 
 
 def movement(c, net, P, cid, col, tag, width=3):
     """A connector as an arrow, with a little of the lane before it."""
-    return c.create_line(*[v for q in G.track(net, cid) for v in P(q)], fill=col, width=width, arrow="last", arrowshape=(8, 9, 4), tags=tag, capstyle="round")
+    lane = net.m.lane(net.conns[cid]["c"]["a"])[1]["w"] * net.m.S
+    width = min(width, max(abs(P((lane, 0))[0] - P((0, 0))[0]) * 0.36, 1.5))         # so that those side by side stay apart
+    return c.create_line(*[v for q in G.track(net, cid) for v in P(q)], fill=col, width=width, arrow="last",
+                         arrowshape=(6 + 1.4 * width, 7.5 + 1.8 * width, 2.6 + width * 0.7), tags=tag, capstyle="round")
 
 
 def crossing(c, net, P, pid, col, tag, width=3):
@@ -49,12 +48,13 @@ class Signals:
         self.tab, self.pair, self.phase = "lanes", None, None
         self.curve, self.curve_for, self.curve_run, self.todo = [], None, None, []
         self.drag, self.pulled = None, None
+        self.told = ""                                        # what the last change had to say, until the next one
         self.hunt = False                                     # whether lost time is being shown
         self.stream, self.gap = 0, 0                          # the stage stream shown, and the stage change on the delays tab
         self.keys, self.steps, self.boxes = {}, {}, {}        # what each part of the window shows; its numbers; its frames
         t = self.top = tk.Toplevel(app.root, bg=BG)
         t.title("Signals")
-        t.geometry("1120x850+20+20")
+        t.geometry("%dx850+20+20" % min(1250, t.winfo_screenwidth() - 60))
         t.minsize(1000, 700)
         t.attributes("-topmost", True)
         def box(name, bg, **kw):
@@ -144,13 +144,18 @@ class Signals:
 
     def change(self, fn, say):
         """Change the plan: fn(stream shown, net) runs beside CADCraft, on the model as it is there."""
-        jid, i = self.jid, self.stream
+        jid, i, self.told = self.jid, self.stream, ""
         def go(m):
-            net = G.Net(m)
+            net, m.lead = G.Net(m), jid                       # with Same cycle on, the others follow this one
             fn(G.streams(net.plan(jid))[i], net)
             net.fit(jid, i if i <= len(net.plan(jid)["more"]) else 0)
             m.touch(jid, False)
         self.app.edit(go, say)
+
+    def tell(self, s):
+        """Say something here that stays until the next change."""
+        self.told = s
+        self.note.configure(text=s, fg="#ffe98a")
 
     def working(self): self.note.configure(text="Finding the best timings...", fg="#ffe98a")
 
@@ -182,7 +187,7 @@ class Signals:
         self.top.title("Signals - J%d %s" % (j["no"], j["name"]))
         js = [(x["id"], x["no"], x["name"]) for x in self.net.m.kind("junc")]
         self.part("bar", (js, self.jid, G.period(self.net.m), bool(self.time), self.phase if self.phase in self.ph else None,
-                          self.stream, len(self.base["more"]), self.walks()), self.toolbar)
+                          self.stream, len(self.base["more"]), self.walks(), G.same(self.net.m)), self.toolbar)
         for n, v in (("cycle", self.full and self.full["cycle"]), ("off", self.base["off"]), ("walk", self.base["walk"]),
                      ("low", self.phase in self.ph and self.net.minimum(self.jid, self.phase, self.ph))):
             if n in self.steps:
@@ -249,9 +254,11 @@ class Signals:
         Tile(g, "stage_add", "Add stage", "An empty stage at the end: click movements in it to run them", self.add_stage, w=62).pack(side="left", padx=1)
         if not self.time:
             return
-        g = cell("Share out the green")
-        Tile(g, "best_prc", "Most spare", "Timings that give the most practical reserve capacity at this cycle time", lambda: self.best("prc"), w=66).pack(side="left", padx=1)
-        Tile(g, "best_delay", "Least delay", "Timings that give the least total delay at this cycle time", lambda: self.best("delay"), w=66).pack(side="left", padx=1)
+        both = G.same(self.net.m)
+        g = cell("Share out the green" + (", every junction" if both else ""))
+        every = "Greens and offsets of every junction together, for the %s at this cycle time"
+        Tile(g, "best_prc", "Most spare", every % "most spare capacity" if both else "Timings that give the most practical reserve capacity at this cycle time", lambda: self.best("prc"), w=66).pack(side="left", padx=1)
+        Tile(g, "best_delay", "Least delay", every % "least total delay" if both else "Timings that give the least total delay at this cycle time", lambda: self.best("delay"), w=66).pack(side="left", padx=1)
         def column():
             f = tk.Frame(self.bar, bg=BAR)
             f.pack(side="left", padx=(6, 2), anchor="n", pady=1)
@@ -260,13 +267,17 @@ class Signals:
             self.steps[key] = s = self.app.stepper(col, *a, **kw)
             s.pack(anchor="w")
         jid, f = self.jid, column()
-        number(f, "cycle", "Cycle time", self.full["cycle"], "s", 2, lambda c: self.cycle(int(round(c))), 10, 300, "%d")
+        number(f, "cycle", "Cycle time, all" if both else "Cycle time", self.full["cycle"], "s", 1, lambda c: self.cycle(int(round(c))), 10, 300, "%d")
         if len(js) > 1:
             def put(v):
                 self.change(lambda s, n: n.plan(jid).update(off=int(v) % n.timeline(jid)["cycle"]), "Offset set")
             number(f, "off", "Offset", self.base["off"], "s", 1, put, -300, 300, "%d")
             g = cell("Between junctions")
-            Tile(g, "offset", "Best offset", "Start this junction's cycle when it best meets the traffic from the others", self.offset, w=66).pack(side="left")
+            Tile(g, "offset", "Best offset", "Start this junction's cycle when it best meets the traffic from the others", self.offset, w=62).pack(side="left", padx=1)
+            Tile(g, "same_cycle", "Same cycle", "Keep every junction at one cycle time, as round a roundabout, and set their greens and offsets together. Press again to let them differ.",
+                 self.same, on=both, w=62).pack(side="left", padx=1)
+            if both:
+                Tile(g, "best_cycle", "Best cycle", "Find the one cycle time, with the greens and offsets, that gives the least total delay over every junction", self.best_all, w=62).pack(side="left", padx=1)
         f = column()
         if self.phase in self.ph:
             p = self.phase
@@ -284,12 +295,12 @@ class Signals:
         c.delete("all")
         faults = self.net.faults(self.jid)
         t = self.res["junctions"][self.jid]
-        note = "   ".join(faults[:3]) + ("   and %d more" % (len(faults) - 3) if len(faults) > 3 else "")
+        note = self.told or "   ".join(faults[:3]) + ("   and %d more" % (len(faults) - 3) if len(faults) > 3 else "")
         others = [x for i, x in self.res["junctions"].items() if x["time"] and i != self.jid and x["cycle"] != t["cycle"]]
-        if self.time and others and not faults:
-            note = "Another junction runs at a different cycle time, so traffic between them is taken as steady. Use the same cycle to link them."
+        if self.time and others and not faults and not self.told:
+            note = "Another junction runs at a different cycle time, so traffic between them is taken as steady. Press Same cycle to link them."
         self.note.configure(text=note or "Drag the ends of the stages to change the timings. Click a movement in a stage to run it or stop it.",
-                            fg="#ffb0a0" if faults else "#ffe98a" if note else DIM)
+                            fg="#ffb0a0" if faults and not self.told else "#ffe98a" if note else DIM)
         if self.hunt and self.tab == "late" and not note and not self.drag:
             self.say_lost()
         if t["prc"] is None:
@@ -322,7 +333,7 @@ class Signals:
                      "Give the lanes and crossings their phase letters first: click a lane in CADCraft or in the Traffic Model window.").pack(pady=60)
             return
         W = max(self.boxes["strip"].winfo_width(), 700)
-        w = int(min(236, W / len(st) - 6))
+        w = int(min(320, W / len(st) - 6))
         for _ in st:
             c = tk.Canvas(self.strip, width=w, height=226, bg=DARK, highlightthickness=1, highlightbackground="#4a515c")
             c.pack(side="left", padx=2)
@@ -445,24 +456,62 @@ class Signals:
         self.change(fn, "Stages suggested. Check them against the site before you rely on them.")
         self.working()
 
+    def together(self, net, words):
+        """Say how all the junctions do after they were set together. Called beside the window."""
+        r = [x for x in net.solve()["junctions"].values() if x["time"]]
+        worst = max([x["worst"] for x in r] or [0])
+        self.app.post(self.tell, "%sAll %d junctions run at %d s: total delay %.1f pcuHr%s." % (words, len(r), r[0]["cycle"], sum(x["delay"] for x in r),
+                      ", least spare capacity %+.0f%%" % ((G.PRACTICAL / worst - 1) * 100) if worst else ""))
+
+    def same(self):
+        on = not G.same(self.net.m)
+        def fn(p, net):
+            G.set_same(net.m, on)
+            if on:
+                search.best_cycle(net)
+                self.together(net, "")
+        self.change(fn, "Every junction runs at the same cycle time" if on else "Each junction has its own cycle time")
+        if on:
+            self.working()
+
+    def best_all(self):
+        def fn(p, net):
+            search.best_cycle(net)
+            self.together(net, "")
+        self.change(fn, "Best cycle time found for every junction")
+        self.working()
+
     def best(self, what):
         jid, c = self.jid, self.full["cycle"]
+        if G.same(self.net.m):
+            def every(p, net):
+                net.coordinate(what, c)
+                self.together(net, "")
+            self.change(every, "Greens and offsets set for the most spare capacity" if what == "prc" else "Greens and offsets set for the least delay")
+            return self.working()
         def fn(p, net):
             self.take(net, jid, net.tune(jid, c, what, None, [s["green"] for s in G.streams(net.plan(jid))])[0])
         self.change(fn, "Green shared for the most spare capacity" if what == "prc" else "Green shared for the least delay")
         self.working()
 
     def cycle(self, c, best=False):
-        jid = self.jid
+        jid, both = self.jid, G.same(self.net.m)
         def fn(p, net):
+            if both:
+                C = net.common(c)
+                net.coordinate(cycle=C)
+                top = max(net.timed(), key=net.shortest)
+                return self.together(net, "%d s is too short: J%d needs %d s for its least greens and intergreens. " % (c, net.m.get(top)["no"], net.shortest(top))
+                                     if c < net.shortest(top) else "")
             low = net.shortest(jid)
-            if c < low:
-                raise ValueError("The shortest cycle that fits every minimum green is %d s." % low)
             ss = G.streams(net.plan(jid))
-            C = c + (c % 2 if any(s.get("twice") for s in ss) else 0)
+            C = max(c, low)
+            C += C % 2 if any(s.get("twice") for s in ss) else 0
+            if c < low:
+                self.app.post(self.tell, "%d s is too short: J%d needs %d s for its least greens and intergreens, so it is set to that." % (c, net.m.get(jid)["no"], low))
             self.take(net, jid, net.tune(jid, C)[0] if best else
                       [s["stages"] and net.spread(jid, C // 2 if s.get("twice") else C, s["green"], i) for i, s in enumerate(ss)])
-        self.change(fn, "Cycle time %d s" % c)
+        self.change(fn, "Cycle time set")
         self.working()
 
     def offset(self):
@@ -997,6 +1046,7 @@ class Signals:
         def go(m):
             net = G.Net(m)
             fn(net.plan(jid))
+            m.lead = jid
             for i, s in enumerate(G.streams(net.plan(jid))):
                 if s["stages"]:
                     self.settle(s, net, jid)

@@ -24,7 +24,12 @@ picture; click that to bring it back. Flows and stages are ticked for each perio
    back along the kerb, then Finish. Lane widths and staggered stop lines are measured from the clicks.
    For a new layout use **Two-Way** (along the centre line), **Entry Arm** or **Exit Arm** (along the nearside kerb).
 2. **Lane Left / Right** and **Short Left / Right** add lanes.
-3. **Connect** joins the lane traffic leaves to the lane it goes to.
+3. **Connect** joins the lane traffic leaves to the lane it goes to: an exit lane, or, round a signalled roundabout, the lane
+   on to the next stop line.
+   Its path is worked out for you. To set it yourself, choose **Draw it** and click the points it goes through after the two lanes, or
+   press **Draw it** on a connector you already have; **Automatic** puts it back. Lengths, radii, intergreens and the animation follow it.
+   For lanes that only lead on to others, such as a slip road that widens before its stop lines, press **Only joins** on the arm, or
+   choose it while tracing. They need no signal, phase or give way, are drawn without a stop line, and hold no traffic back.
 4. **Give Way**: click the movement that gives way, then the one it gives way to.
 5. **Zone** and **Crossing** finish the layout. **Check** lists what is missing.
 6. **Flows** takes a table of the traffic from each zone to each other one. Or type the flow of each turn on its connector.
@@ -44,6 +49,9 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 - **Timing bars**: drag a yellow marker to move seconds from one stage to the next, or the white one to change the cycle time.
   Results follow as you drag. Click a phase's letter to change its least green. Amber bars are shorter than their least green.
 - **Most spare** and **Least delay** share out the green at the current cycle time. **Best offset** links two or more junctions.
+- **Same cycle** keeps every junction at one cycle time, as round a signalled roundabout. Switching it on finds the cycle time, greens and
+  offsets with the least total delay over all the junctions together. While it is on, a cycle time set at one junction is set at them all,
+  **Most spare** and **Least delay** work on them all, and **Best cycle** looks for the best cycle time again after flows change.
 - **Intergreens** are measured from the drawing. Click one to see where the two paths meet, or to type your own.
 - **Cycle** plots spare capacity and delay for each cycle time. Click one to use it.
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,
@@ -66,7 +74,7 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 ### Flows
 
 **Flows** opens a table with a row and column for each zone. **Add zones** puts one at the end of every arm. Each figure goes straight onto
-the connectors along the way; click one to see that way. Where there is a choice of lanes they are filled evenly, and a short lane is given less, by its
+the connectors along the way; click one to see that way. Where there is a choice of lanes the stop lines are filled evenly, and a short lane is given less, by its
 length. Only ways nearly as quick as the quickest are used. A flow typed on a connector afterwards stays until the table next changes: totals that
 no longer agree turn amber. **From turns** fills the table from the connectors, for a model with one junction.
 
@@ -188,6 +196,7 @@ junction instead: that gives too little capacity.
 
 Lanes, short lanes and their tapers, stop lines, turn arrows and crossings are drawn at true size in the drawing's
 units. Turning radii, distances, cruise times, walking times and RR67 saturation flows are measured from them.
+Between two stop lines the cruise time covers the whole drive: the exit lane, the connector and the lane up to the second stop line.
 Lane numbers, labels, zones and the junction box are symbols, but they are also sized in metres.
 
 Traffic drives on the left. One PCU is taken as 5.75 m.

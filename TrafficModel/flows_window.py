@@ -159,7 +159,7 @@ class Flows:
         self.note.configure(fg="#ffb0a0" if lost else "#ffe98a" if not self.od else DIM, text=
             "No way through from %s: join the lanes with Connect, then press To turns." % ", ".join("%s to %s" % (letter[a], letter[b]) for a, b in lost) if lost else
             ("The connectors have flows already. Press From turns to bring them into the table." if turns else "Type how much traffic goes from each zone to each other one.") if not self.od else
-            "Each figure goes straight onto the connectors. Where there is a choice of lanes, they are filled evenly.")
+            "Each figure goes straight onto the connectors. Where there is a choice of lanes, the stop lines are filled evenly.")
 
     def typed(self, k):
         e, var = self.cells[k]

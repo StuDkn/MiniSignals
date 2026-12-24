@@ -44,6 +44,19 @@ def plan(j):
     return p
 
 
+def same(m):
+    """Whether every junction is kept at one cycle time, as those round a roundabout are."""
+    return any(j.get("same") for j in m.kind("junc"))
+
+
+def set_same(m, on):
+    for j in m.kind("junc"):
+        j.pop("same", None)
+        if on:
+            j["same"] = True
+        m.touch(j["id"], False)
+
+
 def streams(p):
     """The plan's stage streams. The first is the plan itself."""
     return [p] + p.get("more", [])
@@ -220,7 +233,8 @@ class Net:
             path, r = m.path(c)
             far = m.lane(c["b"])[0]
             ext = path + [M.add(path[-1], m.lane_end(c["b"], False)[1], 15 * m.S)] if far["dir"] == "out" else path
-            self.conns[c["id"]] = {"c": c, "path": path, "ext": ext, "len": M.length(path), "time": m.cruise(c)[1]}
+            self.conns[c["id"]] = {"c": c, "path": path, "ext": ext, "len": M.length(path), "time": m.cruise(c)[1],
+                                    "drive": m.drive(c)[1] if far["dir"] == "in" else 0.0}
         for a in m.kind("arm"):
             for i, l in enumerate(a["lanes"]):
                 ref = "%s.%d" % (a["id"], l["id"])
@@ -580,7 +594,8 @@ class Net:
             pair = [x] + ([lanes[x["pair"]]] if x.get("pair") else [])
             needs[r] = {self.conns[o]["c"]["a"] for y in pair for c in y["out"] for o in c["gw"] if o in self.conns} | \
                        {c["a"] for y in pair for c in y["in"]}
-        for turn in range(5 if linked else 4):
+        inner = any(self.lanes[c["a"]]["arm"]["dir"] == x["arm"]["dir"] for x in lanes.values() for c in x["in"])   # one stop line feeding the next
+        for turn in range(12 if inner else 5 if linked else 4):
             for r, x in lanes.items():
                 n = C[x["j"]]
                 if x.get("feeder"):
@@ -636,9 +651,9 @@ class Net:
             prof = leave.get(c["a"])
             if not prof or C[up["j"]] != n or len(prof) != n:      # another cycle time, or not worked out yet
                 return flat
-            t = self.conns[c["id"]]["time"]
+            link = src["arm"]["dir"] == "in"                    # on to a stop line, so along the lanes as well
+            t = self.conns[c["id"]]["drive" if link else "time"]
             k = up["share"][c["id"]]
-            link = up["arm"]["dir"] == "out"
             lag = int(round((0.8 if link else 1.0) * t)) + (off[up["j"]] - off[x["j"]])
             f = 1 / (1 + 0.35 * 0.8 * t) if link else 1.0       # platoons spread out along a link
             v = 0.0
@@ -937,27 +952,141 @@ class Net:
                 s["green"] = self.spread(jid, C // k[n], s["green"], n)
 
 
+    # -- every junction at one cycle time
+    def timed(self): return [j["id"] for j in self.m.kind("junc") if any(s["stages"] for s in streams(self.plan(j["id"])))]
+
+    def common(self, cycle=0):
+        """The nearest cycle time to this one that every junction can run."""
+        js = self.timed()
+        C = max([int(cycle)] + [self.shortest(j) for j in js])
+        return C + (C % 2 if any(s.get("twice") for j in js for s in streams(self.plan(j))) else 0)
+
+    def stretch(self, jid, C):
+        """Bring one junction to a cycle time, its greens in the proportions they have."""
+        for i, s in enumerate(streams(self.plan(jid))):
+            if s["stages"]:
+                own = C // 2 if s.get("twice") else C
+                s["green"] = self.spread(jid, own, s["green"], i)
+                for _ in range(5):                               # an intergreen can depend on the greens beside it
+                    d = own - self.alone(jid, i, s["green"])["cycle"]
+                    if not d:
+                        break
+                    s["green"][-1] = max(s["green"][-1] + d, 1)
+        self.plan(jid)["off"] %= C
+
+    def level(self, lead=None, cycle=None):
+        """Bring every junction to one cycle time: the one given, or the lead junction's, or the one most of them have."""
+        js = self.timed()
+        if not js:
+            return 0
+        now = {j: self.timeline(j)["cycle"] for j in js}
+        C = self.common(cycle or now.get(lead) or max(now.values(), key=lambda c: (list(now.values()).count(c), c)))
+        for j in js:
+            if now[j] != C:
+                self.stretch(j, C)
+                self.m.touch(j, False)
+        return C
+
+    def keep(self): return {j: ([list(s["green"]) for s in streams(self.plan(j))], self.plan(j)["off"]) for j in self.timed()}
+
+    def put(self, kept):
+        """Go back to the greens and offsets that keep() gave."""
+        for j, (greens, off) in kept.items():
+            self.plan(j)["off"] = off
+            for s, g in zip(streams(self.plan(j)), greens):
+                s["green"] = list(g)
+
+    def coordinate(self, best="delay", cycle=None, quick=False):
+        """Share out the greens and set the offsets of every junction together, at one cycle time. best "delay": the least total
+        delay; "prc": the most spare capacity at the junction with least. quick: greens only, for comparing cycle times."""
+        js, C = self.timed(), self.level(cycle=cycle)
+        def score():
+            r = self.solve()["junctions"]
+            cost = sum(r[j]["cost"] for j in js)
+            return (max([r[j]["worst"] for j in js] or [0]), cost) if best == "prc" else (cost,)
+        top, kept = score(), self.keep()
+        for _ in range(1 if quick else 3):
+            for j in js:
+                got, _ = self.tune(j, C, best, self.solve(), [s["green"] for s in streams(self.plan(j))])
+                for s, g in zip(streams(self.plan(j)), got):
+                    if s["stages"]:
+                        s["green"] = g
+            for j in () if quick else js[1:]:                    # the first junction is what the others are set from
+                p = self.plan(j)
+                def total(o):
+                    p["off"] = o % C
+                    return sum(x["cost"] for x in self.solve()["junctions"].values())
+                at = p["off"]
+                least, step = total(at), max(1, C // 10)
+                for o in range(0, C, step):
+                    v = total(o)
+                    if v < least - 1e-9:
+                        least, at = v, o
+                while step > 1:                                  # then closer and closer round the best of those
+                    step = (step + 1) // 2
+                    for o in (at - step, at + step):
+                        v = total(o)
+                        if v < least - 1e-9:
+                            least, at = v, o % C
+                p["off"] = at
+            now = score()
+            if now >= top:
+                break
+            little, top, kept = now[-1] > 0.995 * top[-1] and now[0] > 0.995 * top[0], now, self.keep()
+            if little:
+                break
+        self.put(kept)
+        for j in js:
+            self.m.touch(j, False)
+        return top
+
+
 # ---- small pictures of a junction ---------------------------------------------
+def mine(net, jid):
+    """The connectors that leave the junction's own stop lines, and the arms its pictures show: its own, but not those that only
+    join lanes, nor exits that only take traffic from another junction, as round a signalled roundabout."""
+    m = net.m
+    own = [a for a in m.kind("arm") if a["j"] == jid and not a.get("join")]
+    lines = {a["id"] for a in own if a["dir"] == "in"}
+    go = [x["c"] for x in net.conns.values() if x["c"]["a"].split(".")[0] in lines]
+    fed = {c["b"].split(".")[0] for c in go}
+    return go, [a for a in own if a["dir"] == "in" or a["id"] in fed or not m.conns(to=a["id"])]
+
+
 def view(net, jid):
-    """The part of the drawing round a junction's stop lines."""
+    """The part of the drawing round a junction's stop lines, with the whole of every movement from them."""
     m, pts = net.m, []
-    for a in m.kind("arm"):
-        if a["j"] == jid:
-            ax = M.clean(a["pts"])
-            pts += [M.at(M.offset(ax, o * m.side(a)), s * m.S)[0] for o in (m.band(a, 0)[0], m.band(a, len(a["lanes"]) - 1)[1]) for s in (0, 9)]
+    go, arms = mine(net, jid)
+    for a in arms:
+        ax = M.clean(a["pts"])
+        pts += [M.at(M.offset(ax, o * m.side(a)), s * m.S)[0] for o in (m.band(a, 0)[0], m.band(a, len(a["lanes"]) - 1)[1]) for s in (0, 9)]
+    for c in go:
+        pts += track(net, c["id"])
     for w in m.kind("ped"):
         if w["j"] == jid:
             pts += [tuple(p) for p in w["pts"]]
     pts = pts or [tuple(m.get(jid)["pos"])]
-    pad = 1.5 * m.S
+    pad = 2.5 * m.S
     return min(p[0] for p in pts) - pad, min(p[1] for p in pts) - pad, max(p[0] for p in pts) + pad, max(p[1] for p in pts) + pad
 
 
-def stubs(m, a):
-    """The outline of the first 10 m of each lane of an arm."""
+def outlines(net, jid):
+    """The lanes in a junction's pictures: 10 m of each of its own, and of those its traffic goes on to."""
+    m, (go, arms) = net.m, mine(net, jid)
+    own = {a["id"] for a in arms}
+    on = sorted({c["b"].split(".")[0] for c in go} - own)
+    return [e for a in arms for e in stubs(m, a)] + [e for i in on for e in stubs(m, m.get(i), m.get(i)["dir"] == "in")]
+
+
+def stubs(m, a, outer=False):
+    """The outline of the first 10 m of each lane of an arm; outer: of the last 10 m, where traffic comes into it."""
     ax, out = M.clean(a["pts"]), []
+    L = M.length(ax)
     for i, l in enumerate(a["lanes"]):
-        e = [M.offset(M.cut(ax, l["back"] * m.S, (l["back"] + 10) * m.S), o * m.side(a)) for o in m.band(a, i)]
+        s0, s1 = (max(L - 10 * m.S, 0), L) if outer else (l["back"] * m.S, (l["back"] + 10) * m.S)
+        if outer and l["short"]:
+            continue
+        e = [M.offset(M.cut(ax, s0, s1), o * m.side(a)) for o in m.band(a, i)]
         out.append(e[0] + e[1][::-1])
     return out
 

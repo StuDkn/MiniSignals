@@ -19,6 +19,13 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def here(m, jid, cycles, best="prc"):
     """The work itself: (cycle, greens of each stream, [seconds short, what was looked for, delay]) for each cycle time."""
     net = G.Net(m)
+    if jid is None:                              # every junction together, each time from the timings they have now
+        was = net.keep()
+        for c in cycles:
+            net.put(was)
+            top = net.coordinate(cycle=c, quick=best == "quick")
+            yield net.common(c), net.keep(), list(top)
+        return net.put(was)
     base = net.solve()
     for c in cycles:
         g, top = net.tune(jid, c, best, base)
@@ -26,9 +33,9 @@ def here(m, jid, cycles, best="prc"):
 
 
 def best_at(m, jid, cycles, best="prc", stop=lambda: False):
-    """As here(), in the order they are finished, using up to four processors. stop() is asked now and then."""
+    """As here(), in the order they are finished, using up to four processors, or eight where there are plenty. stop() is asked now and then."""
     cycles = list(cycles)
-    n = max(1, min(4, (os.cpu_count() or 2) - 1, len(cycles)))
+    n = max(1, min(8, (os.cpu_count() or 2) // 2 if (os.cpu_count() or 2) > 8 else min(4, (os.cpu_count() or 2) - 1), len(cycles)))
     got, ps = queue.Queue(), []
     def listen(p):
         for ln in p.stdout:
@@ -66,6 +73,24 @@ def best_at(m, jid, cycles, best="prc", stop=lambda: False):
             if p.poll() is None:
                 p.kill()
             p.wait()
+
+
+def best_cycle(net, most=120):
+    """Set every junction to the one cycle time, with its greens and offsets, that has the least total delay over them all."""
+    low, m = net.common(), net.m
+    def tried(cycles, best): return sorted((top[-1], c, kept) for c, kept, top in best_at(m, None, sorted(set(cycles)), best))
+    rough = tried([net.common(c) for c in range(low, max(most, low) + 1, 4)], "quick")
+    ends = [c for v, c, _ in rough if v <= 1.15 * rough[0][0]]
+    lo, hi = min(ends), max(ends)                # the offsets can favour another cycle time than the greens do, so look right along
+    full = tried([c for _, c, _ in rough[:3]] + [net.common(lo + (hi - lo) * k // 5) for k in range(6)], "delay")
+    near = {net.common(full[0][1] + d) for d in (-4, -3, -2, -1, 1, 2, 3, 4)} - {c for _, c, _ in full}
+    full = sorted(full + (tried(near, "delay") if near else []), key=lambda r: r[:2])
+    best = full[0]
+    net.put(best[2])
+    net.level(cycle=best[1])
+    for j in net.timed():
+        m.touch(j, False)
+    return best[1]
 
 
 if __name__ == "__main__":

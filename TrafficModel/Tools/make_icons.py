@@ -63,6 +63,10 @@ def _(p):
 def _(p): lanes(p, 8, 2, 11, 14, 46); p.rect(8, 12.5, 30, 15.5, W); p.dot(13.5, 6, 4.5, Y); p.dot(24.5, 6, 4.5, Y); p.line([(19, 40), (19, 28)], T, 3); p.head(19, 24, 90, T, 7); p.plus()
 @icon("exit")
 def _(p): lanes(p, 12, 1, 15, 14, 46, EXIT); p.line([(19.5, 18), (19.5, 32)], T, 3); p.head(19.5, 36, 270, T, 7); p.dot(19.5, 6, 4.5, G); p.plus()
+@icon("join")
+def _(p):
+    lanes(p, 5, 2, 10, 24, 46, "#7f95b4"); lanes(p, 24, 2, 10, 2, 16)
+    for x in (10, 20): p.line(p.curve((x, 40), (x, 20), (x + 19, 16)), T, 2.6); p.head(x + 19, 11, 90, T, 6)
 @icon("both")
 def _(p):
     lanes(p, 4, 1, 12, 12, 46); p.rect(4, 11, 16, 13.5, W); lanes(p, 20, 1, 12, 12, 46, EXIT)
@@ -199,6 +203,24 @@ def _(p):
 def _(p):
     p.dot(24, 25, 18, W, D); p.poly([(24, 25), (24, 8), (31, 9.5), (37, 14)], G)
     p.line([(24, 25), (24, 12)], D, 3); p.line([(24, 25), (34, 16)], D, 3); p.dot(24, 25, 2.6, D); p.rect(21, 2, 27, 7, W)
+@icon("same_cycle")
+def _(p):
+    for y, a in ((5, 17), (19, 25), (33, 12)): p.rect(6, y, 42, y + 10, G); p.rect(a, y, a + 7, y + 10, "#5c6068")
+    for x in (6, 42): p.line([(x, 1), (x, 47)], Y, 2.6)
+@icon("best_cycle")
+def _(p):
+    for y, a in ((3, 17), (13, 25), (23, 12)): p.rect(6, y, 42, y + 7, G); p.rect(a, y, a + 7, y + 7, "#5c6068")
+    for x in (6, 42): p.line([(x, 1), (x, 32)], Y, 2.6)
+    p.dot(24, 37, 10, W, D); p.line([(24, 37), (24, 30.5)], D, 2.2); p.line([(24, 37), (29, 39)], D, 2.2)
+@icon("path_auto")
+def _(p):
+    p.rect(8, 34, 18, 47, ROAD); p.rect(36, 6, 47, 16, ROAD); p.line(p.curve((13, 34), (13, 11), (34, 11)), T, 3.2); p.head(36, 11, 0, T, 7)
+@icon("path_draw")
+def _(p):
+    q = [(13, 34), (9, 24), (15, 15), (26, 18), (31, 10)]
+    p.rect(8, 34, 18, 47, ROAD); p.rect(36, 4, 47, 14, ROAD); p.line(p.curve(q[0], (6, 20), q[2]) + p.curve(q[2], (24, 14), (34, 9)), T, 3.2); p.head(36, 8.5, 0, T, 7)
+    for x, y in ((8.8, 24), (15.5, 14.8), (25, 12.5)): p.dot(x, y, 3.6, Y, D)
+    p.cursor(26, 22)
 @icon("offset")
 def _(p):
     for y, a in ((8, 6), (27, 18)): p.rect(3, y, 45, y + 12, "#5c6068"); p.rect(a, y, a + 20, y + 12, G)

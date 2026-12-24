@@ -50,5 +50,30 @@ new = m.add_lane("A1.1", "L"); assert m.lane_end("A1.1", True)[0] == p and m.lab
 m.remove_lane(new); assert M.dist(m.lane_end("A1.1", True)[0], p) < 1e-9 and m.lane("A1.1")[1]["near"]
 assert refuses(lambda: m.add_lane("A3.3", "L", 20)) and refuses(lambda: m.remove_lane("A3.1"))
 assert refuses(lambda: m.add_conn("A1.1", "A3.1")) and refuses(lambda: m.add_conn("A1.1", "A2.1"))
+# round a signalled roundabout one stop line leads to the next; a lane that comes towards this one is still refused
+q = M.Model(); q.add_junction((0, 0))
+a, b, x = (q.add_arm(p, w, [3.5])["id"] + ".1" for p, w in (([(0, 0), (-60, 0)], "in"), ([(90, 0), (30, 0)], "in"), ([(120, 0), (180, 0)], "out")))
+c = q.add_conn(a, b); q.add_conn(b, x); assert q.turn(c) == "A" and near(q.cruise(c)[0], 30, 0.1) and refuses(lambda: q.add_conn(b, a))
+# an arm that only joins lanes: nothing to signal, no stop line or arrows, and it goes with the junction it feeds
+q.add_junction((40, 5)); q.get("A2")["j"] = "J2"; q.lane(a)[1]["ph"] = "A"; c["gw"] = ["C2"]
+n0 = len(q.shapes("A1")); q.set_join("A1"); l = q.lane(a)[1]
+assert (l["sig"], l["ph"], l["sat"], c["gw"], q.get("A1")["j"], q.control(a), q.satflow(a)[0]) == (False, "", "inf", [], "J2", "free", None) and len(q.shapes("A1")) < n0
+new = q.add_lane(a, "R"); assert not q.lane(new)[1]["sig"] and refuses(lambda: q.add_lane(a, "L", 20)) and refuses(lambda: q.set_short(new, 20)) and refuses(lambda: q.set_join(x[:-2]))
+q.remove_lane(new); assert not any("A1" in str(r[1]) and "signal" in r[2] for r in q.check())
+q.set_join("A1", False); assert q.lane(a)[1]["sig"] and q.lane(a)[1]["sat"] == "calc" and "join" not in q.get("A1") and len(q.shapes("A1")) == n0
+# a path drawn by hand: through its points, smooth, at every scale, and it goes with the model when that is moved or turned
+for S in (1.0, 1000.0):
+    m = sample(S); c = m.conns("A1.2")[0]; auto, r0 = m.path(c); L0 = m.cruise(c)[0]; mid = M.at(auto, M.length(auto) / 2); via = [M.add(mid[0], M.left(mid[1]), k * S) for k in (3,)]
+    m.set_via(c["id"], [M.add(auto[0], M.neg(m.lane_end("A1.2", True)[1]), 4 * S)] + via + [M.add(auto[-1], m.lane_end(c["b"], False)[1], 5 * S)])
+    p, r = m.path(c); assert len(c["via"]) == 1 and min(M.dist(via[0], q) for q in p) < 1e-3 * S and M.dist(p[0], auto[0]) + M.dist(p[-1], auto[-1]) < 1e-6 * S
+    us = [M.unit(M.sub(b, a)) for a, b in zip(p, p[1:])]; assert min(M.dot(a, b) for a, b in zip(us, us[1:])) > 0.9 and near(M.dot(us[0], m.lane_end("A1.2", True)[1]), 1, 0.02) and r and m.cruise(c)[0] > L0
+    assert refuses(lambda: m.set_via(c["id"], [M.add(auto[0], M.neg(m.lane_end("A1.2", True)[1]), 200 * S)]))
+    sh = m.shapes(c["id"])[0]["pts"]; turn = lambda q: (-q[1] + 7 * S, q[0] - 3 * S)
+    k = copy.deepcopy(c); n = M.Model(S); assert n.load([(k, sh)]) == {c["id"]}        # its lanes are missing, but it has not moved
+    assert k["via"] == c["via"] and n._place(k, [turn(q) for q in sh], 1e-4 * S) and M.dist(k["via"][0], turn(via[0])) < 1e-3 * S
+    m.set_via(c["id"]); assert "via" not in c and m.path(c)[0] == auto
+circle = [(20 * math.cos(a), 20 * math.sin(a)) for a in (0, .4, 1, 1.3, 2)]
+assert near(M.drawn_path(circle[0], (0, 1), circle[1:-1], circle[-1], (-math.sin(2), math.cos(2)))[1], 20, 0.6)
+m = sample()
 m.remove("A2"); assert [a["no"] for a in m.kind("arm")] == [1, 2, 3, 4, 5] and not m.conns(to="A2")
 print("model checks passed")

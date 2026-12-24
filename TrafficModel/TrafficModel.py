@@ -177,7 +177,7 @@ class App:
               ("short_left", "Short Left", "Add a short lane (flare) on the driver's left of a lane"),
               ("short_right", "Short Right", "Add a short lane (flare) on the driver's right of a lane"), None,
               ("flows", "Flows", "How much traffic goes from each zone to each other one, and growth for a future year")],
-             [("connect", "Connect", "Join lanes: click the lane traffic leaves, then the lane it goes to. Turn arrows, radius and cruise time follow from the drawing."),
+             [("connect", "Connect", "Join lanes: click the lane traffic leaves, then the lane it goes to: an exit, or the lane on to the next stop line. Turn arrows, radius and cruise time follow from the drawing."),
               ("giveway", "Give Way", "Click the movement that gives way, then the one it gives way to. Do it again to remove it."),
               ("weave", "Weaving", "Mark a connector as lane changing between junctions, or clear it"), None,
               ("zone", "Zone", "Where traffic enters and leaves the model. Click beside the outer end of an arm: it joins the nearest entry and exit."),
@@ -205,7 +205,7 @@ class App:
         self.pick = None                          # (tool, what to do with the points) while picking
         self.pick_mode, self.prompt = None, ""
         self.tool, self.online, self.checks, self.signals, self.flows, self.anim = None, None, None, None, None, None
-        self.count, self.width, self.way, self.flare = 2, 3.25, "in", 30.0
+        self.count, self.width, self.way, self.flare, self.route = 2, 3.25, "in", 30.0, "auto"
         self.rows, self.reported = [], None                      # the model as it was when its report was last saved
         self.waiting, self.built, self.choices = set(), None, None    # numbers being stepped; what the panel and choices show
         root.title("Traffic Model")
@@ -255,10 +255,12 @@ class App:
 
     def message(self, s, bad=False):
         self.say.configure(text=s, fg="#ff9a8a" if bad else "#ffe98a")
+        if bad and s and self.signals and self.signals.alive():     # where the work is being done, too
+            self.signals.tell(s)
 
     def options(self):
         """The choices for the tool in use, as pictures."""
-        now = (self.tool, self.pick_mode, self.way, self.count, self.flare)
+        now = (self.tool, self.pick_mode, self.way, self.count, self.flare, self.route)
         if now == self.choices:
             return
         self.choices = now
@@ -275,8 +277,14 @@ class App:
             return g
         if t in ("trace",):
             g = cell("Which way traffic goes")
-            for v, i, n in (("in", "entry", "Into it"), ("out", "exit", "Out of it")):
-                Tile(g, i, n, "", lambda v=v: self.option("way", v), on=self.way == v).pack(side="left", padx=1)
+            for v, i, n, tip in (("in", "entry", "Into it", "Lanes with a stop line"), ("out", "exit", "Out of it", "Lanes leading away"),
+                                 ("join", "join", "Only joins", "Lanes that lead on to others with no signal or stop line. Click across where they end.")):
+                Tile(g, i, n, tip, lambda v=v: self.option("way", v), on=self.way == v).pack(side="left", padx=1)
+        if t == "connect":
+            g = cell("Path across the junction")
+            for v, i, n, tip in (("auto", "path_auto", "Automatic", "The smoothest way from one lane to the other"),
+                                 ("draw", "path_draw", "Draw it", "After the two lanes, click the points it goes through, then press Enter")):
+                Tile(g, i, n, tip, lambda v=v: self.option("route", v), on=self.route == v).pack(side="left", padx=1)
         if t in ("entry", "exit", "both"):
             g = cell("Lanes" + (" on the entry (the exit has one)" if t == "both" else ""))
             for n in (1, 2, 3, 4):
@@ -595,8 +603,9 @@ class App:
         self.width_picture(g, l["w"], lambda w: self.set_lane(ref, "w", w, "Width of lane " + n)).pack(side="left")
         Tile(g, "measure", "", "Measure the lane width: click its two edges on the drawing",
              lambda: self.measure(lambda w: self.set_lane(ref, "w", round(w, 2), "Width of lane " + n)), h=56, w=52).pack(side="left", padx=2)
-        g = self.group(r, "Control")
-        for k, ic, nm in ((True, "sig", "Signals"), (False, "nosig", "None")):
+        join = arm.get("join")
+        g = self.group(r, "Control") if not join else None
+        for k, ic, nm in ((True, "sig", "Signals"), (False, "nosig", "None")) if not join else ():
             def fn(k=k):
                 def f(m):
                     x = m.lane(ref)[1]
@@ -606,7 +615,7 @@ class App:
                     m.touch(arm["id"])
                 self.edit(f, "Control of lane " + n)
             Tile(g, ic, nm, "", fn, on=l["sig"] == k, w=52).pack(side="left", padx=1)
-        if arm["dir"] == "in" and len(arm["lanes"]) > 1:
+        if arm["dir"] == "in" and len(arm["lanes"]) > 1 and not join:
             g = self.group(r, "Length")
             Tile(g, "long", "Long", "Runs back to the last junction", lambda: self.edit(lambda m: m.set_short(ref, 0), "Lane %s is long" % n),
                  on=not l["short"], w=52).pack(side="left", padx=1)
@@ -624,6 +633,10 @@ class App:
             self.stepper(r, "Can wait past the stop line", l.get("store", signals.STORE), "PCU", 1,
                          lambda x: self.set_lane(ref, "store", x, "Waiting room of lane " + n), 0, 20).pack(side="left", anchor="n")
         r = self.row()
+        if join:
+            tk.Label(r, text="Arm %d only joins lanes: it has no signal, stop line or limit." % arm["no"], bg=BG, fg=FG, font=(FONT, 9)).pack(side="left", pady=(0, 4))
+            r = self.row()
+            return self.arm_fields(r, arm)
         g = self.group(r, "Saturation flow: " + how)
         for k, ic, nm, tip in (("calc", "sat_calc", "Measured", "RR67, from this lane's width and the turning radii on the drawing"),
                                ("typed", "sat_typed", "Typed", "Your own figure, such as a site survey"),
@@ -654,6 +667,11 @@ class App:
         def drop():
             self.edit(lambda m: m.remove(arm["id"]), "Deleted arm %d" % arm["no"])
         Tile(r, "delete", "Whole arm", "Delete arm %d with its lanes and connectors" % arm["no"], drop, w=62).pack(side="right")
+        if arm["dir"] == "in":
+            on = bool(arm.get("join"))
+            Tile(r, "join", "Only joins", "Arm %d has no signal or stop line: its lanes only lead on to others. Press again to give it signals." % arm["no"],
+                 lambda: self.edit(lambda m: m.set_join(arm["id"], not on), "Arm %d %s" % (arm["no"], "has signals again: give its lanes their phase letters" if on else "only joins lanes")),
+                 on=on, w=62).pack(side="right", padx=(0, 6))
         js = self.view.kind("junc")
         if len(js) > 1:
             g = self.group(r, "Junction")
@@ -676,7 +694,8 @@ class App:
         path, r = v.path(c)
         m_, sec = v.cruise(c)
         turn = {"L": "left turn", "R": "right turn", "A": "ahead", "U": "U-turn"}[v.turn(c)]
-        self.title("%s: %s, %.1f m%s, %.1f s to drive" % (v.label(c["id"]), turn, m_, ", radius %.1f m" % r if r else "", sec), True)
+        on = ", %.1f s with its lanes" % v.drive(c)[1] if v.lane(c["b"])[0]["dir"] == "in" else ""
+        self.title("%s: %s, %.1f m%s, %.1f s to drive%s" % (v.label(c["id"]), turn, m_, ", radius %.1f m" % r if r else "", sec, on), True)
         def put(key, x, say):
             def fn(m):
                 m.get(c["id"])[key] = x
@@ -694,6 +713,11 @@ class App:
         r = self.row()
         self.stepper(r, "Cruise speed", c["mph"], "mph", 1, lambda x: put("mph", x, "Speed set"), 3, 70).pack(side="left", padx=(0, 14))
         Tile(r, "weave", "Weaving", "Lane changing between junctions", lambda: put("weave", not c["weave"], "Weaving"), on=c["weave"]).pack(side="left", padx=1)
+        g = self.group(r, "Path across the junction")
+        Tile(g, "path_auto", "Automatic", "The smoothest way from one lane to the other", lambda: c.get("via") and self.edit(
+            lambda m: m.set_via(c["id"]), "Automatic path"), on=not c.get("via"), w=62).pack(side="left", padx=1)
+        Tile(g, "path_draw", "Draw it", "Click the points it goes through in CADCraft, then press Enter", lambda: self.draw_path(c["id"]),
+             on=bool(c.get("via")), w=62).pack(side="left", padx=1)
         r = self.row()
         g = self.group(r, "Gives way to (click one to remove it)")
         for o in c["gw"]:
@@ -898,9 +922,15 @@ class App:
         self.message(prompts[0])
         self.pick_mode = mode
         self.options()
+        self.prompt, self.cad.prompt = prompts[0], ""      # shown already: only the next one may replace what is said now
         token = self.pick = (self.tool, done)
         def go():
-            self.cad.start_pick(mode, prompts, snap)
+            st = self.cad.state()
+            if st["busy"]:                                 # perhaps a pick left by a window that has gone
+                self.cad.stop_pick()
+                st = self.cad.state()
+            self.sync(st=st)                               # the clicks are looked up in the model, so it has to be read
+            self.cad.start_pick(mode, prompts, snap, st)
         self.job(go, "", lambda ok: ok or self.pick is not token or self.stop())
 
     def picked(self, pts):
@@ -930,8 +960,14 @@ class App:
         if len(edges) < 2:
             return self.again("A lane needs two edges. Click the kerb, then the lane line.")
         self.ask("points", ["Now click along the road, away from the junction", "Click further along to follow a bend, or press Enter to finish"],
-                 True, lambda back: self.edit(lambda m: m.trace(edges, back, self.way), "Arm added, with its lane widths measured", "trace"))
+                 True, lambda back: self.edit(lambda m: self.trace_arm(m, edges, back, self.way), "Arm added, with its lane widths measured", "trace"))
         self.message("%d lane%s measured. Now click along the road, away from the junction, then press Enter." % (len(edges) - 1, "s" * (len(edges) > 2)))
+
+    @staticmethod
+    def trace_arm(m, edges, back, way):
+        arm = m.trace(edges, back, "out" if way == "out" else "in")
+        if way == "join":
+            m.set_join(arm["id"])
 
     def placed(self, k, pts):
         if len(M.clean(pts)) < 2:
@@ -950,7 +986,21 @@ class App:
         a, b = self.view.hit(p[0], ("lane",)), self.view.hit(p[1], ("lane",))
         if not a or not b:
             return self.again("The %s click was not on a lane. Click inside the lane or its number." % ("first" if not a else "second"))
-        self.edit(lambda m: m.add_conn(a, b), "Connected %s to %s" % (self.view.label(a), self.view.label(b)), "connect")
+        say = "Connected %s to %s" % (self.view.label(a), self.view.label(b))
+        if self.route == "auto":
+            return self.edit(lambda m: m.add_conn(a, b), say, "connect")
+        try:
+            copy.deepcopy(self.view).add_conn(a, b)           # said before the path is drawn, not after
+        except ValueError as e:
+            return self.again(str(e))
+        self.ask("points", self.PATH, False, lambda via: self.edit(lambda m: m.set_via(m.add_conn(a, b)["id"], via), say + ", along your path", "connect"))
+
+    PATH = ["Click where the path goes after the stop line", "Click further along it, or press Enter to finish",
+            "Click further along it, or press Enter to finish"]
+
+    def draw_path(self, cid):
+        self.light(None)
+        self.ask("points", self.PATH, False, lambda via: self.edit(lambda m: m.set_via(cid, via), "Path drawn"))
 
     def giveway(self, p):
         ids = [self.view.hit(x, ("conn",)) for x in p]
@@ -970,6 +1020,8 @@ class App:
         def fn(m):
             if a == b:
                 raise ValueError("A movement cannot give way to itself.")
+            if m.lane(m.get(a)["a"])[0].get("join"):
+                raise ValueError("Lane %s only joins others, so it has nowhere to give way. Turn Only joins off first." % m.label(m.get(a)["a"]))
             gw = m.get(a)["gw"]
             gw.remove(b) if b in gw else gw.append(b)
             m.touch(a)
@@ -1097,6 +1149,8 @@ class App:
                 if self.moved:
                     self.model.tidy(self.moved)
                 fn(self.model)
+                if signals.same(self.model):                # whatever changed, they stay at one cycle time
+                    signals.Net(self.model).level(getattr(self.model, "lead", None))
                 got = self.cad.draw(self.model, signals.drawn(self.model))
             finally:
                 self.sync(True, got=got)
@@ -1191,7 +1245,13 @@ class App:
             st = self.cad.state()
             self.post(self.connected, True)
             if st["busy"]:
+                if self.doc is None and self.prompt != st["prompt"]:         # nothing can be read until it has finished
+                    self.prompt = st["prompt"]
+                    self.post(self.message, "CADCraft is waiting at \"%s\". Press Esc there, and the model will be read." % st["prompt"].strip().rstrip(":"), True)
                 return
+            if self.doc is None and self.prompt:
+                self.prompt = ""
+                self.post(self.message, "")
             self.sync(st=st)
             if st["sel"] != self.sel:
                 new = [h for h in st["sel"] if h not in (self.sel or ())]
@@ -1221,11 +1281,15 @@ def main():
         root.geometry("+%d+%d" % (max(0, min(x, root.winfo_screenwidth() - root.winfo_reqwidth() - 20)),
                                     max(0, min(y, root.winfo_screenheight() - root.winfo_height() - 80))))
     def leave():
-        try:
-            app.cad.snaps_back()
-        except Exception:
-            pass
-        app.cad.close()
+        picking, app.pick, done = app.pick, None, threading.Event()
+        def end():                                    # by the worker, so that nothing else is being asked at the time
+            try:
+                app.cad.stop_pick() if picking else app.cad.snaps_back()
+            finally:
+                app.cad.close()
+                done.set()
+        app.job(end, "")
+        done.wait(3)
         root.destroy()
     root.protocol("WM_DELETE_WINDOW", leave)
     if a.from_ribbon and sys.stdin:

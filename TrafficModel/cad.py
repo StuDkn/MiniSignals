@@ -206,8 +206,8 @@ class Cad:
         for iid in sorted(model.dirty):
             if iid not in model.items:
                 continue
-            data = base64.b64encode(json.dumps(model.items[iid], separators=(",", ":")).encode()).decode()
             sh = model.shapes(iid)
+            data = base64.b64encode(json.dumps(model.items[iid], separators=(",", ":")).encode()).decode()
             code.append("(setq mod-e0 (mod-last))")
             order = [sh[0]] + [s for s in sh[1:] if s["t"] == "fill" and s["alpha"] < 1]
             for n, s in enumerate(order + [s for s in sh[1:] if s not in order]):
@@ -256,12 +256,12 @@ class Cad:
                     '(cons 100 "AcDbText")', "(cons 73 2)")]
 
     # -- picking
-    def start_pick(self, mode, prompts, snap):
+    def start_pick(self, mode, prompts, snap, st=None):
         """Start a pick in CADCraft; finished() gives its points. mode: points (until Enter), two or one.
-        snap False turns object snaps off, for clicking on lanes rather than on the drawing."""
+        snap False turns object snaps off, for clicking on lanes rather than on the drawing. st: the state, if just asked for."""
         if os.path.exists(self.out):
             os.remove(self.out)
-        if self.state()["busy"]:
+        if (st or self.state())["busy"]:
             self.tool("cancel")
         self.snaps_back()
         was = self.ready('(progn (setq *MOD-MODE* %s *MOD-SAY* (list %s) mod-os (itoa (getvar "osmode"))) %s mod-os)' % (

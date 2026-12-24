@@ -95,7 +95,29 @@ e1, o1 = add(0, J1); e2, o2 = add(160, J2); m.add_conn(o1, e2)["flow"] = 600
 n = G.Net(m); d = {}
 for off in range(0, 80, 5): n.plan(J2)["off"] = off; d[off] = n.solve()["lanes"][e2]["delay"]
 assert min(d.values()) < 0.45 * max(d.values()), d
-print("offsets: least delay at %d s, most at %d s" % (min(d, key=d.get), max(d, key=d.get)), "link", round(n.conns["C5"]["time"], 1), "s")
+print("offsets: least delay at %d s, most at %d s" % (min(d, key=d.get), max(d, key=d.get)), "link", round(n.conns["C5"]["drive"], 1), "s")
+assert near(m.drive(m.get("C5"))[0], 30 + 70 + 40, 0.1) and near(n.conns["C5"]["drive"], 140 / 13.41, 0.1)      # stop line to stop line: both lanes and the connector
+# every junction at one cycle time: set together, never worse than before, and kept level by whatever is changed
+from make_links import linked
+q = linked(); G.plan(q.get("J2"))["green"][0] += 7; g = G.Net(q); cyc = lambda: {j: g.timeline(j)["cycle"] for j in g.timed()}
+assert len(set(cyc().values())) == 2 and not G.same(q); G.set_same(q, True); assert G.same(q)
+assert g.level("J2") == 97 and set(cyc().values()) == {97}
+low = g.common(); assert low == max(g.shortest(j) for j in g.timed()) and g.level(cycle=5) == low and set(cyc().values()) == {low}
+for C in (90, 91):
+    g.level(cycle=C); d0 = sum(j["cost"] for j in g.solve()["junctions"].values()); d1 = g.coordinate(cycle=C)[0]
+    assert d1 <= d0 + 1e-9 and set(cyc().values()) == {C} and not any(g.faults(j) for j in g.timed()), (C, d0, d1)
+import search; C = search.best_cycle(g); d2 = sum(j["cost"] for j in g.solve()["junctions"].values()); assert set(cyc().values()) == {C} and d2 <= d1 + 1e-9, (C, d1, d2)
+r = [x["worst"] for x in g.solve()["junctions"].values()]; assert g.coordinate("prc", C)[0] <= max(r) + 1e-9
+print("two junctions together: best cycle %d s, delay %.1f, against %.1f at 91 s" % (C, d2, d1)); G.set_same(q, False); assert not G.same(q)
+# stage pictures: the whole of every movement from the junction's own stop lines, and nothing from further round a roundabout
+q = M.Model(); q.add_junction((0, 0)); q.add_junction((200, 0))
+i1 = q.add_arm([(0, 0), (-60, 0)], "in", [3.5], junc="J1")["id"]; i2 = q.add_arm([(200, 0), (60, 0)], "in", [3.5], junc="J2")["id"]
+o_ = q.add_arm([(220, 0), (300, 0)], "out", [3.5], junc="J1")["id"]; f_ = q.add_arm([(-70, 0), (-120, 0)], "in", [3.5], junc="J1")["id"]
+q.set_join(f_); q.add_conn(f_ + ".1", i1 + ".1"); q.add_conn(i1 + ".1", i2 + ".1"); q.add_conn(i2 + ".1", o_ + ".1"); g = G.Net(q)
+x0, _, x1, _ = G.view(g, "J1"); assert -15 < x0 < -5 and 60 < x1 < 70, (x0, x1)
+for j in ("J1", "J2"):
+    x0, y0, x1, y1 = G.view(g, j); assert all(x0 < p[0] < x1 and y0 < p[1] < y1 for c in G.mine(g, j)[0] for p in G.track(g, c["id"]))
+assert len(G.outlines(g, "J1")) == 2 and len(G.outlines(g, "J2")) == 2
 # periods: each keeps its own flows and timings, and going back restores them exactly
 import copy, report
 m = sample(1.0); m.get("C2")["gw"] = ["C3", "C4"]; p = G.plan(m.get("J1")); p["stages"], p["green"] = [["A", "B"], ["C"], ["D"]], [48, 22, 6]

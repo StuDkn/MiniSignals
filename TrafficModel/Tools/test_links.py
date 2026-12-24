@@ -49,6 +49,7 @@ def packed(_):
     m = linked()
     for c in m.kind("conn"): c["flow"] *= 1.7
     p = G.plan(m.get("J2")); p["green"] = [12, 45, 6]
+    p["off"] = 6              # at some offsets, room on the full link only opens on the main road's green, and the side roads rightly stay shut out
     s = sim.Sim(m, "J1", 40, 1); r = s.run()
     late = {x: sum(t > 1800 for t in v) for x, v in r["passed"].items()}
     assert all(n > 3 for n in late.values()), late
@@ -75,4 +76,7 @@ if __name__ == "__main__":
     d = got[3:]; print("offset, delay at the second junction played, and calculated in PCU hours:", [(a, round(b), round(c, 1)) for a, b, c in d])
     best, worst = min(d, key=lambda x: x[2])[0], max(d, key=lambda x: x[2])[0]; at = {a: b for a, b, _ in d}
     assert at[best] < 0.9 * at[worst], (best, worst, at)
-    print("link checks passed")
+    n, u, v = len(d), sum(x[1] for x in d) / len(d), sum(x[2] for x in d) / len(d)
+    r = sum((x[1] - u) * (x[2] - v) for x in d) / (sum((x[1] - u) ** 2 for x in d) * sum((x[2] - v) ** 2 for x in d)) ** 0.5
+    assert r > 0.93, "the calculated delays do not follow the animation: %.2f" % r
+    print("link checks passed, calculated delays follow the animation: %.2f" % r)

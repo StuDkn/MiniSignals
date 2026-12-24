@@ -98,6 +98,13 @@ def two(short):
     return [m.conns(k)[0]["flow"] if k == "A1.2" else sum(c["flow"] for c in m.conns(k)) for k in ("A1.1", "A1.2")]
 u, v = two(0.0); assert u + v == 901 and abs(u - v) <= 25, (u, v)
 u, v = two(20.0); assert u + v == 901 and near(v, 225, 40), (u, v)
+# an exit lane already busy with other traffic does not make a queue lopsided, unless it is nearly full
+def busy(v):
+    m = M.Model(); m.add_arm([(-10, 0), (-200, 0)], "in", [3.5, 3.5]); m.add_arm([(10, 0), (200, 0)], "out", [3.5, 3.5]); m.add_arm([(0, -14), (0, -200)], "in", [3.5])
+    m.add_conn("A1.1", "A2.1"); m.add_conn("A1.2", "A2.2"); m.add_conn("A3.1", "A2.1"); F.add_zones(m); z = {x["in"] or x["out"]: x["id"] for x in m.kind("zone")}
+    F.put(m, z["A1"], z["A2"], 300); F.put(m, z["A3"], z["A2"], v); assert F.apply(m) == []; return [m.conns(k)[0]["flow"] for k in ("A1.1", "A1.2")]
+u, v = busy(600); assert u + v == 300 and abs(u - v) <= 10, (u, v)
+u, v = busy(1700); assert u + v == 300 and u < 60, (u, v)
 # through two junctions, and a flow off every route is left alone
 m = M.Model(); J1 = m.add_junction((0, 30))["id"]; J2 = m.add_junction((160, 30))["id"]
 def add(x, j):

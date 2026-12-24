@@ -79,6 +79,7 @@ class Route:
         r = m.path(c)[1]
         self.fast = M.SPEED * 0.44704
         self.slow = min(self.fast, max(math.sqrt(SIDE * r), 3.0)) if r else self.fast
+        self.join_only = bool(arm.get("join"))                   # no stop line: a queue ahead reaches straight back past its end
         self.sig, self.gives = lane["sig"], [o for o in c["gw"] if o in net.conns]
         self.wait, self.room, self.free = 0.0, 0, 0
         self.q = c["flow"] * m.grow()
@@ -495,7 +496,7 @@ class Sim:
                         stop = 0.0
                     elif state == "G" and since < self.react[r.ref] and c.v < 0.5:
                         stop = c.x                               # not moved off yet
-                    elif -30 < c.x < -c.v * c.v / 9 and (self.blocked(c) or nx and self.full(c, merge)):       # while it can still stop
+                    elif -30 < c.x < -c.v * c.v / 9 and (self.blocked(c) or nx and not r.join_only and self.full(c, merge)):       # while it can still stop
                         stop = 0.0
                 elif nx and nx.before < 45 and c.jump - c.x < 60:         # a short way to the next stop line: look ahead to it
                     q, since = self.light(nx.ref, t)

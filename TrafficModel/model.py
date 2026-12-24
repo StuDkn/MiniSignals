@@ -15,7 +15,7 @@ PCU = 5.75                 # metres of queue for each PCU
 SPEED = 30.0               # mph, for cruise times
 WALK = 1.2                 # m/s, for crossing times
 YELLOW, BLUE, GREEN = (255, 214, 0), (70, 150, 240), (60, 190, 80)
-GREY, EXITGREY, DARK, WHITE = (205, 208, 212), (178, 196, 184), (20, 22, 26), (255, 255, 255)
+GREY, EXITGREY, JOINGREY, DARK, WHITE = (205, 208, 212), (178, 196, 184), (176, 192, 212), (20, 22, 26), (255, 255, 255)
 ORANGE, PEDCOL, ZONECOL = (240, 130, 30), (235, 235, 235), (120, 90, 200)
 LANES, CONNS, ZONES, JUNCS, PEDS = ("MS_Model_Lanes", "MS_Model_Connectors", "MS_Model_Zones",
                                    "MS_Model_Junctions", "MS_Model_Crossings")
@@ -79,6 +79,34 @@ def offset(pts, d):
         k = max(1 + dot(n0, n1), 0.4)
         out.append(add(p, ((n0[0] + n1[0]) / k, (n0[1] + n1[1]) / k), d))
     return out
+
+
+def drawn_path(p, u, via, q, v, S=1.0):
+    """A smooth path from p heading u, through the points of via, to q heading v. Returns (points, tightest radius or None when straight)."""
+    ps = clean([p] + list(via) + [q])
+    ds = [dist(a, b) for a, b in zip(ps, ps[1:])]
+    ws = [unit(sub(b, a)) for a, b in zip(ps, ps[1:])]
+    ts = [u] + [unit((ws[i][0] * ds[i + 1] + ws[i + 1][0] * ds[i], ws[i][1] * ds[i + 1] + ws[i + 1][1] * ds[i]))
+                for i in range(len(ws) - 1)] + [v]                  # the way it heads at each point: more like the nearer side's
+    out = [ps[0]]
+    for a, b, d, t0, t1 in zip(ps, ps[1:], ds, ts, ts[1:]):
+        h = d / 1.5 / (1 + math.sqrt(max((1 + dot(t0, t1)) / 2, 0.0)))      # what makes a round arc round
+        b0, b1 = add(a, t0, h), add(b, t1, -h)
+        n = max(4, min(40, int(d / S)))
+        for i in range(1, n + 1):
+            k = i / n
+            w = ((1 - k) ** 3, 3 * k * (1 - k) ** 2, 3 * k * k * (1 - k), k ** 3)
+            out.append(tuple(w[0] * a[j] + w[1] * b0[j] + w[2] * b1[j] + w[3] * b[j] for j in (0, 1)))
+    out, r = clean(out), None
+    L = length(out)
+    n = max(2, int(L / S / 3))                                      # the bend over 6 m or so, not that of one shaky click
+    even = [at(out, L * i / n)[0] for i in range(n + 1)]
+    for x, y, z in zip(even, even[1:], even[2:]):
+        ar = abs(cross(sub(y, x), sub(z, x)))
+        if ar > 1e-9:
+            k = dist(x, y) * dist(y, z) * dist(z, x) / (2 * ar)
+            r = k if r is None else min(r, k)
+    return out, r if r and r < 1000 * S else None
 
 
 def turn_path(p, u, q, v):
@@ -269,6 +297,8 @@ class Model:
         n = new_lane(max(x["id"] for x in arm["lanes"]) + 1, l["w"], l["sig"], False)
         n["ph"], n["back"] = l["ph"], l["back"]
         if short:
+            if arm.get("join"):
+                raise ValueError("Arm %d only joins lanes, so it has no stop line for a short lane." % arm["no"])
             if l["short"]:
                 raise ValueError("A short lane has to be beside a long lane. Pick the long lane first.")
             n["short"], n["feed"] = short, 1 if side == "L" else -1
@@ -303,8 +333,36 @@ class Model:
         arm["lanes"].pop(i)
         self.touch(arm["id"])
 
+    def set_join(self, aid, on=True):
+        """An arm that only joins lanes: no signal, stop line or limit, so traffic runs straight on from it."""
+        arm = self.get(aid)
+        if arm["dir"] != "in":
+            raise ValueError("Traffic already leaves by arm %d without a signal." % arm["no"])
+        if on and any(l["short"] for l in arm["lanes"]):
+            raise ValueError("Arm %d has a short lane, which needs a stop line. Make it long or delete it first." % arm["no"])
+        arm.pop("join", None)
+        for l in arm["lanes"]:
+            l["sig"], l["sat"] = not on, "inf" if on else "calc"
+            if on:
+                l["ph"] = l["ar"] = ""
+        if on:
+            arm["join"] = True
+            for c in self.conns(frm=aid):
+                c["gw"] = []
+            self.follow(arm)
+        self.touch(aid)
+
+    def follow(self, arm):
+        """An arm that only joins lanes belongs to the junction it leads to, so that it shares its cycle."""
+        to = {self.lane(c["b"])[0]["j"] for c in self.conns(frm=arm["id"])}
+        if len(to) == 1 and to != {arm["j"]}:
+            arm["j"] = to.pop()
+            self.touch(arm["id"])
+
     def set_short(self, ref, metres):
         arm, l, i = self.lane(ref)
+        if metres and arm.get("join"):
+            raise ValueError("Arm %d only joins lanes, so it has no stop line for a short lane." % arm["no"])
         if metres:
             ls = arm["lanes"]
             if not l["short"]:
@@ -327,14 +385,21 @@ class Model:
             raise ValueError("Both ends are on the same arm. Pick a lane on another arm.")
         if rb[1]["short"]:
             raise ValueError("A short lane is fed by the long lane beside it, so connect to that one.")
-        if ra[0]["dir"] == "in" and rb[0]["dir"] == "in":
-            raise ValueError("Both lanes lead into the junction. Connect to an exit lane.")
+        inner = ra[0]["dir"] == rb[0]["dir"] == "in"          # on to the next stop line, as round a signalled roundabout
+        if inner:
+            p = self.lane_end(a, True)[0]
+            if dist(p, self.lane_end(b, False)[0]) >= dist(p, self.lane_end(b, True)[0]):   # it would be joined at its far end
+                raise ValueError("Lane %s comes towards this stop line, so traffic cannot join it here. Connect to an exit lane, "
+                                 "or to a lane that leads on to the next stop line." % self.label(b))
         if ra[0]["dir"] == "out" and rb[0]["dir"] == "out":
             raise ValueError("Both lanes lead away from the junction. Start from an entry lane.")
         if self.conns(a, b):
             raise ValueError("Those lanes are already connected.")
-        return self.put({"k": "conn", "id": self.new_id("C"), "a": a, "b": b, "flow": 0, "gw": [],
-                         "weave": False, "mph": SPEED if ra[0]["dir"] == "out" else 15.0})
+        c = self.put({"k": "conn", "id": self.new_id("C"), "a": a, "b": b, "flow": 0, "gw": [],
+                      "weave": False, "mph": SPEED if inner or ra[0]["dir"] == "out" else 15.0})
+        if ra[0].get("join") and len(self.conns(frm=ra[0]["id"])) == 1:
+            self.follow(ra[0])
+        return c
 
     def free_letter(self):
         used = {z["letter"] for z in self.kind("zone")}
@@ -431,10 +496,28 @@ class Model:
         a, b = self.band(arm, i)
         return length(offset(clean(arm["pts"]), (a + b) / 2 * self.side(arm))) / self.S - l["back"]
 
+    def set_via(self, cid, pts=()):
+        """Give a connector a path drawn by hand, through these points; none for the automatic one."""
+        c = self.get(cid)
+        pts = [tuple(p) for p in clean(pts)]
+        while pts and self.hit(pts[0], ("lane",)) == c["a"]:             # clicks on the lanes themselves say nothing new
+            pts.pop(0)
+        while pts and self.hit(pts[-1], ("lane",)) == c["b"]:
+            pts.pop()
+        way = clean([self.lane_end(c["a"], True)[0]] + pts + [self.lane_end(c["b"], False)[0]])
+        us = [self.lane_end(c["a"], True)[1]] + [unit(sub(b, a)) for a, b in zip(way, way[1:])] + [self.lane_end(c["b"], False)[1]]
+        if pts and any(dot(a, b) < -0.5 for a, b in zip(us, us[1:])):
+            raise ValueError("That path doubles back on itself. Click its points in order, from the stop line to the lane it goes to.")
+        c.pop("via", None)
+        c.pop("at", None)
+        if pts:
+            c["via"] = [[round(v, 4) for v in p] for p in pts]
+        self.touch(cid)
+
     def path(self, c):
         p, u = self.lane_end(c["a"], True)
         q, v = self.lane_end(c["b"], False)
-        pts, r = turn_path(p, u, q, v)
+        pts, r = drawn_path(p, u, c["via"], q, v, self.S) if c.get("via") else turn_path(p, u, q, v)
         return pts, (r / self.S if r else None)
 
     def turn(self, c):
@@ -446,6 +529,12 @@ class Model:
     def cruise(self, c):
         """Length of a connector in metres and the time to drive it in seconds."""
         m = length(self.path(c)[0]) / self.S
+        return m, m / (c["mph"] * 0.44704)
+
+    def drive(self, c):
+        """Metres and seconds from stop line to stop line, for a connector that leads on to one: the lanes at its ends as well.
+        An exit lane counts from where it starts; the connector into it has its own time."""
+        m = self.cruise(c)[0] + self.lane_len(c["b"]) + (self.lane_len(c["a"]) if self.lane(c["a"])[0]["dir"] == "out" else 0.0)
         return m, m / (c["mph"] * 0.44704)
 
     def grow(self):
@@ -584,7 +673,16 @@ class Model:
         return moved
 
     def _place(self, item, pts, tol):
-        if item["k"] == "conn" or not pts:
+        if item["k"] == "conn":                              # a path drawn by hand goes with its connector when that is moved
+            was = item.get("at")
+            if not item.get("via") or not was or len(pts) < 2 or max(dist(pts[0], was[0]), dist(pts[-1], was[1])) <= tol:
+                return False
+            a, b = unit(sub(was[1], was[0])), unit(sub(pts[-1], pts[0]))
+            co, si = dot(a, b), cross(a, b)
+            item["via"] = [[round(pts[0][0] + co * x - si * y, 4), round(pts[0][1] + si * x + co * y, 4)]
+                           for x, y in (sub(p, was[0]) for p in item["via"])]
+            return True
+        if not pts:
             return False
         if item["k"] in ("junc", "zone"):
             new = [list(pts[0])]
@@ -632,7 +730,7 @@ class Model:
             s1 = min(s0 + l["short"] * S, L) if l["short"] else L
             part = cut(axis, s0, s1)
             e0, e1 = offset(part, o0 * sd), offset(part, o1 * sd)
-            col = GREY if a["dir"] == "in" else EXITGREY
+            col = JOINGREY if a.get("join") else GREY if a["dir"] == "in" else EXITGREY
             for j in range(len(part) - 1):
                 out.append(fill(LANES, ref, [e0[j], e0[j + 1], e1[j + 1], e1[j]], col, 0.75))
             edge = e0 + e1[::-1]
@@ -651,11 +749,12 @@ class Model:
             om = (o0 + o1) / 2
             ctl = self.control(ref)
             if a["dir"] == "in":
-                out.append(line(LANES, ref, [loc(0.15, o0 + 0.05), loc(0.15, o1 - 0.05)],
-                                (250, 250, 250) if l["sig"] else (170, 205, 250), 0.3 * S))
                 c = loc(-0.65 * w, om)
-                out += self._arrow(ref, sorted({self.turn(x) for x in self.conns(frm=ref)}),
-                                   lambda s, o: loc(s, om + o))
+                if not a.get("join"):
+                    out.append(line(LANES, ref, [loc(0.15, o0 + 0.05), loc(0.15, o1 - 0.05)],
+                                    (250, 250, 250) if l["sig"] else (170, 205, 250), 0.3 * S))
+                    out += self._arrow(ref, sorted({self.turn(x) for x in self.conns(frm=ref)}),
+                                       lambda s, o: loc(s, om + o))
                 tp = loc(min(11.0, max((s1 - s0) / S - 2.5, 1.0)), om)
             else:
                 c = add(at(axis, L + 0.65 * w * S)[0], left(at(axis, L)[1]), om * sd)
@@ -694,6 +793,8 @@ class Model:
         arm, lane, _ = self.lane(c["a"])          # shown from the front of the lane number circle
         pts = cut(pts, min(1.05 * lane["w"] * S, length(pts) * 0.4), length(pts))
         L = length(pts)
+        if c.get("via"):
+            c["at"] = [[round(v, 4) for v in p] for p in (pts[0], pts[-1])]        # where it is drawn, to know if it has been moved
         col = (150, 110, 220) if c["weave"] else ORANGE if c["gw"] else (40, 170, 170)
         out = [line(CONNS, c["id"], pts, col, 0.0 if (c["gw"] or c["weave"]) else 0.25 * S)]
         if c["gw"] or c["weave"]:

@@ -223,11 +223,9 @@ def picture(pdf, net, jid, stage, x, y, w, h):
     k = min((w - 6) / (x1 - x0), (h - 6) / (y1 - y0))
     P = lambda p: (x + w / 2 + (p[0] - (x0 + x1) / 2) * k, y + h / 2 + (p[1] - (y0 + y1) / 2) * k)
     pdf.clip(x, y, w, h)
-    for a in m.kind("arm"):
-        if a["j"] == jid:
-            for e in G.stubs(m, a):
-                pdf.fill([P(p) for p in e], ROAD)
-                pdf.line([P(p) for p in e], 0.4, (255, 255, 255), closed=True)
+    for e in G.outlines(net, jid):
+        pdf.fill([P(p) for p in e], ROAD)
+        pdf.line([P(p) for p in e], 0.4, (255, 255, 255), closed=True)
     ph = net.phases(jid)
     for on in (False, True):
         for p, d in ph.items():
@@ -393,7 +391,7 @@ def write(m, path, name, when=None):
                                 "%.0f" % v["s"] if v["s"] else "-", "%d" % v["cap"], (percent(v["x"]) if v["q"] else "-", shade(v["x"])),
                                 "%.1f" % v["mmq"], ("%.0f" % v["metres"], RED if v["over"] else INK), "%.0f" % v["each"], (note, RED if v["over"] else (190, 120, 0))])
             f.table(["Lane", "Arm", "Phase", "Flow", "Sat flow", "Capacity", "Deg of sat", "Queue, PCU", "Queue, m", "Delay, s", ""], out,
-                    [30, 76, 34, 32, 44, 46, 56, 62, 50, 44, 58], 3)
+                    [44, 62, 34, 32, 44, 46, 56, 62, 50, 44, 58], 3)
             f.words("Flows, saturation flows and capacities in PCU an hour. Queue: mean maximum queue. Delay: average for each PCU.", 8, GREY)
             if any(w["q"] for w in r["walk"].values()):
                 f.heading("Crossings", 11)
@@ -442,7 +440,7 @@ def write(m, path, name, when=None):
                     s, how = m.satflow(ref)
                     rows.append([m.label(ref), a["name"], how.split(",")[0], "%.2f" % l["w"], "%.0f%s" % (m.lane_len(ref), " short" if l["short"] else ""),
                                  "%.1f" % l["gr"], "yes" if l["near"] else "no", "no limit" if s is None else "%.0f" % s])
-        f.table(["Lane", "Arm", "Saturation flow", "Width, m", "Length, m", "Uphill, %", "Nearside", "PCU an hour"], rows, [40, 110, 80, 55, 65, 55, 55, 70], 3)
+        f.table(["Lane", "Arm", "Saturation flow", "Width, m", "Length, m", "Uphill, %", "Nearside", "PCU an hour"], rows, [46, 104, 80, 55, 65, 55, 55, 70], 3)
         f.words("Saturation flows shown here are for the %s turning shares." % dict(G.PERIODS)[now], 8, GREY)
     zs = [z for z in m.kind("zone") if any(z.get("od", {}).values()) or any(z["id"] in r for o in m.kind("zone") for r in o.get("od", {}).values())]
     for k, title in G.PERIODS:

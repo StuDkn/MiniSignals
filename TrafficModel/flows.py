@@ -7,6 +7,7 @@ import model as M
 import signals as G
 
 NEAR = 1.25, 5.0            # routes up to this many times, and seconds, slower than the quickest are used
+FREE = 0.8                  # lanes with no stop line only steer the choice above this much of what they can carry
 PARTS, SWEEPS = 40, 6       # how finely traffic is shared between lanes, and how often it is shared again
 
 
@@ -72,11 +73,14 @@ def whole(parts, total):
 
 def assign(m, od=None, ways=None):
     """({connector: PCU}, [pairs with flow but no route]). Where there is a choice of lanes the traffic is shared so
-    that the lanes it uses are as evenly full as they can be; a short lane counts for less, by its length."""
+    that the stop lines it uses are as evenly full as they can be; a short lane counts for less, by its length. Exits and
+    arms that only join flow freely, so an uneven exit is no reason to queue in one lane: they count once nearly full."""
     od, ways = table(m) if od is None else od, routes(m) if ways is None else ways
-    room = {}
+    room, free = {}, set()
     for a in m.kind("arm"):
         for l in a["lanes"]:
+            if a["dir"] == "out" or a.get("join"):
+                free.add("%s.%d" % (a["id"], l["id"]))
             s = float(l["s"]) if l["sat"] == "typed" else 1900.0
             room["%s.%d" % (a["id"], l["id"])] = s * (min(1.0, l["short"] / 60.0) if l["short"] else 1.0)
     conn = {c["id"]: c for c in m.kind("conn")}
@@ -90,8 +94,11 @@ def assign(m, od=None, ways=None):
             load[x] += v
     def best(k, v):
         def cost(i):
-            f = [(load[x] + v) / room[x] for x in use[k][i]]
-            return max(f) + 0.01 * sum(f), i
+            t = 0.0                                              # cubed, so the fullest lanes matter most but every one counts
+            for x in use[k][i]:
+                f = (load[x] + v) / room[x]
+                t += f ** 3 * (0.001 if x in free and f < FREE else 1.0)
+            return t, i
         return min(range(len(use[k])), key=cost)
     for _ in range(PARTS):
         for k in pairs:
@@ -126,6 +133,8 @@ def from_turns(m):
     ins, outs = {z["in"]: z["id"] for z in m.kind("zone") if z["in"]}, {z["out"]: z["id"] for z in m.kind("zone") if z["out"]}
     if len(m.kind("junc")) > 1:
         raise ValueError("With more than one junction, the turns do not say where traffic is going. Type the table instead.")
+    if any(m.lane(c["b"])[0]["dir"] == "in" for c in m.kind("conn")):
+        raise ValueError("Where one stop line leads to the next, the turns do not say where traffic is going. Type the table instead.")
     for c in m.kind("conn"):
         a, b = c["a"].split(".")[0], c["b"].split(".")[0]
         if a not in ins or b not in outs:

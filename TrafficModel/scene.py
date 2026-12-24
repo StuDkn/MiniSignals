@@ -55,7 +55,7 @@ def scene(net, js):
             out["lines"].append((e0, MARK, True) if i else (e0, EDGE, False))
             if i == len(a["lanes"]) - 1:
                 out["lines"].append((e1, EDGE, False))
-            if a["dir"] == "in":
+            if a["dir"] == "in" and not a.get("join"):
                 q, u = M.at(ax, s0)
                 n = M.left(u)
                 c = [M.add(q, n, (o0 + 0.25) * sd), M.add(q, n, (o1 - 0.25) * sd)]
