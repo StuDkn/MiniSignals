@@ -90,10 +90,49 @@ flows. Intergreens, least greens and which phases belong to which stream are sha
 ### Report
 
 **Report** saves an A4 PDF and opens it: a summary, the plan and a close-up of each junction, then for every period with flows its stages,
-timings, lane results and queues drawn on the lanes, then the data behind them. See the [sample report](docs/sample%20report.pdf). Plans are at a usual scale, such as
+timings, lane results and queues drawn on the lanes, then the data behind them. Plans are at a usual scale, such as
 1:500, with a scale bar. Print at actual size (100%) to measure from them.
 
 ![A page of the report](docs/report.png)
+
+### Animate
+
+**Animate** plays traffic driving through one junction, at true size, with its lights, queues and right turners waiting for gaps. It opens in
+its own window and draws nothing in CADCraft. Choose 5, 15 or 60 minutes of traffic and play it at 1 to 20 times real speed. Drag along
+the graph at the bottom to move through time, turn the wheel to zoom, and drag the plan to move it. It follows the period
+shown, and starts again when flows, timings or lanes change.
+
+![The Animate window](docs/animate.png)
+
+The row of numbers under the buttons is kept in the drawing with the junction:
+
+- **Vans, Buses, HGVs**: the percentage of vehicles of each kind; the rest are cars. Your flows stay as they are, in PCU: a car or van counts
+  as 1, a bus as 2 and an HGV as 2.3, so more HGVs means fewer vehicles. Buses are 12 m long and HGVs 16.5 m.
+- **Flows start at, Full flow after**: begin with a percentage of the flows and build up evenly to all of them over so many minutes.
+- **Crossing: 1 in N cycles**: how often a crossing's stage comes up. In the other cycles it is left out and its time goes to the stage
+  before it, so the cycle time stays the same. If traffic shares the stage, the traffic still runs. This changes the animation only: the
+  calculated results and the report still have the crossing in every cycle.
+
+**People** walk over each crossing, at the flow typed in for it, or 60 an hour where there is none (marked * in the window). They wait at the
+kerb, step out while their green lasts, and never walk in front of a vehicle. A crossing with no phase letter has people crossing in the gaps
+in the traffic; vehicles do not stop for them. When the traffic builds up from a percentage, so do the people.
+
+**Layers** shows layers of your own drawing over the road, such as kerbs or lining. Tick them in the list, or select something in CADCraft and
+press **From selection**. They follow the drawing when it changes, and appear in videos. Curves, line types, polyline widths, hatches and
+blocks are shown; words are not. Only the area around the junction is read, up to 6000 objects.
+
+**Video** saves an MP4 of what the window shows, from the beginning or from the yellow marker, at the chosen speed. Zoom and move the plan
+first. It needs no other program. Expect about 25 MB for each minute of video.
+
+It is an illustration, and the report's figures are the ones to use:
+
+- Your hourly flows are shared out at random times, the same each time the same model is played.
+- Vehicles leave a queue at the lane's saturation flow, and turn in gaps set to match the slope and intercept below. Tests that
+  overload each approach in turn let through within about 15% of the calculated capacity, or 30% on small shared lanes with right turns.
+- Its average delay comes out about a quarter lower than the calculated one, which allows for a whole hour of ups and downs in the traffic.
+- Vehicles approach at 30 mph and slow down for bends. Their back wheels follow the same line as the front ones, so it does not show whether
+  a long vehicle can make a turn.
+- Not shown yet: traffic running from one junction to the next. A junction fed by another gets random arrivals, not groups of vehicles.
 
 ### How it is worked out
 
@@ -166,6 +205,9 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `steps.py` | The checklist: what is done and what comes next |
 | `flows.py`, `flows_window.py` | Flows between zones and putting them on the connectors; the Flows window |
 | `search.py` | Looks for the best timings in separate processes, so that the window stays free |
+| `sim.py`, `anim_window.py` | Traffic driving through a junction, worked out in a separate process; the Animate window that plays it |
+| `backdrop.py` | Reads layers of the drawing to show with the animation |
+| `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
-| `Tools/make_icons.py` | Draws the button pictures (needs Pillow) |
-| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/make_test.py` | Checks, and a sample junction |
+| `Tools/make_icons.py`, `Tools/make_letters.py` | Draw the button pictures, and the letters for videos (need Pillow) |
+| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_backdrop.py`, `Tools/make_test.py` | Checks, and a sample junction |

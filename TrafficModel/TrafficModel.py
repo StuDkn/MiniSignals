@@ -131,6 +131,20 @@ def paint_shapes(c, shapes, win, pick=None):
     return lambda x, y: (cx + (x - W / 2) / k, cy - (y - H / 2) / k)
 
 
+def bare(items):
+    """A copy of the model's items without the animation's settings, which change no results."""
+    return copy.deepcopy({k: {a: b for a, b in i.items() if a != "anim"} for k, i in items.items()})
+
+
+def show_file(path):
+    """Open a saved file with whatever this computer uses for it."""
+    try:
+        os.startfile(path) if os.name == "nt" else subprocess.Popen(
+            ["open" if sys.platform == "darwin" else "xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass                                      # saved, but there is nothing here to show it with
+
+
 def replace(old, new, **pack):
     """Put a newly built frame where the old one was, with the keyboard still in the same place."""
     way, f = [], old.focus_get() if old else None
@@ -176,7 +190,8 @@ class App:
               ("delete", "Delete", "Delete the selected item, or click one to delete"),
               ("refresh", "Refresh", "Turns amber when model items were moved, copied or erased with CADCraft's own commands. Press it to redraw what joins on to them."), None,
               ("signals", "Signals", "Stages, intergreens, timings and results of a junction, in their own window"),
-              ("results", "Results", "Draw the queues on the lanes at their real length, with each lane's degree of saturation. Press again to clear them."), None,
+              ("results", "Results", "Draw the queues on the lanes at their real length, with each lane's degree of saturation. Press again to clear them."),
+              ("animate", "Animate", "Watch traffic drive through the junction, at your flows and timings, and save it as a video"), None,
               ("fit", "Fit View", "Show the whole model in CADCraft"),
               ("check", "Check", "Look for missing connectors, phases, zones and flows"),
               ("report", "Report", "A PDF to print: the plan to scale, stages, timings and results of every period")]]
@@ -189,7 +204,7 @@ class App:
         self.jobs, self.posts = queue.Queue(), queue.Queue()
         self.pick = None                          # (tool, what to do with the points) while picking
         self.pick_mode, self.prompt = None, ""
-        self.tool, self.online, self.checks, self.signals, self.flows = None, None, None, None, None
+        self.tool, self.online, self.checks, self.signals, self.flows, self.anim = None, None, None, None, None, None
         self.count, self.width, self.way, self.flare = 2, 3.25, "in", 30.0
         self.rows, self.reported = [], None                      # the model as it was when its report was last saved
         self.waiting, self.built, self.choices = set(), None, None    # numbers being stepped; what the panel and choices show
@@ -214,7 +229,7 @@ class App:
                     tk.Frame(f, bg="#4a515c", width=1).pack(side="left", fill="y", padx=5, pady=6)
                     continue
                 k = t[0]
-                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62)
+                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 54 if row is self.TOOLS[2] else 62)
                 self.tiles[k].pack(side="left", padx=2, pady=2)
         # set heights, so that no button moves while it is being used
         self.strip = tk.Frame(self.root, bg=BG, height=84)
@@ -400,7 +415,7 @@ class App:
         v, s = self.view, self.selection
         if self.built == (s, v.items):
             return
-        self.rows = steps.steps(v, self.reported == v.items and bool(v.items))
+        self.rows = steps.steps(v, self.reported == bare(v.items) and bool(v.items))
         old, self.panel = self.panel, tk.Frame(self.root, bg=BG)
         r = v.lane(s) if s else None
         i = v.get(s) if s and not r else None
@@ -794,6 +809,8 @@ class App:
             return self.open_signals()
         if k == "flows":
             return self.open_flows()
+        if k == "animate":
+            return self.open_animate()
         if k == "report":
             return self.report()
         if k in PERIODS:
@@ -1006,14 +1023,10 @@ class App:
             report.write(self.view, path, name)
         except OSError as e:
             return self.message("The report could not be saved: %s" % e.strerror, True)
-        self.reported, self.built = copy.deepcopy(self.view.items), None
+        self.reported, self.built = bare(self.view.items), None
         self.show()
         self.message("Report saved: " + path)
-        try:
-            os.startfile(path) if os.name == "nt" else subprocess.Popen(
-                ["open" if sys.platform == "darwin" else "xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except OSError:
-            pass                                  # saved, but there is nothing here to show it with
+        show_file(path)
 
     def open_signals(self, jid=None):
         import signals_window
@@ -1021,6 +1034,15 @@ class App:
             self.signals.raise_(jid)
         else:
             self.signals = signals_window.Signals(self, jid)
+
+    def open_animate(self):
+        import anim_window
+        i = self.view.get((self.selection or "").split(".")[0])
+        jid = i and (i["id"] if i["k"] == "junc" else i.get("j"))
+        if self.anim and self.anim.alive():
+            self.anim.raise_(jid)
+        else:
+            self.anim = anim_window.Animate(self, jid)
 
     def open_flows(self):
         import flows_window
@@ -1115,6 +1137,8 @@ class App:
             self.signals.fresh()
         if self.flows and self.flows.alive():
             self.flows.fresh()
+        if self.anim and self.anim.alive():
+            self.anim.fresh()
         if self.waiting or self.root.focus_get() and isinstance(self.root.focus_get(), tk.Entry) and old[0] == view.items:
             return                                # a number is being changed: its own edit will bring this round again
         self.show()

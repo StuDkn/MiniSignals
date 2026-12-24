@@ -127,11 +127,11 @@ class Signals:
             self.work()
         def without(i, *names): return {k: v for k, v in m.items[i].items() if k not in names}
         ids = sorted(m.items)
-        self.layout = repr([self.jid] + [(i, without(i, "flow", "flows", "sig", "set", "name")) for i in ids])
+        self.layout = repr([self.jid] + [(i, without(i, "flow", "flows", "sig", "set", "name", "anim")) for i in ids])
         # one junction's best timings at each cycle time do not depend on the timings it has now
         plan = [{k: [{x: v for x, v in s.items() if x != "green"} for s in v] if k == "more" else v
                  for k, v in G.plan(j).items() if len(js) > 1 or k not in ("green", "off", "show", "sets")} for j in js] + [G.growth(m)]
-        key = self.layout + repr([(i, without(i, "sig", "name")) for i in ids]) + repr(plan)
+        key = self.layout + repr([(i, without(i, "sig", "name", "anim")) for i in ids]) + repr(plan)
         if key != self.curve_for:
             self.curve, self.curve_for, self.curve_run, self.todo = [], key, None, []
         self.show()
