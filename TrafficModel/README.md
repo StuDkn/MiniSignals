@@ -57,6 +57,9 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 - **All stages**, at the bottom left, opens one chart of every junction's stages, stage changes, intergreens and phases over the cycle, each
   junction at its offset. The dotted lines are the times stages start and end. It follows as you change timings. Drag a
   junction left or right to change its offset, with the total delay shown as you go; click one to work on it.
+
+  ![The All stages chart](docs/all_stages.png)
+
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,
   but not when you move things with CADCraft's own commands: press Refresh after that.
 

@@ -5,6 +5,7 @@ shorter cycle than the longest repeats, more faintly, to the end of the chart. D
 """
 import math
 import tkinter as tk
+import tkinter.font as tkfont
 
 import signals as G
 from __main__ import BG, DIM, FG, FONT, ON, TILE
@@ -114,8 +115,14 @@ class Chart:
         more = len(G.streams(net.plan(jid))) > 1
         c.create_rectangle(2, y - 3, W - 4, bot + FOOT, fill="#1d222a" if mine else DARK, outline="#4fd1d9" if mine else "", tags=tag)
         c.create_text(12, y + 8, anchor="w", text="J%d" % j["no"] + (", stream %d" % (i + 1) if more else ""), fill=FG, font=(FONT, 11, "bold"), tags=tag)
-        if not more:
-            c.create_text(46, y + 8, anchor="w", text=j["name"][:16], fill=DIM, font=(FONT, 9), tags=tag)
+        name = "" if more or j["name"] == "Junction %d" % j["no"] else j["name"]
+        if name:                                                 # as much of it as fits before the bars
+            f = tkfont.Font(font=(FONT, 8))
+            cut = name
+            while f.measure(cut) > LEFT - 46:
+                cut = cut[:-1] if cut == name else cut[:-2]
+                cut = cut.rstrip() + "\u2026"
+            c.create_text(42, y + 9, anchor="w", text=cut, fill=DIM, font=(FONT, 8), tags=tag)
         c.create_text(12, top + 7, anchor="w", text="%d s cycle" % C, fill=DIM, font=(FONT, 9), tags=tag)
         c.create_text(12, top + 21, anchor="w", text="starts at %d s" % at, fill=DIM, font=(FONT, 9), tags=tag)
         for a, d in t["inter"]:
