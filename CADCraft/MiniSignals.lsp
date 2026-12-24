@@ -8239,22 +8239,6 @@
       (write-line "Severity,Area,Issue,X,Y" f)
       (foreach r *ms-chk* (write-line (ms-tab-join (mapcar 'ms-csv-field r) ",") f))
       (close f))))
-;; the phases and intergreens for the capacity check, written to
-;; CADCraft/ms-capacity.csv for the Mini Signals window
-(defun ms-cap-run (/ f r n)
-  (setq r (ms-ph-rows) n 0)
-  (if (setq f (open (ms-path "CADCraft/ms-capacity.csv") "w"))
-    (progn
-      (write-line (strcat "Drawing," (ms-csv-field (getvar "dwgname"))) f)
-      (foreach x (car r)
-        (if (/= (car x) "-")
-          (progn (setq n (1+ n))
-                 (write-line (ms-tab-join (mapcar 'ms-csv-field (list "Phase" (car x) (cadr x) (caddr x))) ",") f))))
-      (foreach x (ms-ig-results)
-        (write-line (ms-tab-join (mapcar 'ms-csv-field (list "Intergreen" (car x) (cadr x) (caddr x))) ",") f))
-      (close f)))
-  n)
-
 (defun c:MSDrawingCheck (/ n)
   (setq n (ms-chk-run))
   (princ (strcat "\nDrawing check: " (itoa n) " issue(s) found; they are listed in Mini Signals."))

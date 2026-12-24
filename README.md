@@ -15,7 +15,7 @@ Mini Signals adds a ribbon of buttons to CADCraft. Each button places a symbol, 
 - **Crossings:** signal, zebra and complete crossings, zig-zags, studs, dropped kerbs and tactile paving, following straight or curved kerbs.
 - **Staging:** staging arrows and stop symbols, stage boxes, and intergreens worked out from each phase's path (Traffic Signs Manual chapter 6).
 - **Tables and schedules:** a key, an equipment schedule, phase and head tables, cable and chamber schedules, a loop table and an intergreen matrix, all read from the drawing and exported to CSV. Quantities and Cost measures the equipment, ducts, cables, road markings, kerbs and signs, and prices them with your own rates. A drawing check lists problems, such as heads with no pole or a pole number used twice.
-- **Capacity check:** Webster's method from the drawing's phases and intergreens, with RR67 saturation flows, opposed right turns, pedestrian crossing times, phase delays, a staging diagram and a cycle time graph, saved as a PDF report.
+- **Traffic Model:** build a signal junction model on top of the drawing, to scale, with picture buttons: arms, lanes, flares, turns, crossings, zones and flows. It works out intergreens, suggests stages, finds good timings, and gives capacity, queues and delay for the AM, PM and off peaks, with linked junctions, phase delays and a PDF report. It opens in its own window from the Tables and Schedules tab. See [TrafficModel/README.md](TrafficModel/README.md).
 - **Signs:** traffic management, general, temporary and advisory signs.
 - **Sign Builder:** custom direction signs to TSRGD 2016 Schedule 12, laid out and checked to the Traffic Signs Manual chapter 7 as you type: flag, stack, lane, map-type (junctions, roundabouts, mini and double roundabouts, grade separated exits), route confirmatory and gantry signs, blue motorway signs with the Motorway alphabet, and yellow diversion signs.
 - **Street Works:** layouts from *Safety at Street Works and Road Works* (2013) and the ARTSM portable signals guidance, drawn along a kerb with their cones, barriers, signs and signals: give and take, priority signs, portable signals, Stop/Go boards, dual carriageway lane closures, shuttle works, pedestrian crossings and footway works.
@@ -39,8 +39,8 @@ The [user manual](User%20Manual/Mini%20Signals%20User%20Manual.pdf) covers every
 | Signals Ahead with plates, and Changes Ahead signs | An advanced stop line with a nearside cycle lane |
 | ![Detector loops placed along a curved kerb](docs/loops.png) | ![Ducts between labelled chambers](docs/ducts.png) |
 | Loops placed in two lanes along a curved kerb | Ducts between labelled chambers |
-| ![The staging diagram](docs/staging-diagram.png) | ![The first page of a capacity check report](docs/capacity-report.png) |
-| The staging diagram from the capacity check | A capacity check report |
+| ![The Traffic Model's signals window](TrafficModel/docs/signals.png) | ![A junction model drawn to scale](TrafficModel/docs/junction.png) |
+| Traffic Model: stages, timings and results | Traffic Model: lanes, turns and flows drawn to scale |
 
 ## What you need
 
@@ -71,6 +71,7 @@ The folder can go anywhere; nothing in it uses a fixed path. [CADCraft/README.md
 | Folder | What is in it |
 |---|---|
 | `CADCraft` | The commands (`MiniSignals.lsp`), the ribbon (`MiniSignalsRibbon.py`) and its settings |
+| `TrafficModel` | The Traffic Model, which the ribbon opens in its own window |
 | `CADCraft/Blocks`, `Icons`, `LineTypes` | The symbols, the ribbon's button pictures and the line types |
 | `Frames`, `Drawings` | The drawing frames and the drawing template |
 | `StandardDetails` | Standard detail drawings: controller bases, loop boxes and loops |

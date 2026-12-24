@@ -1147,10 +1147,10 @@
      "size": "LargeWithoutText"
     },
     {
-     "text": "Capacity Check",
-     "cmd": "^C^C_MSCapacity",
-     "help": "Webster cycle time, green splits and degrees of saturation from the phases and intergreens",
-     "icon": "MSCAPACITY.png",
+     "text": "Traffic Model",
+     "cmd": "^C^C_MSTrafficModel",
+     "help": "Build a signal junction model on the drawing: lanes, turns, flows and signals, with capacity, queues, delay and timings. Opens in its own window",
+     "icon": "MSTRAFFICMODEL.png",
      "size": "LargeWithoutText"
     }
    ]

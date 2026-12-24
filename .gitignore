@@ -1,7 +1,7 @@
 # Zip backups: git keeps the history now
 Backups/
 
-# Your own ribbon settings: theme, title block details, capacity check values
+# Your own ribbon settings: theme, title block details
 CADCraft/ribbon_settings.json
 
 # Files the commands write while they run
