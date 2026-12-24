@@ -17,21 +17,26 @@ TRAILER = "#d5dae0"
 COATS, HAIR = ("#ffd166", "#ff8c69", "#7fd6ff", "#c3f584", "#f4a6d7", "#f5f5f5"), "#2b1d14"
 
 
-def scene(net, jid):
-    """{"box", "roads": [(path, width)], "fills", "lines": [(points, colour, dashed)], "lamps": {lane: quad},
-    "walks": [(phase, [line, line], width)], "names": [(point, angle, words, the way off the road)],
+def scene(net, js):
+    """What the junctions js look like: {"box", "boxes": {junction: its own}, "roads": [(path, width)], "fills", "lines": [(points, colour, dashed)], "lamps": {lane: quad},
+    "walks": [((junction, phase), [line, line])], "names": [(point, angle, words, the way off the road)],
     "under": the layers of the drawing shown over the road, as backdrop.read() gives them}"""
     m = net.m
     S = m.S
-    out = {"roads": [], "fills": [], "lines": [], "lamps": {}, "walks": [], "names": [], "under": []}
-    arms = [a for a in m.kind("arm") if a["j"] == jid]
-    ends = [M.at(M.clean(a["pts"]), min(M.length(M.clean(a["pts"])), 65 * S))[0] for a in arms] + [tuple(a["pts"][0]) for a in arms]
-    ends = ends or [tuple(m.get(jid)["pos"])]
-    out["box"] = [min(p[0] for p in ends) - 6 * S, min(p[1] for p in ends) - 6 * S, max(p[0] for p in ends) + 6 * S, max(p[1] for p in ends) + 6 * S]
+    js = [js] if isinstance(js, str) else js
+    out = {"boxes": {}, "roads": [], "fills": [], "lines": [], "lamps": {}, "walks": [], "names": [], "under": []}
+    arms = [a for a in m.kind("arm") if a["j"] in js]
+    for j in js:
+        mine = [M.clean(a["pts"]) for a in arms if a["j"] == j]
+        ends = [M.at(q, min(M.length(q), 65 * S))[0] for q in mine] + [q[0] for q in mine] or [tuple(m.get(j)["pos"])]
+        out["boxes"][j] = [min(p[0] for p in ends) - 6 * S, min(p[1] for p in ends) - 6 * S, max(p[0] for p in ends) + 6 * S, max(p[1] for p in ends) + 6 * S]
+    out["box"] = [f(b[i] for b in out["boxes"].values()) for i, f in enumerate((min, min, max, max))]
     for x in net.conns.values():                                 # the road the turns sweep over
         lane = net.lanes[x["c"]["a"]]
-        if lane["j"] == jid and lane["arm"]["dir"] == "in":
+        if lane["j"] in js and lane["arm"]["dir"] == "in":
             out["roads"].append((x["path"], 3.6 * S))
+        elif lane["j"] in js and net.lanes[x["c"]["b"]]["j"] in js:       # and the links from one junction to the next
+            out["roads"].append((x["path"], lane["l"]["w"] * S))
     for a in arms:
         ax, sd = M.clean(a["pts"]), m.side(a)
         L = M.length(ax)
@@ -59,18 +64,19 @@ def scene(net, jid):
             q, u = M.at(ax, min(L * 0.5, 34 * S))
             out["names"].append((M.add(q, M.left(u), (a["o0"] - 1.8) * sd), M.upright(math.atan2(u[1], u[0])), a["name"], [v * -sd / S for v in M.left(u)]))
     for p in m.kind("ped"):
-        if p["j"] == jid:
+        if p["j"] in js:
             a, b = (tuple(q) for q in p["pts"])
             n = M.left(M.unit(M.sub(b, a)))
-            out["walks"].append((p["ph"], [[M.add(a, n, z * p["w"] / 2 * S), M.add(b, n, z * p["w"] / 2 * S)] for z in (-1, 1)]))
+            out["walks"].append(((p["j"], p["ph"]), [[M.add(a, n, z * p["w"] / 2 * S), M.add(b, n, z * p["w"] / 2 * S)] for z in (-1, 1)]))
     return out
 
 
-def walking(g, ph, t):
-    """The colour of a crossing."""
-    if not ph or not g["periods"]:
+def walking(g, which, t):
+    """The colour of a crossing, given its (junction, phase)."""
+    d = g["J"][which[0]]
+    if not which[1] or not d["periods"]:
         return MARK
-    on = any(b - a >= g["C"] or (t - a) % g["C"] < b - a for a, b in g["periods"].get(ph, ()))
+    on = any(b - a >= d["C"] or (t - a) % d["C"] < b - a for a, b in d["periods"].get(which[1], ()))
     return LAMP["G" if on else "R"]
 
 
@@ -139,19 +145,26 @@ def on_foot(g, w, t):
     return sum(q[2] + sim.ASIDE / sim.WALK <= t < q[3] - q[4][-1][1] / sim.WALK for q in mine), sum(0 <= q[3] <= t for q in mine)
 
 
-def stage_words(g, t):
-    """The stage that is running, in words."""
-    if not g["periods"]:
-        return "No signals"
-    k, out = t % g["C"], ""
-    for i, (a, d, n) in enumerate(g["stages"]):
-        if (k - a) % g["C"] < d:
-            out = "Stage %d   " % n
-            break
-    else:
-        if g["stages"]:
-            out = "Changing to stage %d   " % min(g["stages"], key=lambda s: (s[0] - k) % g["C"])[2]
-    return out + "%d s cycle" % g["base"]
+def stage_words(g, t, only=None):
+    """The stage that is running, in words: of one junction, or shortly for all of them."""
+    if only is None and len(g["J"]) == 1:
+        only = list(g["J"])[0]
+    out = []
+    for j, d in g["J"].items():
+        if only not in (None, j):
+            continue
+        k, now, then = t % d["C"], None, None
+        for a, long, n in d["stages"]:
+            if (k - a) % d["C"] < long:
+                now = n
+        if now is None and d["stages"]:
+            then = min(d["stages"], key=lambda s: (s[0] - k) % d["C"])[2]
+        if only:
+            if not d["periods"]:
+                return "No signals"
+            return ("Stage %d   " % now if now else "Changing to stage %d   " % then if then else "") + "%d s cycle" % d["base"]
+        out.append("J%d %s" % (d["no"], "stage %d" % now if now else "to stage %d" % then if then else "no signals" if not d["periods"] else "%d s cycle" % d["base"]))
+    return "   ".join(out[:6])
 
 
 def level_words(g, t):

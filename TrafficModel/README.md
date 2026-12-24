@@ -97,14 +97,22 @@ timings, lane results and queues drawn on the lanes, then the data behind them. 
 
 ### Animate
 
-**Animate** plays traffic driving through one junction, at true size, with its lights, queues and right turners waiting for gaps. It opens in
+**Animate** plays traffic driving through your junctions, at true size, with its lights, queues and right turners waiting for gaps. It opens in
 its own window and draws nothing in CADCraft. Choose 5, 15 or 60 minutes of traffic and play it at 1 to 20 times real speed. Drag along
 the graph at the bottom to move through time, turn the wheel to zoom, and drag the plan to move it. It follows the period
 shown, and starts again when flows, timings or lanes change.
 
 ![The Animate window](docs/animate.png)
 
-The row of numbers under the buttons is kept in the drawing with the junction:
+**Linked junctions** play together: where an exit lane is connected to a lane of another junction, vehicles drive on to it, in the groups the
+first signals let go, so a good or bad offset shows. A full link holds traffic back at the junction before it. **All** shows every linked junction,
+and **J1**, **J2** and so on show one of them, with its own lanes, delay and graph. A signalled junction with no stages yet is left out. If a
+lane has more flow than the junction before it sends, the rest of its vehicles appear where the lane starts, and the window says so.
+
+![Two linked junctions](docs/animate_links.png)
+
+The row of numbers under the buttons is kept in the drawing. Vehicle kinds and the build-up are shared by linked junctions; crossings are set
+one by one:
 
 - **Vans, Buses, HGVs**: the percentage of vehicles of each kind; the rest are cars. Your flows stay as they are, in PCU: a car or van counts
   as 1, a bus as 2 and an HGV as 2.3, so more HGVs means fewer vehicles. Buses are 12 m long and HGVs 16.5 m.
@@ -132,7 +140,8 @@ It is an illustration, and the report's figures are the ones to use:
 - Its average delay comes out about a quarter lower than the calculated one, which allows for a whole hour of ups and downs in the traffic.
 - Vehicles approach at 30 mph and slow down for bends. Their back wheels follow the same line as the front ones, so it does not show whether
   a long vehicle can make a turn.
-- Not shown yet: traffic running from one junction to the next. A junction fed by another gets random arrivals, not groups of vehicles.
+- Vehicles choose their way at each junction from its own turning flows, so a single vehicle is not following one route from the matrix.
+- Now and then two vehicles brush past each other where paths cross; it is not a safety check.
 
 ### How it is worked out
 
@@ -205,9 +214,9 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `steps.py` | The checklist: what is done and what comes next |
 | `flows.py`, `flows_window.py` | Flows between zones and putting them on the connectors; the Flows window |
 | `search.py` | Looks for the best timings in separate processes, so that the window stays free |
-| `sim.py`, `anim_window.py` | Traffic driving through a junction, worked out in a separate process; the Animate window that plays it |
+| `sim.py`, `anim_window.py` | Traffic driving through one junction or several linked ones, worked out in a separate process; the Animate window that plays it |
 | `backdrop.py` | Reads layers of the drawing to show with the animation |
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
 | `Tools/make_icons.py`, `Tools/make_letters.py` | Draw the button pictures, and the letters for videos (need Pillow) |
-| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_backdrop.py`, `Tools/make_test.py` | Checks, and a sample junction |
+| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_backdrop.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |

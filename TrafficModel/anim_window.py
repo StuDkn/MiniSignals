@@ -22,6 +22,7 @@ NOTE = "An illustration: traffic arrives at random, so queues and delays differ 
 class Animate:
     def __init__(self, app, jid=None):
         self.app, self.jid = app, jid
+        self.js, self.only = [], None                         # the linked junctions being played; the one looked at, or None for all
         self.minutes, self.speed, self.playing, self.t = 15, 5, True, 0.0
         self.got = self.run = self.key = None                 # what is being played; the search for it; what it was made from
         self.zoom, self.pan, self.hold, self.last = 1.0, (0.0, 0.0), None, None
@@ -61,7 +62,8 @@ class Animate:
     def alive(self): return bool(self.top.winfo_exists())
 
     def raise_(self, jid):
-        self.jid = jid or self.jid
+        if jid and jid not in self.js:
+            self.jid, self.only = jid, None
         self.top.deiconify()
         self.top.lift()
         self.fresh()
@@ -99,10 +101,12 @@ class Animate:
         js = self.app.view.kind("junc")
         if len(js) > 1:
             gap()
+            if len(self.js) > 1:
+                add(Tile(self.bar, None, "", "See all the linked junctions", lambda: self.set_junction(None), paint=words("All", "linked"), w=54, on=self.only is None))
             for j in js:
                 add(Tile(self.bar, None, "", j.get("name") or "Junction %d" % j["no"], lambda j=j: self.set_junction(j["id"]),
-                         paint=words("J%d" % j["no"], "junction"), w=54, on=j["id"] == self.jid))
-        self.shown = [j["id"] for j in js]
+                         paint=words("J%d" % j["no"], "junction"), w=54, on=j["id"] == (self.only or (self.js[0] if len(self.js) == 1 else None))))
+        self.shown = [j["id"] for j in js], list(self.js)
 
     def play(self):
         if self.got and self.t >= self.got["T"]:
@@ -123,22 +127,45 @@ class Animate:
         self.fresh()
 
     def set_junction(self, jid):
-        self.jid, self.zoom, self.pan = jid, 1.0, (0.0, 0.0)
+        """Look at one junction, or with None at all those linked to it."""
+        self.only, self.zoom, self.pan = jid, 1.0, (0.0, 0.0)
+        if jid and jid not in self.js:
+            self.jid = jid
+            self.fresh()
         self.toolbar()
-        self.fresh()
+        if self.key:
+            self.top.title("Animate - " + self.name())
+            self.settings()
+            self.count()
+            self.plan()
+
+    def seen(self): return [self.only] if self.only in self.js else self.js
+
+    def name(self):
+        """What is being looked at, for the title and videos."""
+        m = self.net.m
+        ns = [m.get(j).get("name") or "Junction %d" % m.get(j)["no"] for j in self.seen()]
+        return "%s, %s" % (" and ".join(ns) if len(ns) < 3 else "%s and %d more" % (ns[0], len(ns) - 1), PERIODS[G.period(m)])
+
+    def count(self):
+        """Vehicles queuing at each second, on the lanes being looked at."""
+        if self.got:
+            self.total = [sum(q) for q in zip(*(self.got["queues"][x] for j in self.seen() for x in self.got["J"][j]["lanes"]))] or [0] * (self.got["T"] + 1)
 
     # -- the traffic's settings, kept with the junction
     def settings(self):
         """The row of numbers under the buttons, built again only when the crossing stages change."""
         m = self.app.view
         walks = {}
-        for _, k, w, mixed in sim.crossings_in(self.net, self.jid):
-            walks.setdefault(w, []).append((k + 1, mixed))
-        an = m.get(self.jid).get("anim", {})
-        mix, ramp, every = an.get("mix", {}), an.get("ramp") or (100, 10), an.get("every", {})
+        for j in self.seen():
+            for _, k, w, mixed in sim.crossings_in(self.net, j):
+                walks.setdefault((j, w), []).append((k + 1, mixed))
+        an = m.get(self.js[0]).get("anim", {})
+        mix, ramp = an.get("mix", {}), an.get("ramp") or (100, 10)
+        every = lambda j, w: m.get(j).get("anim", {}).get("every", {}).get(w, 1)
         now = {"van": mix.get("van", 0), "bus": mix.get("bus", 0), "hgv": mix.get("hgv", 0), "low": ramp[0], "rise": ramp[1] or 10,
-               **{"every " + w: every.get(w, 1) for w in walks}}
-        want = (self.jid, repr(walks))
+               **{("every", *w): every(*w) for w in walks}}
+        want = (self.js[0], repr(walks))
         if self.steppers and want == self.set_for:
             for k, v in now.items():
                 self.steppers[k].show(v)
@@ -146,7 +173,7 @@ class Animate:
         for w in self.sets.winfo_children():
             w.destroy()
         self.set_for, self.steppers = want, {}
-        rows = [tk.Frame(self.sets, bg=BG) for _ in range(2 if len(walks) > 1 else 1)]
+        rows = [tk.Frame(self.sets, bg=BG) for _ in range(1 if len(walks) < 2 else 2 + (len(walks) - 1) // 6)]
         for f in rows:
             f.pack(anchor="w")
         def add(row, key, icon, title, unit, step, lo, hi, tip, done):
@@ -179,17 +206,17 @@ class Animate:
         tip = "Begin with a share of the flows and build up evenly to all of them. 100% has them all from the start."
         add(rows[0], "low", "ramp", "Flows start at", "%", 5, 0, 100, tip, build(0))
         add(rows[0], "rise", None, "Full flow after", "min", 1, 1, 60, tip, build(1))
-        for w, stages in walks.items():
-            def put(v, w=w): self.keep(lambda an: an.setdefault("every", {}).update({w: int(v)}), "Crossing stage changed")
+        for i, ((j, w), stages) in enumerate(walks.items()):
+            def put(v, w=w, j=j): self.keep(lambda an: an.setdefault("every", {}).update({w: int(v)}), "Crossing stage changed", j)
             mixed = all(x for _, x in stages)
-            add(rows[-1], "every " + w, "rarely", "Crossing %s: 1 in" % ", ".join(w), "cycles", 1, 1, 20,
+            add(rows[0 if len(walks) < 2 else 1 + i // 6], ("every", j, w), "rarely", "%s %s: 1 in" % ("J%d" % m.get(j)["no"] if len(self.js) > 1 else "Crossing", ", ".join(w)), "cycles", 1, 1, 20,
                 ("Walkers cross in one cycle out of this many. The traffic in the same stage still runs every cycle." if mixed else
                  "The stage with crossing %s runs in one cycle out of this many. In the others its time goes to the stage before it, so the cycle time stays the same." % ", ".join(w)) +
                 " It changes the animation only, not the calculated results.", put)
 
-    def keep(self, fn, say):
-        """Store a setting in the drawing."""
-        jid = self.jid
+    def keep(self, fn, say, jid=None):
+        """Store a setting in the drawing: with one junction, or with the first of those that are linked."""
+        jid = jid or self.js[0]
         def go(m):
             if not m.get(jid):
                 raise ValueError("That junction is no longer there.")
@@ -210,7 +237,11 @@ class Animate:
             return self.say("Draw a junction first.")
         if self.jid not in js:
             self.jid = js[0]
-        if js != self.shown:
+        net = G.Net(m)
+        self.js = sim.group(net, self.jid)
+        if self.only not in self.js:
+            self.only = None
+        if (js, self.js) != self.shown:
             self.toolbar()
         def plain(i):
             i = {k: v for k, v in i.items() if k not in ("name", "flows")}
@@ -219,19 +250,20 @@ class Animate:
             if "sig" in i:
                 i["sig"] = {k: v for k, v in i["sig"].items() if k not in ("show", "sets")}
             return i
-        key = repr((self.jid, self.minutes, m.S, [plain(m.items[i]) for i in sorted(m.items)]))
+        key = repr((self.js, self.minutes, m.S, [plain(m.items[i]) for i in sorted(m.items)]))
         self.backdrop()
         if key == self.key:
             return self.settings()
-        self.key, self.got, self.net = key, None, G.Net(m)
-        self.look_at = V.scene(self.net, self.jid)
+        self.key, self.got, self.net = key, None, net
+        self.look_at = V.scene(self.net, self.js)
         self.look_at["under"] = self.under
         self.settings()
-        self.top.title("Animate - %s, %s" % (m.get(self.jid).get("name") or "Junction %d" % m.get(self.jid)["no"], PERIODS[G.period(m)]))
-        run = self.run = object()
+        self.top.title("Animate - " + self.name())
+        run, jid = object(), self.js[0]
+        self.run = run
         def work():
             try:
-                r = sim.run(m, self.jid, self.minutes)
+                r = sim.run(m, jid, self.minutes)
             except Exception as e:
                 r = str(e) or "The traffic could not be worked out."
             self.app.post(self.ready, run, r)
@@ -240,12 +272,12 @@ class Animate:
         threading.Thread(target=work, daemon=True).start()
 
     # -- the drawing's own layers
-    def chosen(self): return list((self.app.view.get(self.jid) or {}).get("anim", {}).get("layers", ()))
+    def chosen(self): return list((self.app.view.get(self.js[0]) or {}).get("anim", {}).get("layers", ()))
 
     def backdrop(self):
         """Read the chosen layers again if the drawing or the choice has changed."""
         app, names, m = self.app, self.chosen(), self.app.view
-        want = (app.doc, app.rev, self.jid, tuple(names)) if names else None
+        want = (app.doc, app.rev, tuple(self.js), tuple(names)) if names else None
         if self.list and self.list.winfo_exists():
             self.ticks()
         if want == self.under_for:
@@ -253,7 +285,7 @@ class Animate:
         self.under_for = want
         if not names:
             return self.show_under(want, [], False)
-        x0, y0, x1, y1 = V.scene(G.Net(m), self.jid)["box"]
+        x0, y0, x1, y1 = V.scene(G.Net(m), self.js)["box"]
         box = [x0 - 60 * m.S, y0 - 60 * m.S, x1 + 60 * m.S, y1 + 60 * m.S]
         def go():
             if self.under_for == want:                           # not changed again since
@@ -347,7 +379,12 @@ class Animate:
         self.got, self.t, self.last = r, 0.0, None
         S = self.net.m.S
         self.tracks = {i: sim.Track(x["pts"], x["zero"], S) for i, x in r["routes"].items()}
-        self.total = [sum(q) for q in zip(*r["queues"].values())]
+        self.count()
+        if r["extra"]:
+            self.note.configure(fg="#ffe98a", text="Some of the flow in %s does not come from the junction before it, so those vehicles appear where the lane starts." %
+                                ", ".join(self.net.m.label(x) for x in r["extra"]))
+        else:
+            self.note.configure(fg=DIM, text=NOTE)
         self.plan()
 
     def say(self, s):
@@ -387,7 +424,7 @@ class Animate:
         c.delete("all")
         self.pool, self.lamps, self.walks = [], {}, []
         look, S = self.look_at, self.net.m.S
-        x0, y0, x1, y1 = look["box"]
+        x0, y0, x1, y1 = look["boxes"].get(self.only) or look["box"]
         W, H = max(c.winfo_width(), 50), max(c.winfo_height(), 50)
         k = self.k = min(W / (x1 - x0), H / (y1 - y0)) * self.zoom
         cx, cy, mx, my = (x0 + x1) / 2, (y0 + y1) / 2, W / 2 + self.pan[0], H / 2 + self.pan[1]
@@ -476,7 +513,7 @@ class Animate:
                 n += 1
         for i in self.pool[n:]:
             c.itemconfigure(i, state="hidden")
-        state = {r: sim.light(on, g["C"], t) for r, on in g["on"].items()}
+        state = {r: sim.light(on, g["cyc"][r], t) for r, on in g["on"].items()}
         for r, i in self.lamps.items():
             if g["on"].get(r) is not None:
                 c.itemconfigure(i, fill=V.LAMP[state[r]])
@@ -484,7 +521,7 @@ class Animate:
             for i in ids:
                 c.itemconfigure(i, fill=V.walking(g, ph, t))
         c.itemconfigure(self.clock, text="%d:%02d" % divmod(int(t), 60))
-        c.itemconfigure(self.stage, text="   ".join(x for x in (V.stage_words(g, t), V.level_words(g, t)) if x))
+        c.itemconfigure(self.stage, text="   ".join(x for x in (V.stage_words(g, t, self.only), V.level_words(g, t)) if x))
         c.tag_raise(self.clock)
         c.tag_raise(self.stage)
         x = 10 + t / g["T"] * max(self.line.winfo_width() - 20, 1)
@@ -550,7 +587,7 @@ class Animate:
         if self.playing:
             self.play()
         dwg = (app.doc[1] or "") if app.doc else ""
-        name = "%s, %s" % (m.get(self.jid).get("name") or "Junction %d" % m.get(self.jid)["no"], PERIODS[G.period(m)])
+        name = self.name()
         path = filedialog.asksaveasfilename(parent=self.top, title="Save the video", defaultextension=".mp4", filetypes=[("MP4 video", "*.mp4")],
                                             initialdir=os.path.dirname(dwg) or os.path.expanduser("~"), initialfile=re.sub(r'[\\/:*?"<>|]+', "-", name) + ".mp4")
         if not path or not self.got or self.saving:
@@ -579,7 +616,7 @@ class Animate:
             self.note.configure(text=words, fg="#ffe98a" if ok else "#ff9a8a")
             if ok:
                 show_file(path)
-        job = dict(g=self.got, look=self.look_at, view=self.view(), S=m.S, t0=t0, t1=self.got["T"], speed=self.speed, title=name)
+        job = dict(g=self.got, look=self.look_at, view=self.view(), S=m.S, t0=t0, t1=self.got["T"], speed=self.speed, title=name, only=self.only)
         def work():
             try:
                 ok = video.export(path, **job, say=lambda n, of: app.post(going, n, of), stop=lambda: self.saving is not run)
@@ -614,12 +651,14 @@ class Animate:
         c.delete("all")
         self.rows, self.feet = {}, {}
         m = self.net.m
+        lanes = [x for j in self.seen() for x in g["J"][j]["lanes"]]
+        feet = {w: a for w, a in g["walks"].items() if a["j"] in self.seen()}
         self.most = max(8, max((max(q) for q in g["queues"].values()), default=1))
         for x, s, a in ((4, "Lane", "w"), (92, "Queue now", "w"), (256, "Gone", "e")):
             c.create_text(x, 12, text=s, anchor=a, fill=DIM, font=(FONT, 8))
-        room = max(c.winfo_height() - 90 - (55 if g["walks"] else 0), 60)
-        h = min(28, room / max(len(g["lanes"]) + len(g["walks"]), 1))
-        for n, r in enumerate(g["lanes"]):
+        room = max(c.winfo_height() - 90 - (55 if feet else 0), 60)
+        h = min(28, room / max(len(lanes) + len(feet), 1))
+        for n, r in enumerate(lanes):
             y = 34 + n * h
             lamp = c.create_oval(4, y - 5, 14, y + 5, outline="")
             ph = m.lane(r)[1]["ph"]
@@ -628,18 +667,18 @@ class Animate:
             bar = c.create_rectangle(92, y - 5, 92, y + 5, fill="#4fd1d9", outline="")
             self.rows[r] = (lamp, bar, c.create_text(178, y, anchor="w", fill=FG, font=(FONT, 9)),
                             c.create_text(256, y, anchor="e", fill=FG, font=(FONT, 9)), y)
-        y = 34 + len(g["lanes"]) * h + 12
+        y = 34 + len(lanes) * h + 12
         c.create_line(4, y - 10, 256, y - 10, fill="#4a515c")
-        c.create_text(4, y + 6, anchor="w", fill=FG, font=(FONT, 9), text="Average delay  %.0f s a vehicle" % g["delay"])
-        c.create_text(4, y + 24, anchor="w", fill=DIM, font=(FONT, 8), text="over these %d minutes" % self.minutes)
-        if g["walks"]:
+        c.create_text(4, y + 6, anchor="w", fill=FG, font=(FONT, 9), text="Average delay  %.0f s a vehicle" % (g["J"][self.seen()[0]]["delay"] if len(self.seen()) == 1 else g["delay"]))
+        c.create_text(4, y + 24, anchor="w", fill=DIM, font=(FONT, 8), text=("at each junction, " if len(self.seen()) > 1 else "") + "over these %d minutes" % self.minutes)
+        if feet:
             y += 52
             for x, s, a in ((4, "Crossing", "w"), (178, "Waiting", "e"), (256, "Gone over", "e")):
                 c.create_text(x, y, text=s, anchor=a, fill=DIM, font=(FONT, 8))
-            for w, about in g["walks"].items():
+            for w, about in feet.items():
                 y += h
                 i = m.get(w)
-                c.create_text(4, y, anchor="w", fill=FG, font=(FONT, 9), text="P%d  %s%s" % (i["no"], i["ph"], "" if about["typed"] else " *"))
+                c.create_text(4, y, anchor="w", fill=FG, font=(FONT, 9), text="P%d  %s%s" % (i["no"], (("J%d " % m.get(i["j"])["no"]) if len(self.js) > 1 else "") + i["ph"], "" if about["typed"] else " *"))
                 self.feet[w] = [c.create_text(x, y, anchor="e", fill=FG, font=(FONT, 9)) for x in (178, 256)]
-            if not all(x["typed"] for x in g["walks"].values()):
+            if not all(x["typed"] for x in feet.values()):
                 c.create_text(4, y + 20, anchor="w", fill=DIM, font=(FONT, 8), text="* no flow typed in, so shown with %d an hour" % sim.FEW)

@@ -52,7 +52,7 @@ def normal(a):
             if x > -30:
                 now.setdefault(t, []).append((n_, i, x))
             if j and k[j - 1] < 0 <= x:                               # one too close to stop may be up to a second late
-                red += not {sim.light(r["on"][ref], r["C"], t - e) for e in (0, 0.5, 1, 1.5)} & {"G", "A"}
+                red += not {sim.light(r["on"][ref], r["cyc"][ref], t - e) for e in (0, 0.5, 1, 1.5)} & {"G", "A"}
     assert red == 0, (name, red, "through red")
     hits = {}
     for t, cs in now.items():
@@ -135,7 +135,7 @@ if __name__ == "__main__":
         assert abs(n - q / 2) <= 2 and len(over) > 0.8 * n, (say, n, len(over))
         ph = m.kind("ped")[0]["ph"]
         if ph:
-            assert all(any((q[3] - a) % r["C"] < b - a for a, b in r["periods"][ph]) for q in over), say
+            assert all(any((q[3] - a) % r["J"]["J1"]["C"] < b - a for a, b in r["J"]["J1"]["periods"][ph]) for q in over), say
         tr = {i: sim.Track(z["pts"], z["zero"], S) for i, z in r["routes"].items()}
         import scene
         for t in [z / 2 for z in range(0, 1800)]:

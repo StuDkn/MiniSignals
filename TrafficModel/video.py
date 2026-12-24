@@ -303,7 +303,7 @@ class Film:
 
     def draw(self, p, t):
         g, P = self.g, self.P
-        state = {r: sim.light(on, g["C"], t) if on is not None else None for r, on in g["on"].items()}
+        state = {r: sim.light(on, g["cyc"][r], t) if on is not None else None for r, on in g["on"].items()}
         for r, q in self.s["lamps"].items():
             p.shape([P(x) for x in q], self.colour(scene.LAMP[state[r]] if state.get(r) else scene.MARK))
         for ph, sides in self.s["walks"]:
@@ -321,9 +321,11 @@ class Film:
             for pts, c in body:
                 p.shape([P(q) for q in pts], self.colour(c))
         low = 92 if self.d["title2"] else 74
-        p.shape([(14, 14), (304, 14), (304, low), (14, low)], self.colour("#15181d"))
+        words = scene.stage_words(g, t, self.d.get("only"))
+        wide = max(304, 40 + sum(self.letters[0].get("small" + c, (9,))[0] for c in words))
+        p.shape([(14, 14), (wide, 14), (wide, low), (14, low)], self.colour("#15181d"))
         p.words(self.letters, "big", 24, 18, "%d:%02d" % divmod(int(t), 60), "#ffffff")
-        p.words(self.letters, "small", 24, 50, scene.stage_words(g, t), "#c4cad2")
+        p.words(self.letters, "small", 24, 50, words, "#c4cad2")
         if self.d["title2"]:
             p.words(self.letters, "small", 24, 69, scene.level_words(g, t), "#c4cad2")
 
@@ -401,8 +403,9 @@ def mp4(path, groups, frames):
                 shutil.copyfileobj(q, f)
 
 
-def export(path, g, look, view, S, t0, t1, speed, title="", say=lambda done, of: None, stop=lambda: False):
+def export(path, g, look, view, S, t0, t1, speed, title="", only=None, say=lambda done, of: None, stop=lambda: False):
     """Write t0 to t1 of an animation. look: scene.scene(); view: (pixels to a drawing unit, middle x, middle y).
+    only: the junction whose stage is named, or None for all.
     say() hears how it is going. Returns True, or False when stop() ended it."""
     frames = max(int((t1 - t0) / speed * FPS), 1)
     groups = -(-frames // GROUP)
@@ -412,7 +415,7 @@ def export(path, g, look, view, S, t0, t1, speed, title="", say=lambda done, of:
         job = os.path.join(folder, "job.json")
         with open(job, "w", encoding="utf-8") as f:
             json.dump({"g": g, "scene": look, "view": view, "S": S, "t0": t0, "speed": speed, "frames": frames, "title": title,
-                       "title2": bool(scene.level_words(g, 0))}, f)
+                       "only": only, "title2": bool(scene.level_words(g, 0))}, f)
         n = max(1, min(6, (os.cpu_count() or 2) // 2, groups))
         def listen(p):
             for _ in p.stdout:
