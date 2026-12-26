@@ -1152,6 +1152,20 @@
      "help": "Build a signal junction model on the drawing: lanes, turns, flows and signals, with capacity, queues, delay and timings. Opens in its own window",
      "icon": "MSTRAFFICMODEL.png",
      "size": "LargeWithoutText"
+    },
+    {
+     "text": "Traffic Model Layers",
+     "cmd": "^C^C_MSModelLayers",
+     "help": "Turn the Traffic Model's layers off, or back on",
+     "icon": "MSMODELLAYERS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Controller Forms",
+     "cmd": "^C^C_MSControllerForms",
+     "help": "Fill in the ITS1827E controller specification forms from the drawing and its Traffic Model: phases, stages, intergreens, detectors and more. Opens in its own window",
+     "icon": "MSCONTROLLERFORMS.png",
+     "size": "LargeWithoutText"
     }
    ]
   ],

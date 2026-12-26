@@ -185,7 +185,8 @@ class App:
               ("junction", "Junction", "Add a junction label. New arms join the nearest junction."), None,
               ("AM", "AM peak", "Show the morning peak: its own flows, stages and timings"),
               ("PM", "PM peak", "Show the evening peak: its own flows, stages and timings"),
-              ("OP", "Off peak", "Show the off peak: its own flows, stages and timings")],
+              ("OP", "Off peak", "Show the off peak: its own flows, stages and timings"), None,
+              ("only", "Model Only", "Turn off every layer that is not part of the traffic model, such as kerbs, ducting and signals. Press again to turn them back on: layers that were off already stay off.")],
              [("undo", "Undo", "Undo the last change in CADCraft"), ("redo", "Redo", "Put back what was undone"),
               ("delete", "Delete", "Delete the selected item, or click one to delete"),
               ("refresh", "Refresh", "Turns amber when model items were moved, copied or erased with CADCraft's own commands. Press it to redraw what joins on to them."), None,
@@ -200,6 +201,7 @@ class App:
         self.root, self.cad = root, link
         self.model, self.view = M.Model(1.0), M.Model(1.0)
         self.doc, self.rev, self.sel, self.moved = None, None, None, set()
+        self.also = ""                            # Lisp to run in the same undo step as an edit
         self.selection = None                     # the item or lane shown in the panel
         self.jobs, self.posts = queue.Queue(), queue.Queue()
         self.pick = None                          # (tool, what to do with the points) while picking
@@ -229,7 +231,7 @@ class App:
                     tk.Frame(f, bg="#4a515c", width=1).pack(side="left", fill="y", padx=5, pady=6)
                     continue
                 k = t[0]
-                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 54 if row is self.TOOLS[2] else 62)
+                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62 if row is self.TOOLS[0] else 54)
                 self.tiles[k].pack(side="left", padx=2, pady=2)
         # set heights, so that no button moves while it is being used
         self.strip = tk.Frame(self.root, bg=BG, height=84)
@@ -842,7 +844,8 @@ class App:
                 if not m.kind("junc"):
                     raise ValueError("Draw some arms first.")
                 signals.use(m, k)
-            return self.edit(swap, PERIODS[k] + " shown: its own flows, stages and timings")
+            return self.edit(swap, PERIODS[k] + " shown: its own flows, stages and timings" + (
+                ", with traffic x %g for growth" % round(signals.growth(self.view, k), 3) if signals.growth(self.view, k) != 1 else ""))
         if k == "results":
             on = not self.showing()
             def fn(m):
@@ -852,6 +855,8 @@ class App:
                     signals.plan(j)["show"] = on
                     m.touch(j["id"], False)
             return self.edit(fn, "Results drawn" if on else "Results cleared")
+        if k == "only":
+            return self.only()
         if k == "delete" and self.selection:
             s = self.selection
             return self.edit(lambda m: self.drop(m, s), "Deleted " + self.view.label(s))
@@ -876,7 +881,7 @@ class App:
 
     def lit(self, n):
         """Tiles that stay lit: what is shown, not the tool in use."""
-        return n == signals.period(self.view) if n in PERIODS else n == "results" and self.showing()
+        return n == signals.period(self.view) if n in PERIODS else n == "results" and self.showing() or n == "only" and bool(self.hidden(self.view))
 
     def showing(self): return any(j.get("sig", {}).get("show") for j in self.view.kind("junc"))
 
@@ -1135,6 +1140,25 @@ class App:
 
     def job(self, fn, label, after=None): self.jobs.put((fn, label, after))
 
+    @staticmethod
+    def hidden(m):
+        """The layers that Model Only has turned off. The junctions keep the list, so it is saved with the drawing."""
+        return next((j["hid"] for j in m.kind("junc") if j.get("hid")), [])
+
+    def only(self):
+        on = not self.hidden(self.view)
+        def fn(m):
+            if not m.kind("junc"):
+                raise ValueError("Draw some arms first: there is no traffic model to show by itself.")
+            names = self.cad.others() if on else self.hidden(m)
+            if on and not names:
+                raise ValueError("Every other layer is off already.")
+            for j in m.kind("junc"):
+                j["hid"] = names if on else []
+                m.touch(j["id"], False)
+            self.also = self.cad.layers(names, not on)
+        self.edit(fn, "Only the traffic model is showing. Press Model Only again for the rest." if on else "The other layers are back on")
+
     def edit(self, fn, label, again=None):
         """Change the model and draw it: one undo step. again: the tool to carry on with."""
         self.built = None                         # what was typed may be refused, so show the panel again after it
@@ -1148,10 +1172,14 @@ class App:
             try:
                 if self.moved:
                     self.model.tidy(self.moved)
+                hid = self.hidden(self.model)
+                self.also = ""
                 fn(self.model)
+                if hid and not self.model.kind("junc"):     # nothing is left to remember them by
+                    self.also = self.cad.layers(hid, True)
                 if signals.same(self.model):                # whatever changed, they stay at one cycle time
                     signals.Net(self.model).level(getattr(self.model, "lead", None))
-                got = self.cad.draw(self.model, signals.drawn(self.model))
+                got = self.cad.draw(self.model, signals.drawn(self.model), self.also)
             finally:
                 self.sync(True, got=got)
         self.job(go, label, lambda ok: again and self.tool == again and self.start_again(again, ok))
@@ -1184,7 +1212,7 @@ class App:
         old = (self.view.items, self.selection)
         self.view = view
         self.tiles["refresh"].show(icon="refresh_on" if moved else "refresh")
-        for n in ("results", *PERIODS):
+        for n in ("results", "only", *PERIODS):
             self.tiles[n].show(on=self.lit(n))
         self.root.title("Traffic Model - " + title)
         if self.signals and self.signals.alive():

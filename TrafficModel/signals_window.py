@@ -42,6 +42,9 @@ def crossing(c, net, P, pid, col, tag, width=3):
 IG_SET, IG_OTHER = "#3aa0e0", "#2e9e44"            # Mini Signals' colours for intergreens
 
 
+def full(x): return "%.0f%%" % (100 * x) if x <= 9 else "never clears"
+
+
 class Signals:
     def __init__(self, app, jid=None):
         self.app, self.jid = app, jid
@@ -50,6 +53,7 @@ class Signals:
         self.drag, self.pulled = None, None
         self.chart = None                                     # the chart of every junction, when it is open
         self.told = ""                                        # what the last change had to say, until the next one
+        self.just = False                         # whether that is about the change now being drawn
         self.hunt = False                                     # whether lost time is being shown
         self.stream, self.gap = 0, 0                          # the stage stream shown, and the stage change on the delays tab
         self.keys, self.steps, self.boxes = {}, {}, {}        # what each part of the window shows; its numbers; its frames
@@ -123,6 +127,9 @@ class Signals:
         """The model has changed: measure and work everything out again."""
         if self.drag:
             return
+        if not self.just:                                     # what was said was about the model before this change
+            self.told = ""
+        self.just = False
         m = self.app.view
         js = m.kind("junc")
         self.net = None
@@ -164,7 +171,7 @@ class Signals:
 
     def tell(self, s):
         """Say something here that stays until the next change."""
-        self.told = s
+        self.told, self.just = s, True
         self.note.configure(text=s, fg="#ffe98a")
 
     def working(self): self.note.configure(text="Finding the best timings...", fg="#ffe98a")
@@ -271,6 +278,8 @@ class Signals:
         every = "Greens and offsets of every junction together, for the %s at this cycle time"
         Tile(g, "best_prc", "Most spare", every % "most spare capacity" if both else "Timings that give the most practical reserve capacity at this cycle time", lambda: self.best("prc"), w=66).pack(side="left", padx=1)
         Tile(g, "best_delay", "Least delay", every % "least total delay" if both else "Timings that give the least total delay at this cycle time", lambda: self.best("delay"), w=66).pack(side="left", padx=1)
+        if not both:
+            Tile(g, "best_cycle", "Best cycle", "Find the cycle time, up to 120 s, and the timings that give this junction the least total delay", self.best_one, w=62).pack(side="left", padx=1)
         def column():
             f = tk.Frame(self.bar, bg=BAR)
             f.pack(side="left", padx=(6, 2), anchor="n", pady=1)
@@ -307,7 +316,7 @@ class Signals:
         c.delete("all")
         faults = self.net.faults(self.jid)
         t = self.res["junctions"][self.jid]
-        note = self.told or "   ".join(faults[:3]) + ("   and %d more" % (len(faults) - 3) if len(faults) > 3 else "")
+        note = (self.told + "   " if self.told else "") + "   ".join(faults[:3]) + ("   and %d more" % (len(faults) - 3) if len(faults) > 3 else "")
         others = [x for i, x in self.res["junctions"].items() if x["time"] and i != self.jid and x["cycle"] != t["cycle"]]
         if self.time and others and not faults and not self.told:
             note = "Another junction runs at a different cycle time, so traffic between them is taken as steady. Press Same cycle to link them."
@@ -332,6 +341,10 @@ class Signals:
             i = c.create_text(s, 22, anchor="w", text=big, fill=FG, font=(FONT, 16, "bold"))
             s = c.bbox(i)[2] + 6
             i = c.create_text(s, 25, anchor="w", text=small, fill=DIM, font=(FONT, 9))
+            s = c.bbox(i)[2] + 24
+        if G.growth(self.net.m) != 1:                       # or the same flows seem to give other results in another period
+            i = c.create_text(s, 22, anchor="w", text="x %g" % round(G.growth(self.net.m), 3), fill="#ffe98a", font=(FONT, 16, "bold"))
+            i = c.create_text(c.bbox(i)[2] + 6, 25, anchor="w", text="traffic growth, " + dict(G.PERIODS)[G.period(self.net.m)], fill="#ffe98a", font=(FONT, 9))
             s = c.bbox(i)[2] + 24
         if t["ped"] and s < W - 100 - 45 * len(t["ped"]):
             c.create_text(s, 25, anchor="w", fill=DIM, font=(FONT, 9), text="walkers wait " + ", ".join("%s %.0f s" % (p, v) for p, v in t["ped"].items()))
@@ -502,8 +515,27 @@ class Signals:
             self.change(every, "Greens and offsets set for the most spare capacity" if what == "prc" else "Greens and offsets set for the least delay")
             return self.working()
         def fn(p, net):
-            self.take(net, jid, net.tune(jid, c, what, None, [s["green"] for s in G.streams(net.plan(jid))])[0])
+            old = [list(s["green"]) for s in G.streams(net.plan(jid))]
+            was = net.solve()["junctions"][jid]
+            self.take(net, jid, net.tune(jid, c, what, None, old)[0])
+            now = net.solve()["junctions"][jid]
+            def how(r): return "fullest lane %s" % full(r["worst"]) if what == "prc" else "total delay %.1f pcuHr" % r["delay"]
+            self.app.post(self.tell, ("The greens were already the best for a %d s cycle: %s." % (c, how(now)) if [s["green"] for s in G.streams(net.plan(jid))] == old else
+                          "Best greens for a %d s cycle: %s, was %s." % (c, how(now), how(was).split(" ", 2)[2])) + " Best cycle tries other cycle times too.")
         self.change(fn, "Green shared for the most spare capacity" if what == "prc" else "Green shared for the least delay")
+        self.working()
+
+    def best_one(self):
+        """The cycle time and greens with the least delay for this junction by itself."""
+        jid = self.jid
+        def fn(p, net):
+            was, low = net.solve()["junctions"][jid], net.shortest(jid)
+            found = [(top[0], top[1], c, g) for c, g, top in search.best_at(net.m, jid, range(low, max(121, low + 1), 2), "delay")]
+            self.take(net, jid, min(found)[3])
+            now = net.solve()["junctions"][jid]
+            self.app.post(self.tell, "Best cycle time is %d s, was %d s: total delay %.1f pcuHr, was %.1f. Fullest lane %s, was %s." % (
+                now["cycle"], was["cycle"], now["delay"], was["delay"], full(now["worst"]), full(was["worst"])))
+        self.change(fn, "Best cycle time found")
         self.working()
 
     def cycle(self, c, best=False):

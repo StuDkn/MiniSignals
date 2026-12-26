@@ -5306,9 +5306,15 @@ class Ribbon(tk.Tk):
                 self.runner.bridge.p = None
             self.status_var.set("CADCraft location: " + p)
 
-    def traffic_model(self):
-        """Open the Traffic Model in its own window, or bring it to the front if it is open already."""
-        p = getattr(self, "traffic", None)
+    def traffic_model(self): self.open_program("TrafficModel", "the Traffic Model")
+
+    def controller_forms(self): self.open_program("ControllerForms", "Controller Forms")
+
+    def open_program(self, folder, name):
+        """Open one of the programs that has its own window, or bring it to the front if it is open already."""
+        if not hasattr(self, "programs"):
+            self.programs = {}
+        p = self.programs.get(folder)
         if p and p.poll() is None:
             try:
                 p.stdin.write(b"show\n")
@@ -5316,20 +5322,21 @@ class Ribbon(tk.Tk):
                 return
             except OSError:
                 pass                                            # it closed just now: open it again
-        prog = os.path.join(ROOT, "TrafficModel", "TrafficModel.py")
+        prog = os.path.join(ROOT, folder, folder + ".py")
         if not os.path.exists(prog):
-            self.set_status("The TrafficModel folder is missing from " + ROOT, True)
+            self.set_status("The %s folder is missing from %s" % (folder, ROOT), True)
             return
         try:
             extra = {} if WINDOWS else {"start_new_session": True}
-            self.traffic = subprocess.Popen([sys.executable, prog, "--connect", self.connect, "--cli", self.runner.bridge.cli,
-                                             "--from-ribbon", "--beside=%d,%d" % (self.winfo_rootx() + self.winfo_width() + 10, self.winfo_y())],
-                                            cwd=os.path.dirname(prog), stdin=subprocess.PIPE,
-                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, **extra)
+            self.programs[folder] = subprocess.Popen(
+                [sys.executable, prog, "--connect", self.connect, "--cli", self.runner.bridge.cli,
+                 "--from-ribbon", "--beside=%d,%d" % (self.winfo_rootx() + self.winfo_width() + 10, self.winfo_y())],
+                cwd=os.path.dirname(prog), stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, **extra)
         except OSError as e:
-            self.set_status("Could not open the Traffic Model: %s" % e, True)
+            self.set_status("Could not open %s: %s" % (name, e), True)
             return
-        self.set_status("Opening the Traffic Model...", False)
+        self.set_status("Opening %s..." % name, False)
 
     def start_cadcraft(self):
         if port_open(self.connect):
@@ -5663,6 +5670,8 @@ class Ribbon(tk.Tk):
             DrawingCheckWindow(self)
         elif u == "MSTRAFFICMODEL":
             self.traffic_model()
+        elif u == "MSCONTROLLERFORMS":
+            self.controller_forms()
         elif u == "MSQUANTITIES":
             QuantitiesWindow(self)
         elif u == "MSTABLECSV":

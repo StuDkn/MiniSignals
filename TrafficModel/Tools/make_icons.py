@@ -320,6 +320,15 @@ def _(p):
 @icon("layers")
 def _(p):
     for y, c in ((32, D), (24, T), (16, W)): p.poly([(24, y - 10), (44, y), (24, y + 10), (4, y)], c, D)
+@icon("only")
+def _(p):
+    for y in (33, 25): p.line([(24, y - 10), (44, y), (24, y + 10), (4, y), (24, y - 10)], "#5d6673", 1.6)
+    p.poly([(24, 4), (44, 14), (24, 24), (4, 14)], G, D); p.line([(14, 14), (33, 14)], W, 2.6); p.head(35, 14, 0, W, 6)
+@icon(os.path.join("..", "..", "Icons", "MSMODELLAYERS"))      # the ribbon's: the model's layers off and on
+def _(p):
+    for y in (34, 27): p.poly([(24, y - 10), (45, y), (24, y + 10), (3, y)], "#5d6673", D)
+    p.poly([(24, 9), (45, 19), (24, 29), (3, 19)], ROAD, D); p.dash([(10, 19), (39, 19)], W, 2, 4, 5)
+    p.poly(p.curve((21, 12), (33, -2), (46, 12)) + p.curve((46, 12), (33, 26), (21, 12)), W, D); p.dot(33.5, 12, 5, B, D); p.dot(33.5, 12, 2, D)
 @icon("pick")
 def _(p): p.poly([(12, 5), (12, 38), (20, 31), (26, 43), (32, 40), (26, 28), (37, 28)], W, D)
 @icon("save")

@@ -237,7 +237,7 @@ def names(cad):
     """[(layer, colour, whether anything is on it)], in order."""
     ls = [l for l in cad.tool("inspect_drawing", entities=False)["layers"] if not l["name"].startswith(OWN)]
     code = r'''(progn (setq mod-l nil mod-s (ssget "X") mod-i 0)
- (if mod-s (while (< mod-i (sslength mod-s)) (setq mod-n (cdr (assoc 8 (entget (ssname mod-s mod-i)))) mod-i (1+ mod-i)) (if (not (member mod-n mod-l)) (setq mod-l (cons mod-n mod-l)))))
+ (if mod-s (while (< mod-i (sslength mod-s)) (setq mod-n (cdr (assoc 8 (entget (ssname mod-s mod-i)))) mod-i (1+ mod-i)) (if (and mod-n (not (member mod-n mod-l))) (setq mod-l (cons mod-n mod-l)))))
  (setq mod-b (tblnext "BLOCK" T))
  (while mod-b (setq mod-e (cdr (assoc -2 mod-b)))
   (while mod-e (setq mod-n (cdr (assoc 8 (entget mod-e))) mod-e (entnext mod-e)) (if (and mod-n (/= mod-n "0") (not (member mod-n mod-l))) (setq mod-l (cons mod-n mod-l))))

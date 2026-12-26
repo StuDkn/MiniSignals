@@ -831,6 +831,27 @@
   (princ)
 )
 
+;; Turns the Traffic Model's own layers off, or back on if they are all off. One undo step.
+(defun c:MSModelLayers (/ l n own on others)
+  (setq own 0 on 0 others 0 l (tblnext "LAYER" T))
+  (while l
+    (setq n (strcase (cdr (assoc 2 l))))
+    (if (wcmatch n "MS_MODEL_*")
+      (progn (setq own (1+ own)) (if (>= (cdr (assoc 62 l)) 0) (setq on (1+ on))))
+      (if (>= (cdr (assoc 62 l)) 0) (setq others (1+ others))))
+    (setq l (tblnext "LAYER")))
+  (cond
+    ((= own 0) (princ "\nThere is no traffic model on this drawing."))
+    ((= on 0) (command "_.-LAYER" "_On" "MS_Model_*" "")
+              (princ "\nThe traffic model is showing."))
+    ((= others 0) (princ "\nEvery other layer is off, so nothing would be left to see. Press Model Only in the Traffic Model first."))
+    (T (if (wcmatch (strcase (getvar "clayer")) "MS_MODEL_*")
+         (command "_.-LAYER" "_Off" "MS_Model_*" "_Y" "")
+         (command "_.-LAYER" "_Off" "MS_Model_*" ""))
+       (princ "\nThe traffic model is hidden. Press the button again to show it.")))
+  (princ)
+)
+
 ;; says where the user manual is; User Manual in the ribbon's menu opens it
 (defun c:MSManual ()
   (princ (strcat "\nThe user manual is " *MS-ROOT* "User Manual/Mini Signals User Manual.pdf"
@@ -7583,7 +7604,7 @@
       (setq l1 (ms-nearest (cadr hd) letters reach) l1 (if l1 (car l1) "")))
     (setq alloc (cons (list l1 hd nil) alloc))
     (if l2 (setq alloc (cons (list l2 hd T) alloc))))
-  (setq alloc (reverse alloc))
+  (setq alloc (reverse alloc) *ms-ph-alloc* alloc)       ; Controller Forms reads it too
   (foreach l letters (setq tags (ms-tab-in (car l) tags)))
   (setq tags (vl-sort tags 'ms-tag<))
   (if (assoc "" alloc) (setq tags (append tags '(""))))
@@ -8003,7 +8024,7 @@
             (foreach v pts
               (if (setq o (ms-nearest v lbs (* 5.0 sc)))
                 (if (or (null d) (< (distance v (cadr o)) d)) (setq lab o d (distance v (cadr o))))))
-            (setq w (list kind (ms-lp-width pts kind sc)))
+            (setq w (list kind (ms-lp-width pts kind sc) pts))
             (if lab
               (setq got (if (setq o (assoc lab got)) (subst (append o (list w)) o got) (cons (list lab w) got)))
               (setq none (cons w none))))))))
@@ -8017,6 +8038,7 @@
                            '(lambda (x y) (< (ms-lp-num (car (caddr (car x)))) (ms-lp-num (car (caddr (car y))))))
                            '(lambda (x y) (ms-tag< (car (caddr (car x))) (car (caddr (car y))))))))
   (setq got (append got (mapcar '(lambda (w) (list '(0 nil ("?" "")) w)) (reverse none))))
+  (setq *ms-lp-got* got)                ; Controller Forms reads it too
   (if none (setq notes (cons (strcat (itoa (length none)) " loop(s) have no label within " (ms-cr-m (* 5.0 sc)) ": shown as ?.") notes)))
   (foreach g got
     (setq lab (caddr (car g)) types nil)

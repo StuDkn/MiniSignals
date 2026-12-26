@@ -4,6 +4,9 @@ Backups/
 # Your own ribbon settings: theme, title block details
 CADCraft/ribbon_settings.json
 
+# Controller Forms: where your blank forms are, and your details
+ControllerForms/settings.json
+
 # Files the commands write while they run
 CADCraft/ms-blockno.txt
 CADCraft/ms-capacity.csv

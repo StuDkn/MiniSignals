@@ -17,6 +17,7 @@ import tempfile
 import time
 
 APP = "MSMODEL"
+OWN = "MS_Model_"                     # the model's own layers start with this
 STYLE = "Mini_Signals_Arial"          # the same text style as Mini Signals
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 WINDOWS = os.name == "nt"
@@ -198,8 +199,22 @@ class Cad:
             self.tags[h] = tag
         return self.UNITS.get(int(units), 1.0), found
 
-    def draw(self, model, extra=()):
+    # -- the layers that are not the model's
+    def others(self):
+        """The layers that are on and are not the model's own."""
+        return [l["name"] for l in self.tool("inspect_drawing", entities=False)["layers"] if l["on"] and not l["name"].startswith(OWN)]
+
+    @staticmethod
+    def layers(names, on):
+        """Lisp to turn layers on or off. Each is asked for by itself, so one that has gone does not stop the rest."""
+        if on:
+            each = " ".join('"_On" ' + q(n.replace("#", "?")) for n in names)       # a # would mean any digit
+            return '(command "_.-LAYER" %s "")' % each if names else ""
+        return '(command "_.-LAYER" "_Off" "*" "_Y" "_On" "%s*" "")' % OWN if names else ""
+
+    def draw(self, model, extra=(), also=""):
         """Draw the changed items again, as one step for CADCraft's undo. extra: the shapes of the results.
+        also: Lisp to run in the same step.
         Returns the drawing read back in the same message, as read_all() does."""
         gone = [h for i in model.gone | model.dirty | {"RES"} for h in self.handles.get(i, ())]
         code = ["(mod-del (quote (%s)))" % " ".join(q(h) for h in gone)] if gone else []
@@ -215,6 +230,8 @@ class Cad:
             code.append("(mod-group %s mod-e0)" % q("MSM_" + iid))
         for e in extra:
             code += self.entity(e, "")
+        if also:
+            code = ['(command "_.UNDO" "_Begin")'] + code + [also, '(command "_.UNDO" "_End")']
         got = self.parse(self.ready("(progn %s %s)" % ("\n".join(code), self.DUMP)))
         model.dirty, model.gone = set(), set()
         return got

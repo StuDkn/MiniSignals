@@ -48,7 +48,8 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
   with something running, grey could run.
 - **Timing bars**: drag a yellow marker to move seconds from one stage to the next, or the white one to change the cycle time.
   Results follow as you drag. Click a phase's letter to change its least green. Amber bars are shorter than their least green.
-- **Most spare** and **Least delay** share out the green at the current cycle time. **Best offset** links two or more junctions.
+- **Most spare** and **Least delay** share out the green at the current cycle time, and say what they gained. **Best cycle** also
+  looks for the cycle time, up to 120 s, with the least delay. Timings do not change by themselves when flows or growth do: press one of these again. **Best offset** links two or more junctions.
 - **Same cycle** keeps every junction at one cycle time, as round a signalled roundabout. Switching it on finds the cycle time, greens and
   offsets with the least total delay over all the junctions together. While it is on, a cycle time set at one junction is set at them all,
   **Most spare** and **Least delay** work on them all, and **Best cycle** looks for the best cycle time again after flows change.
@@ -60,6 +61,8 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 
   ![The All stages chart](docs/all_stages.png)
 
+- **Model Only**, on the palette, turns off every layer that is not part of the model, such as kerbs, ducting and signals. Press it again to
+  turn them back on; layers that were off before stay off. The list is saved with the drawing, and one Undo reverses it.
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,
   but not when you move things with CADCraft's own commands: press Refresh after that.
 
@@ -87,7 +90,7 @@ no longer agree turn amber. **From turns** fills the table from the connectors, 
 ![The Flows window](docs/flows.png)
 
 **Growth** multiplies a period's traffic, such as 1.15 for a future year. The flows you typed are kept; the drawing and the results show the
-grown ones. Walkers are not grown.
+grown ones. Walkers are not grown. Signals shows the growth beside the results, as two periods with the same flows differ if their growth does.
 
 ### Walkers
 
