@@ -11,7 +11,7 @@ On the Mini Signals ribbon, open the **Tables and Schedules** tab and press **Tr
 bring the window to the front.
 
 It also runs without the ribbon: start CADCraft with `cadcraft --control 7979`, then run `start_Linux.sh`, or `start_windows.bat` on
-Windows. Python 3 with tkinter is needed, nothing else.
+Windows. Python 3 with tkinter is needed, nothing else, and the `Shared` folder beside this one.
 
 ## Building a model
 
@@ -61,6 +61,7 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 
   ![The All stages chart](docs/all_stages.png)
 
+- **Stage Diagram from Model**, on the ribbon's Staging tab, draws every period's stages as a stage diagram with that tab's blocks.
 - **Model Only**, on the palette, turns off every layer that is not part of the model, such as kerbs, ducting and signals. Press it again to
   turn them back on; layers that were off before stay off. The list is saved with the drawing, and one Undo reverses it.
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,

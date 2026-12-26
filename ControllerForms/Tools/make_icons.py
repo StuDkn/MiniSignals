@@ -33,13 +33,14 @@ def pencil(poly):
 
 def forms(p, r, l, d): sheet(p, r, l); d.ellipse([26 * K, 24 * K, 40 * K, 38 * K], outline=D, width=5 * K); d.ellipse([27 * K, 25 * K, 39 * K, 37 * K], outline=B, width=3 * K); l([(38, 36), (45, 44)], B, 4)
 def fill(p, r, l, d): sheet(p, r, l, full=True); pencil(p)
+def one(p, r, l, d): sheet(p, r, l); r(9, 16, 35, 24, D); r(10, 17, 34, 23, G); pencil(p)
 def again(p, r, l, d): d.arc([9 * K, 9 * K, 39 * K, 39 * K], 300, 220, fill=T, width=5 * K); p([(24, 3), (38, 10), (25, 19)], T)
 def opened(p, r, l, d): sheet(p, r, l, full=True); p([(24, 26), (24, 32), (34, 32), (34, 38), (46, 29), (34, 20), (34, 26)], D); p([(25, 27), (25, 31), (35, 31), (35, 35.6), (44.2, 29), (35, 22.4), (35, 27)], B)
 
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(HERE, "Icons"), exist_ok=True)
-    for n, f in (("forms", forms), ("fill", fill), ("again", again), ("open", opened)):
+    for n, f in (("forms", forms), ("fill", fill), ("one", one), ("again", again), ("open", opened)):
         pic(n, f)
     ribbon = os.path.join(os.path.dirname(HERE), "Icons")
     if os.path.isdir(ribbon):

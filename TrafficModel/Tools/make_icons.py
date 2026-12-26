@@ -329,6 +329,13 @@ def _(p):
     for y in (34, 27): p.poly([(24, y - 10), (45, y), (24, y + 10), (3, y)], "#5d6673", D)
     p.poly([(24, 9), (45, 19), (24, 29), (3, 19)], ROAD, D); p.dash([(10, 19), (39, 19)], W, 2, 4, 5)
     p.poly(p.curve((21, 12), (33, -2), (46, 12)) + p.curve((46, 12), (33, 26), (21, 12)), W, D); p.dot(33.5, 12, 5, B, D); p.dot(33.5, 12, 2, D)
+@icon(os.path.join("..", "..", "Icons", "MSSTAGEMODEL"))       # the ribbon's: a stage box filled in from the model
+def _(p):
+    p.rect(0, 0, 48, 48, W); p.rect(1, 1, 47, 47, "#6b7075"); p.line([(6, 6), (42, 6), (42, 42), (6, 42), (6, 6)], W, 1.6)
+    p.line([(18, 6), (18, 18), (6, 18)], W, 1.6); p.text(12, 12, "1", 10, W)
+    p.line([(24, 38), (24, 27)], G, 3); p.head(24, 25, 90, G, 6); p.line([(24, 34), (31, 34)], G, 3); p.head(32, 34, 0, G, 5)
+    p.line([(32, 10), (32, 17)], "#ff3b30", 3); p.line([(27, 18), (37, 18)], "#ff3b30", 3)
+    p.dot(11, 35, 7, Y, D); p.d.pieslice([4 * K, 28 * K, 18 * K, 42 * K], 0, 180, fill=B, outline=D, width=K)
 @icon("pick")
 def _(p): p.poly([(12, 5), (12, 38), (20, 31), (26, 43), (32, 40), (26, 28), (37, 28)], W, D)
 @icon("save")

@@ -122,6 +122,51 @@ def totals(rows, rates, prelims, contingency):
             "missing": sum(1 for r in rows if not r.info and rate_of(r, rates) is None)}
 
 
+def ticked(row, off):
+    """Whether a row is ticked for the report. off: the headings and row keys unticked; an added
+    item keeps its own, as two can have the same name."""
+    return row.section not in off and not (row.extra.get("out") if row.extra is not None else row.key in off)
+
+
+def reported(rows, rates, off, priced=False):
+    """The rows that go in the report and the totals: the ticked ones, and with priced only those with a rate."""
+    return [r for r in rows if ticked(r, off) and not (priced and rate_of(r, rates) is None)]
+
+
+def tick(row, off, on):
+    """Tick or untick one row, whatever its heading was."""
+    if row.extra is not None:
+        row.extra.pop("out", None)
+        if not on:
+            row.extra["out"] = True
+    elif on:
+        off.discard(row.key)
+    else:
+        off.add(row.key)
+
+
+def flip(rows, off, row):
+    """Change one row's tick. Under an unticked heading the others stay out."""
+    on = not ticked(row, off)
+    if row.section in off:
+        off.discard(row.section)
+        for r in rows:
+            if r.section == row.section:
+                tick(r, off, False)
+    tick(row, off, on)
+
+
+def flip_all(rows, off, sections):
+    """Change the ticks of whole headings together: all on, or all off when they are all on already."""
+    mine = [r for r in rows if r.section in sections]
+    on = not all(ticked(r, off) for r in mine)
+    for r in mine:
+        tick(r, off, True)
+    off -= set(sections)
+    if not on:
+        off |= {r.section for r in mine}                   # what is drawn later under it stays out too
+
+
 def read_rates(path):
     """({key: rate}, lines that could not be read) from a rates CSV: Section, Item, Type, Unit, Rate."""
     out, bad = {}, []

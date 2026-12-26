@@ -1061,6 +1061,13 @@
      "size": "SmallWithoutText"
     },
     {
+     "text": "Stage Diagram from Model",
+     "cmd": "^C^C_MSStageModel",
+     "help": "Draw the Traffic Model's stages as a stage diagram: numbered boxes with this tab's arrows, stop symbols and phase letters",
+     "icon": "MSSTAGEMODEL.png",
+     "size": "SmallWithoutText"
+    },
+    {
      "text": "Intergreens",
      "cmd": "^C^C_MSIntergreen",
      "help": "Work out the intergreens from each phase's path: draw the paths first, then select them phase by phase (Traffic Signs Manual chapter 6, Table 6-1)",

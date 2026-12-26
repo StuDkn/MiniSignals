@@ -20,7 +20,8 @@ STREAMS = ("R", "T", "V", "X", "Z", "AB", "AD", "AF")
 DETAILS = (("customer", "Customer"), ("name", "Site name"), ("drawing", "Drawing number"), ("site", "Site reference"), ("authority", "Authority ID"),
            ("spec", "Specification issue"), ("issue", "Form issue"), ("initials", "Originator's initials"), ("engineer", "Customer's engineer"),
            ("phone", "Telephone"), ("email", "E-mail"), ("make", "Controller make and type"), ("comms", "Communications"),
-           ("supply", "Operating voltage"), ("dim", "Lamp dimming"), ("work", "New or modification"))
+           ("supply", "Operating voltage"), ("dim", "Lamp dimming"), ("work", "New or modification"),
+           ("limit", "Minimum intergreen (s)"))
 CHOICES = {"supply": ("Extra Low Voltage-ELV", "Mains-LV", "Distributed Control System-ELV"), "dim": ("Dimming", "None"), "work": ("New", "Modification")}
 
 
@@ -50,15 +51,15 @@ def section(form):
     return m[0] if m else form
 
 
-def known(b):
-    """What is wrong with a workbook as a set of these forms, or ''."""
+def known(b, blank=True):
+    """What is wrong with a workbook as a set of these forms, or ''. blank: it is to have nothing in it yet."""
     need = ["Form I", "Form III", "Form IV", "Form V", "Form VI", "Form VII", "Form VIII", "Form XII", "Form XVII", "Form XVIII(a)", "Form XXI"]
     if any(n not in b.sheets for n in need):
         return "This workbook is not the ITS1827E controller specification: it has no %s." % next(n for n in need if n not in b.sheets)
     v, p = b.sheets["Form VI"], b.sheets["Form VIII"]
     if not (v.free("C8") and v.free("L39") and p.free("D5") and b.sheets["Form V"].free("D4") and b.sheets["Form I"].free("M6")):
         return "These forms are not laid out like ITS1827E Rev 1.04, which is the one Mini Signals can fill in."
-    if v.text("C8") or b.sheets["Form I"].text("M6"):
+    if blank and (v.text("C8") or b.sheets["Form I"].text("M6")):
         return "These forms already have something in them. Choose the blank ones."
     return ""
 
@@ -92,12 +93,13 @@ def fillable(b, sp, details):
     return {"Form I", "Form III"} | {section(k) for k in fill(b, copy.deepcopy(sp), details, sp.get("area") and "", {s["no"]: "" for s in sp["stages"] if s.get("window")}, look=True)["done"]}          # those two take what is typed in, and the notes
 
 
-def fill(b, sp, details, layout=None, windows=None, source="", off=(), hide=(), spare=(), look=False):
+def fill(b, sp, details, layout=None, windows=None, source="", off=(), hide=(), spare=(), look=False, only=None):
     """b: the open blank Book; layout: a PNG of the site; windows: {stage number: PNG} for stages drawn on the drawing.
     off: sections to leave as they came; hide: sections to hide; spare: sections whose extra sheets are
-    hidden if nothing has been put on them. look: only to see what there is, so with no pictures."""
+    hidden if nothing has been put on them. look: only to see what there is, so with no pictures.
+    only: the one section to fill in, with every other sheet left alone (update.py)."""
     for n, s in b.sheets.items():
-        s.off, s.hide = section(n) in off, section(n) in hide
+        s.off, s.hide = section(n) in off or only is not None and section(n) != only, section(n) in hide
     f = Fill(b, sp, details)
     d, ph, st = details, sp["phases"], sp["stages"]
     site(f, d)
@@ -127,6 +129,8 @@ def fill(b, sp, details, layout=None, windows=None, source="", off=(), hide=(), 
     for n in empty:
         b.sheets[n].hide = True
     footers(f)
+    if only:
+        f.usual, f.left, sp["notes"] = [s for s in f.usual if of(s) == only], [q for q in f.left if section(q[0]) == only], []
     f.left.sort(key=lambda q: list(b.sheets).index(q[0]))
     order = list(b.sheets)
     return {"done": {k: f.done[k] for k in order if k in f.done}, "left": f.left, "usual": f.usual + sp["notes"], "check": sp["check"],
@@ -226,7 +230,16 @@ def grid(f, ph):
     for (a, b), v in ig.items():
         f.put("Form VIII", phase_col(b, 3) + str(5 + LETTERS.index(a)), v, "Intergreens")
     f.todo("Form VIII", "Global limit and starting intergreen")
-    f.todo("Form IX", "Intergreen limits, where the global limit is not enough")
+    least = str(f.d.get("limit") or "").strip()
+    if least.isdigit():
+        for (a, b), v in ig.items():
+            f.put("Form IX", phase_col(b, 3) + str(5 + LETTERS.index(a)), int(least), "Minimum intergreens", "details entered")
+        f.usual.append("Form IX: every minimum intergreen is %s s." % int(least))
+        low = ["%s to %s (%s s)" % (a, b, v) for (a, b), v in sorted(ig.items()) if v < int(least)]
+        if low:
+            f.sp["check"].append(("Intergreens", "Shorter than the minimum of %s s on Form IX: %s." % (int(least), ", ".join(low))))
+    else:
+        f.todo("Form IX", "Minimum intergreens")
     f.todo("Form X", "Lamp monitoring and extended intergreens")
 
 
@@ -408,6 +421,8 @@ def footers(f):
             ref = at and sh.after(at)
             if ref and book.split(ref)[1] > 20:
                 sh.set(ref, v)
+                sh.foot.add(ref)
+                sh.date = ref if label == "Date" else sh.date
 
 
 def spares(names):

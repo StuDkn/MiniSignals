@@ -3194,6 +3194,38 @@
   (oldback)
 )
 
+;; Stage diagram from the Traffic Model. The ribbon works out the stages and sets *MS-STAGES*:
+;;   (arrow size, letter height, ((number, column, row, ((block x y degrees) ...), ((letter x y) ...)) ...))
+;; in metres from the corner of a 30 m box, for boxes at 100%. Drawn with the blocks and letters of this tab.
+(defun c:MSStageModel (/ d sc pt f h x y at ts)
+  (setq d *MS-STAGES* *MS-STAGES* nil)
+  (if (null d)
+    (princ "\nPress Stage Diagram from Model on the ribbon's Staging tab: it reads the stages from the Traffic Model.")
+    (progn
+      (oldstuff)
+      (setq ts (getvar "textsize"))
+      (T_Staging)
+      (command "_.-LAYER" "_On" Staging_Layer "")
+      (ms-textstyle)
+      (setq sc (* (ms-scale) (/ (ms-num "StageBoxScale" 100.0) 100.0)) f (* sc (car d)) h (* sc (cadr d)))
+      (if (setq pt (getpoint "\nSelect Position Of Staging: "))
+        (progn
+          (setvar "osmode" 0)
+          (ms-refresh-block "Generated" "Stage_Block" nil)
+          (foreach b (caddr d)
+            (setq x (+ (car pt) (* 30 sc (cadr b))) y (- (cadr pt) (* 30 sc (caddr b))))
+            (ms-insert-at "Generated" "Stage_Block" nil (list x y) sc 0 (list (itoa (car b))))
+            (foreach a (nth 3 b)
+              (ms-insert-at "T_Staging" (car a) nil (list (+ x (* sc (cadr a))) (+ y (* sc (caddr a)))) f (cadddr a) nil))
+            (foreach a (nth 4 b)
+              (setq at (list (+ x (* sc (cadr a))) (+ y (* sc (caddr a)))))
+              (command "_.mtext" at "_H" h "_J" "_MC" "_W" (* 2 h) (car a) "")))
+          (princ (strcat "\n" (itoa (length (caddr d))) " stage(s) drawn from the Traffic Model."))))
+      (setvar "textsize" ts)
+      (oldback)))
+  (princ)
+)
+
 ;; stage letters (MSStageletter in the DLL)
 (defun c:MSStageletter (/ n s pt sc)
   (oldstuff) (ms-abs-angles)

@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "TrafficModel"))
 import model as M
 import signals as G
+import stage_diagram as D
 
 LETTERS = [chr(65 + i) for i in range(26)] + ["A" + chr(65 + i) for i in range(6)]
 PEDS = ("PD", "PU", "TN", "TF", "CD")
@@ -194,7 +195,8 @@ def model_phases(net, jid):
 
 
 def stage_prims(net, jid, stage):
-    """A stage as shapes, in the forms' own style: green arrows run, red lines end at a dot, crossings are dashed."""
+    """A stage as shapes, in the forms' own style: green arrows run, red lines end at a dot, crossings are dashed.
+    Only the phases at green have a letter."""
     m = net.m
     x0, y0, x1, y1 = G.view(net, jid)
     k = max(x1 - x0, y1 - y0) * 1.16
@@ -211,7 +213,8 @@ def stage_prims(net, jid, stage):
                     pts = [P(tuple(v)) for v in m.get(q)["pts"]]
                     end = "triangle" if on else "oval"
                     out.append({"t": "line", "pts": pts, "rgb": RUN if on else STOP, "w": 2, "dash": True, "head": end, "tail": end})
-                    marks.append((letter(p), pts[0], M.sub(pts[0], pts[-1]), on))
+                    if on:
+                        marks.append((letter(p), pts[0], M.sub(pts[0], pts[-1])))
                 continue
             seen = set()
             for c in d["conns"]:
@@ -221,12 +224,12 @@ def stage_prims(net, jid, stage):
                 elif d["type"] != "arrow" and net.conns[c]["c"]["a"] not in seen and not any(net.conns[c]["c"]["a"] in ph[q]["lanes"] for q in stage if q in ph):
                     out.append({"t": "line", "pts": tr[:2], "rgb": STOP, "w": 2, "tail": "oval"})
                 seen.add(net.conns[c]["c"]["a"])
-            if d["conns"] and (on or d["type"] != "arrow"):
+            if on and d["conns"]:
                 ts = [[P(q) for q in G.track(net, c)[:2]] for c in d["conns"]]
                 a = tuple(sum(t[0][i] for t in ts) / len(ts) for i in (0, 1))
-                marks.append((letter(p), a, M.sub(ts[0][0], ts[0][1]), on))
+                marks.append((letter(p), a, M.sub(ts[0][0], ts[0][1])))
     put = []
-    for s, at, way, on in sorted(marks, key=lambda q: not q[3]):      # the letters beyond the start of each, clear of one another
+    for s, at, way in marks:                                   # the letters beyond the start of each, clear of one another
         u = M.unit(way)
         for n in range(8):
             q = M.add(at, u, 0.065 + 0.03 * (n // 2))
@@ -235,48 +238,24 @@ def stage_prims(net, jid, stage):
             if all(abs(q[0] - r[0]) > 0.085 or abs(q[1] - r[1]) > 0.085 for r in put):
                 break
         put.append(q)
-        out.append({"t": "text", "at": q, "s": s, "w": 15 if len(s) == 1 else 22, "rgb": RUN if on else STOP})
-    return out
-
-
-def periods(m, jid):
-    """[(period, a model that shows it)] that have stages for the junction, the one being shown first."""
-    p, now, out = G.plan(m.get(jid)), G.period(m), []
-    for k, _ in [q for q in G.PERIODS if q[0] == now] + [q for q in G.PERIODS if q[0] != now]:
-        if k != now and k not in p.get("sets", {}):
-            continue
-        v = m if k == now else copy.deepcopy(m)
-        if k != now:
-            G.use(v, k)
-        if any(s["stages"] for s in G.streams(G.plan(v.get(jid)))):
-            out.append((k, v))
+        out.append({"t": "text", "at": q, "s": s, "w": 15 if len(s) == 1 else 22, "rgb": RUN})
     return out
 
 
 def model_plans(m, jid, sp):
     """The stages, delays, greens and timing plans of every period into sp."""
-    ps = periods(m, jid)
+    ps = D.periods(m, jid)
     if not ps:
         sp["check"].append(("Stages", "The traffic model has no stages for this junction yet: press Signals, then Suggest, in the Traffic Model."))
         return
     nets, names = {k: G.Net(v) for k, v in ps}, dict(G.PERIODS)
-    lists = {}                                                # stream -> the different stages, in the order they are first met
-    for k, _ in ps:
-        for i, s in enumerate(G.streams(nets[k].plan(jid))):
-            have = nets[k].phases_in(jid, i)
-            for st in s["stages"]:
-                st = frozenset(x for x in st if x in have)
-                if st not in lists.setdefault(i, []):
-                    lists[i].append(st)
-    no, where = 0, {}
-    first = nets[ps[0][0]]
-    for i, l in sorted(lists.items()):
-        sp["stages"].append({"no": no, "stream": i + 1, "phases": [], "red": True, "prims": stage_prims(first, jid, ())})
-        for st in l:
-            no += 1
+    where, first, streams = {}, nets[ps[0][0]], set()
+    for no, i, st in D.stages([nets[k] for k, _ in ps], jid):
+        red = i not in streams                                # each stream starts with its all red stage
+        streams.add(i)
+        if not red:
             where[i, st] = no
-            sp["stages"].append({"no": no, "stream": i + 1, "phases": order(letter(x) for x in st), "red": False, "prims": stage_prims(first, jid, st)})
-        no += 1
+        sp["stages"].append({"no": no, "stream": i + 1, "phases": order(letter(x) for x in st), "red": red, "prims": stage_prims(first, jid, st)})
     late = {}
     for k, _ in ps:
         net = nets[k]
@@ -305,7 +284,7 @@ def model_plans(m, jid, sp):
                     moves.append(((r["inter"][q][0] + off + z * r["cycle"]) % t["cycle"], b))
             sp["plans"].append({"name": names[k], "stream": i + 1, "offset": net.plan(jid)["off"] % t["cycle"], "cycle": t["cycle"], "moves": sorted(moves)})
     sp["delays"] = [(p, a, b, v[0]) for (p, a, b), v in sorted(late.items(), key=lambda q: (q[0][1], q[0][2], q[0][0]))]
-    if len(ps) > 1 and any(len(set(map(frozenset, (frozenset(st) for st in G.streams(nets[k].plan(jid))[0]["stages"])))) != len(lists[0]) for k, _ in ps):
+    if len(ps) > 1 and any(len(set(map(frozenset, (frozenset(st) for st in G.streams(nets[k].plan(jid))[0]["stages"])))) != sum(i == 0 for i, _ in where) for k, _ in ps):
         sp["notes"].append("Not every period uses every stage: the timing plans on Form XXI show which are used.")
 
 

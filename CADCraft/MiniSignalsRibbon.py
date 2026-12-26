@@ -29,7 +29,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 import tkinter.font as tkfont
 
 try:
@@ -40,6 +40,8 @@ except ImportError:  # icons fall back to text buttons
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import Quantities as QT                          # quantities, rates and costs
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "Shared"))
+import filebox                                  # the window for opening and saving files
 import SignBuilder as SB                        # the directional sign layouts (Sign Builder)
 ROOT = os.path.dirname(HERE) + os.sep           # the Mini_Signals folder
 LSP = os.path.join(HERE, "MiniSignals.lsp")
@@ -449,7 +451,8 @@ class QuantitiesWindow(tk.Toplevel):
         self.app = master
         self.title("Quantities and Cost")
         self.transient(master)
-        self.measured, self.rows, self.at = [], [], {}
+        self.measured, self.rows, self.at, self.heads = [], [], {}, {}
+        self.off = set()                                       # the headings and lines unticked, for this drawing
         self.dwg = self.folder = ""
         self.unsaved = []
         self.entry = None
@@ -458,9 +461,21 @@ class QuantitiesWindow(tk.Toplevel):
         self.bind("<Escape>", lambda e: self.destroy())
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
-        self.summary = ttk.Label(self, text="Measuring the drawing...", padding=(8, 6, 8, 2))
-        self.summary.grid(row=0, column=0, sticky="w")
+        f = ttk.Frame(self)
+        f.grid(row=0, column=0, sticky="ew")
+        self.summary = ttk.Label(f, text="Measuring the drawing...", padding=(8, 6, 8, 2))
+        self.summary.pack(side="left")
+        self.hide = ttk.Button(f, width=24, command=self.hide_unpriced)
+        self.hide.pack(side="right", padx=8, pady=(6, 0))
         f, self.tv = tree(self, self.COLS, self.WIDTHS, height=20)
+        st = ttk.Style(self)
+        st.layout("Ticks.Treeview", st.layout("Treeview"))
+        st.layout("Ticks.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+            ("Treeitem.image", {"side": "left", "sticky": ""})]})])       # no room left for a folding arrow
+        self.boxes = tick_images(self)
+        self.tv.configure(style="Ticks.Treeview", show="tree headings")
+        self.tv.column("#0", width=30, minwidth=30, stretch=False)
+        self.tv.heading("#0", image=self.boxes["on"], command=lambda: self.flip(""))
         f.grid(row=1, column=0, sticky="nsew", padx=8, pady=4)
         for c in ("Quantity", self.COLS[4], self.COLS[5]):
             self.tv.heading(c, anchor="e")
@@ -468,8 +483,10 @@ class QuantitiesWindow(tk.Toplevel):
         self.tv.column("Unit", stretch=False)
         t = THEME
         self.tv.tag_configure("section", font=("TkDefaultFont", 10, "bold"))
-        self.tv.tag_configure("info", foreground=t["fg_dim"])
         self.tv.tag_configure("norate", foreground="#e0a030" if t["bg"] < "#8" else "#a35f00")
+        self.tv.tag_configure("out", foreground=t["fg_dim"])
+        self.tv.bind("<Button-1>", self.pressed)
+        self.tv.bind("<space>", lambda e: self.flip((self.tv.selection() or (None,))[0]))
         self.tv.bind("<Double-Button-1>", self.clicked)
         self.tv.bind("<Return>", lambda e: self.edit())
         self.tv.bind("<Delete>", lambda e: self.remove())
@@ -533,15 +550,22 @@ class QuantitiesWindow(tk.Toplevel):
         if folder and not self.folder and self.unsaved:      # saved since: its items go with it
             self.dwg, self.folder = dwg, folder
             self.set_extras(self.extras() + self.unsaved)
+        if folder and not self.folder and dwg and self.off:
+            self.dwg, self.folder = dwg, folder
+            self.keep_ticks()
         if dwg != self.dwg or folder:
-            self.unsaved = []
+            self.unsaved, self.off = [], set()
         self.dwg, self.folder, self.measured = dwg, folder, rows
+        if folder:
+            self.off = set(self.set.get("left_out", {}).get(os.path.join(folder, dwg), []))
         hint = ["Double-click a line to type its rate; Enter goes on to the next line. Rates are your own and are kept "
-                "for every drawing; added items belong to this drawing."]
+                "for every drawing; added items belong to this drawing.",
+                "Untick a line, or a heading for all of its lines, to leave it out of the report and the total. The box at "
+                "the top is for everything."]
         if not folder:
             hint.append("This drawing is not saved yet: items you add are lost when this window closes.")
         if any(r.info for r in rows):
-            hint.append("Grey lines measure again what other lines count: price one or the other, not both.")
+            hint.append("Lines marked * measure again what other lines count: price one or the other, not both.")
         self.notes.configure(text="\n".join(hint + notes))
         self.fill()
 
@@ -564,28 +588,82 @@ class QuantitiesWindow(tk.Toplevel):
             self.unsaved = items
         self.fill()
 
+    # --- what goes in the report ------------------------------------------------
+    def report_rows(self):
+        return QT.reported(self.rows, self.rates, self.off, self.set.get("priced", False))
+
+    def keep_ticks(self):
+        if self.folder:
+            every, k = self.set.setdefault("left_out", {}), os.path.join(self.folder, self.dwg)
+            every.pop(k, None)
+            if self.off:
+                every[k] = sorted(self.off)
+        save_ribbon_settings(self.app.settings)
+
+    def flip(self, iid):
+        """Change the tick of a line, of a heading, or of everything (""). """
+        self.close_entry(True)
+        if iid in self.at:
+            r = self.at[iid]
+            if self.set.get("priced") and QT.rate_of(r, self.rates) is None:
+                self.app.set_status("%s has no rate, so it is hidden. Give it a rate, or press Show lines with no rate" % r.item, False)
+                return "break"
+            QT.flip(self.rows, self.off, r)
+        elif iid in self.heads:
+            QT.flip_all(self.rows, self.off, {self.heads[iid]})
+        elif iid == "" and self.rows:
+            QT.flip_all(self.rows, self.off, {r.section for r in self.rows})
+        else:
+            return "break"
+        self.keep_ticks()
+        self.fill(iid)
+        return "break"
+
+    def hide_unpriced(self):
+        """Leave the lines with no rate out of the report, or put them back."""
+        self.close_entry(True)
+        self.set["priced"] = not self.set.get("priced", False)
+        save_ribbon_settings(self.app.settings)
+        self.fill()
+
+    def pressed(self, e):
+        if self.tv.identify_region(e.x, e.y) in ("tree", "cell") and self.tv.identify_column(e.x) == "#0":
+            iid = self.tv.identify_row(e.y)
+            return self.flip(iid) if iid else None
+
     # --- the list -------------------------------------------------------------
     def fill(self, select=None):
         top = self.tv.yview()[0]
         self.rows = QT.in_order(self.measured + [
             QT.Row(QT.EXTRA, i, x["item"], "", x["qty"], x["unit"], extra=x) for i, x in enumerate(self.extras())])
         self.tv.delete(*self.tv.get_children())
-        self.at, sec = {}, None
+        self.at, self.heads, sec, priced = {}, {}, None, self.set.get("priced", False)
+        self.hide.configure(text="Show lines with no rate" if priced else "Hide lines with no rate")
+        inside = {id(r) for r in self.report_rows()}
+
+        def box(rows):
+            n = sum(id(x) in inside for x in rows)
+            return self.boxes["on" if n == len(rows) else "some" if n else
+                              "no" if any(QT.ticked(x, self.off) for x in rows) else "off"]
+        self.tv.heading("#0", image=box(self.rows))
         for i, r in enumerate(self.rows):
             if r.section != sec:
                 sec = r.section
-                costs = [QT.cost_of(x, self.rates) for x in self.rows if x.section == sec]
+                mine = [x for x in self.rows if x.section == sec]
+                costs = [QT.cost_of(x, self.rates) for x in mine if id(x) in inside]
                 costs = [c for c in costs if c is not None]
-                self.tv.insert("", "end", values=(sec, "", "", "", "", QT.money(sum(costs)) if costs else ""), tags=("section",))
+                self.heads["h%d" % i] = sec
+                self.tv.insert("", "end", iid="h%d" % i, image=box(mine), tags=("section",) if any(id(x) in inside for x in mine)
+                               else ("section", "out"), values=(sec, "", "", "", "", QT.money(sum(costs)) if costs else ""))
             rate = QT.rate_of(r, self.rates)
             iid = "r%d" % i
             self.at[iid] = r
-            self.tv.insert("", "end", iid=iid, tags=("info" if r.info else "norate" if rate is None else "priced",),
-                           values=("   " + r.item, r.kind, r.text, QT.UNITS.get(r.unit, r.unit),
+            self.tv.insert("", "end", iid=iid, image=box([r]), tags=("out" if id(r) not in inside else "priced" if r.info else "norate" if rate is None else "priced",),
+                           values=("   " + r.item + (" *" if r.info else ""), r.kind, r.text, QT.UNITS.get(r.unit, r.unit),
                                    QT.money(rate) if rate is not None else "" if r.info else "no rate",
                                    QT.money(QT.cost_of(r, self.rates))))
         self.tv.yview_moveto(top)
-        if select in self.at:
+        if select and self.tv.exists(select):
             self.tv.selection_set(select)
             self.tv.focus(select)
             self.tv.see(select)
@@ -611,20 +689,29 @@ class QuantitiesWindow(tk.Toplevel):
 
     def add_up(self):
         p, c, bad = self.percents()
-        t = QT.totals(self.rows, self.rates, p, c)
+        rows = self.report_rows()
+        t = QT.totals(rows, self.rates, p, c)
         for k, lab in self.sums.items():
             lab.configure(text="\u00a3" + QT.money(t[k]))
         if not self.rows:
             text = "Nothing to measure on this drawing yet."
         else:
             text = "%s: %d line(s)." % (self.dwg or "Unsaved drawing", len(self.rows))
-            text += "  %d have no rate and are not in the total." % t["missing"] if t["missing"] else "  Every line has a rate."
+            if len(rows) < len(self.rows):
+                text += "  %d left out of the report." % (len(self.rows) - len(rows))
+            if t["missing"]:
+                text += "  %d have no rate and are not in the total." % t["missing"]
+            elif rows:
+                text += "  Every line in the report has a rate."
         if bad:
             text += "  A percentage is not a number and counts as 0."
         self.summary.configure(text=text)
 
     # --- rates, typed in the list -----------------------------------------------
     def clicked(self, e):
+        if self.tv.identify_column(e.x) == "#0":               # two quick presses on a tick box
+            self.pressed(e)
+            return "break"
         iid = self.tv.identify_row(e.y)
         if iid in self.at:
             self.edit(iid)
@@ -729,6 +816,8 @@ class QuantitiesWindow(tk.Toplevel):
                 messagebox.showwarning("Quantities and Cost", "Give the item a name and a quantity.", parent=w)
                 return
             new = {"item": name, "qty": q, "unit": vals["unit"].get().strip() or "No.", "rate": rate}
+            if old and old.get("out"):
+                new["out"] = True
             items = [new if x is old else x for x in self.extras()] if old else self.extras() + [new]
             w.destroy()
             self.set_extras(items)
@@ -755,8 +844,7 @@ class QuantitiesWindow(tk.Toplevel):
 
     def load_rates(self):
         self.close_entry(True)
-        path = filedialog.askopenfilename(parent=self, title="Load rates", initialdir=self.set.get("folder") or None,
-                                          filetypes=[("CSV files", "*.csv"), ("All files", "*.*")])
+        path = filebox.open_file(self, "Load rates", filebox.CSV, self.set.get("folder", ""))
         if not path:
             return
         try:
@@ -775,29 +863,34 @@ class QuantitiesWindow(tk.Toplevel):
     def save_rates(self):
         """The rates as a CSV to fill in or share: this drawing's lines, then the others held."""
         self.close_entry(True)
-        self.saved(save_csv(self, "Save rates", "Mini Signals rates", QT.rate_rows(self.rows, self.rates), self.set.get("folder", "")))
+        self.saved(save_csv(self, "Save rates", "Mini Signals rates", QT.rate_rows(self.rows, self.rates), self.set.get("folder", "")), True)
 
-    def saved(self, path):
+    def saved(self, path, rates=False):
+        """Say so, and remember where the rates are kept; the rest starts beside the drawing."""
         if path:
-            self.set["folder"] = os.path.dirname(path)
-            save_ribbon_settings(self.app.settings)
+            if rates:
+                self.set["folder"] = os.path.dirname(path)
+                save_ribbon_settings(self.app.settings)
             self.app.set_status("Saved " + os.path.basename(path), False)
 
-    def export(self):
+    def something(self):
+        """Whether there is anything for the report; says so if it has all been left out."""
         self.close_entry(True)
-        if self.rows:
+        if self.rows and not self.report_rows():
+            messagebox.showinfo("Quantities and Cost", "Every line is left out of the report. Tick the ones you want in it%s."
+                                % (", or press Show lines with no rate" if self.set.get("priced") else ""), parent=self)
+        return bool(self.report_rows())
+
+    def export(self):
+        if self.something():
             p, c, _bad = self.percents()
             self.saved(save_csv(self, "Save the quantities", self.name("Quantities and Cost"),
-                                QT.table(self.rows, self.rates, p, c), self.set.get("folder", "")))
+                                QT.table(self.report_rows(), self.rates, p, c), self.folder))
 
     def pdf(self):
-        self.close_entry(True)
-        if not self.rows:
+        if not self.something():
             return
-        path = filedialog.asksaveasfilename(parent=self, title="Save the quantities",
-                                            initialdir=self.set.get("folder") or None,
-                                            initialfile=re.sub(r'[\\\\/:*?"<>|]', "-", self.name("Quantities and Cost")) + ".pdf",
-                                            defaultextension=".pdf", filetypes=[("PDF files", "*.pdf")])
+        path = filebox.save_file(self, "Save the quantities", filebox.PDF, self.name("Quantities and Cost"), self.folder)
         if not path:
             return
         try:
@@ -810,7 +903,8 @@ class QuantitiesWindow(tk.Toplevel):
 
     def report(self, path):
         p, c, _bad = self.percents()
-        t = QT.totals(self.rows, self.rates, p, c)
+        shown = self.report_rows()
+        t = QT.totals(shown, self.rates, p, c)
         rep = PdfReport("Quantities and Cost", os.path.splitext(self.dwg)[0] if self.dwg else "Unsaved drawing")
         rep.heading("Quantities and Cost", 18)
         rep.para("Drawing: %s.   Date: %s." % (self.dwg or "not saved", time.strftime("%d/%m/%Y")))
@@ -818,7 +912,7 @@ class QuantitiesWindow(tk.Toplevel):
                  "quantities before they are used for ordering or in a contract.", 9)
         if t["missing"]:
             rep.para("%d line(s) have no rate and are not in the total." % t["missing"], 9.5, True)
-        for sec, rows in itertools.groupby(self.rows, key=lambda r: r.section):
+        for sec, rows in itertools.groupby(shown, key=lambda r: r.section):
             rows = list(rows)
             costs = [x for x in (QT.cost_of(r, self.rates) for r in rows) if x is not None]
             rep.heading(sec, 11)
@@ -829,8 +923,9 @@ class QuantitiesWindow(tk.Toplevel):
                 lines.append(["Section total", "", "", "", "", QT.money(sum(costs))])
             rep.table(["Item", "Type", "Quantity", "Unit", "Rate (\u00a3)", "Cost (\u00a3)"], lines,
                       [165, 145, 50, 35, 55, 65], right=(2, 4, 5))
-        if any(r.info for r in self.rows):
+        if any(r.info for r in shown):
             rep.para("* measures again what other lines count.", 8.5)
+        rep.need(115)                                          # the total stays on one page
         rep.heading("Total", 11)
         rep.table(["", "\u00a3"], [["Items", QT.money(t["items"])], ["Preliminaries, %g%%" % p, QT.money(t["prelims"])],
                                    ["Contingency, %g%%" % c, QT.money(t["contingency"])],
@@ -1317,9 +1412,7 @@ def read_csv_rows(path):
 
 def save_csv(parent, title, name, rows, folder=""):
     """Ask where to save rows as a CSV file and write it; the path or None."""
-    path = filedialog.asksaveasfilename(parent=parent, title=title, initialdir=folder or None,
-                                        initialfile=re.sub(r'[\\\\/:*?"<>|]', "-", name) + ".csv",
-                                        defaultextension=".csv", filetypes=[("CSV files", "*.csv"), ("All files", "*.*")])
+    path = filebox.save_file(parent, title, filebox.CSV, name, folder)
     if not path:
         return None
     try:
@@ -1330,6 +1423,24 @@ def save_csv(parent, title, name, rows, folder=""):
                                parent=parent)
         return None
     return path
+
+
+def tick_images(master):
+    """The four tick boxes of a list: ticked, not ticked, some of them, and left out for another reason."""
+    out, t = {}, THEME
+    for k in ("on", "off", "some", "no"):
+        im = out[k] = tk.PhotoImage(master=master, width=16, height=16)
+        fill = "#3cbe50" if k == "on" else t["field"]
+        im.put("#3cbe50" if k == "on" else t["border"] if k == "no" else t["fg_dim"], to=(1, 1, 15, 15))
+        im.put(fill, to=(2, 2, 14, 14))
+        if k == "on":
+            for x, y in ((4, 7), (5, 8), (6, 9), (7, 8), (8, 7), (9, 6), (10, 5), (11, 4)):
+                im.put("#ffffff", to=(x, y, x + 1, y + 3))
+        elif k == "some":
+            im.put("#3cbe50", to=(5, 5, 11, 11))
+        elif k == "no":
+            im.put(t["fg_dim"], to=(5, 7, 11, 9))
+    return out
 
 
 def tree(parent, cols, widths, height=12, stretch_all=False):
@@ -1699,7 +1810,7 @@ class TableExportWindow(tk.Toplevel):
     def export_all(self):
         if not self.tables:
             return
-        d = filedialog.askdirectory(parent=self, title="Folder for the CSV files", initialdir=self.folder or None)
+        d = filebox.choose_folder(self, "Folder for the CSV files", self.folder)
         if not d:
             return
         used, done = set(), []
@@ -3490,6 +3601,109 @@ class SignBuilderWindow(tk.Toplevel):
             self.ins.configure(state="normal")
         except tk.TclError:
             pass
+
+
+class StageModelWindow(tk.Toplevel):
+    """The stages in the drawing's Traffic Model, as a stage diagram: pictures of the boxes first, then drawn with the Staging tab's blocks."""
+
+    def __init__(self, master, model, last, on_draw):
+        super().__init__(master)
+        self.title("Stage Diagram from Model")
+        self.transient(master)
+        self.resizable(False, False)
+        self.m, self.on_draw, self.tiles = model, on_draw, {}
+        import signals
+        import stage_diagram
+        self.sd = stage_diagram
+        size = lambda key: max(num_or(get_setting(key, "100"), 100.0), 1.0)
+        self.arrow, self.letter = size("StageArrowScale") / size("StageBoxScale"), size("StageLetterScale") / size("StageBoxScale")
+        js = sorted(model.kind("junc"), key=lambda j: j["no"])
+        ready = [j for j in js if stage_diagram.periods(model, j["id"])]
+        self.jid = (ready or js)[0]["id"]
+        if len(js) > 1:
+            f = ttk.LabelFrame(self, text="Junction", padding=4)
+            f.pack(fill="x", padx=8, pady=(8, 0))
+            for n, j in enumerate(js):
+                b = tk.Button(f, text="J%d  %s" % (j["no"], j["name"]), relief="flat", padx=8, pady=3, command=lambda i=j["id"]: self.choose(i))
+                b.grid(row=n // 4, column=n % 4, padx=2, pady=2, sticky="ew")
+                self.tiles[j["id"]] = b
+        self.cv = tk.Canvas(self, width=640, height=200, highlightthickness=0)
+        self.cv.pack(padx=8, pady=8)
+        self.note = ttk.Label(self, text="", style="Hint.TLabel", justify="left", wraplength=620)
+        self.note.pack(anchor="w", padx=10)
+        f = ttk.Frame(self)
+        f.pack(fill="x", padx=8, pady=8)
+        self.red = tk.BooleanVar(value=bool((last or {}).get("red")))
+        self.per = tk.StringVar(value=str((last or {}).get("per", 4)))
+        ttk.Label(f, text="Boxes in a row").pack(side="left")
+        ttk.Spinbox(f, from_=1, to=32, width=4, textvariable=self.per).pack(side="left", padx=(4, 14))
+        ttk.Checkbutton(f, text="With the all red stage (0)", variable=self.red, command=self.show).pack(side="left")
+        ttk.Button(f, text="Cancel", command=self.destroy).pack(side="right")
+        self.draw = ttk.Button(f, text="Draw", command=self.ok)
+        self.draw.pack(side="right", padx=6)
+        self.per.trace_add("write", lambda *a: self.show())
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Return>", lambda e: self.ok())
+        self.show()
+        self.update_idletasks()                                 # near the button, and all of it on the screen
+        x, y = master.winfo_pointerx() - 40, master.winfo_pointery() + 10
+        self.geometry("+%d+%d" % (max(min(x, self.winfo_screenwidth() - self.winfo_reqwidth() - 10), 0),
+                                  max(min(y, self.winfo_screenheight() - max(self.winfo_reqheight(), 640) - 40), 0)))
+        self.focus_force()
+
+    def row(self): return min(max(int(num_or(self.per.get(), 4)), 1), 32)
+
+    def choose(self, jid):
+        self.jid = jid
+        self.show()
+
+    def show(self):
+        for i, b in self.tiles.items():
+            b.ms_selected = i == self.jid
+        theme_tk(self)
+        self.boxes, self.lay = self.sd.boxes(self.m, self.jid, self.red.get(), self.arrow, self.letter)
+        c, box = self.cv, self.sd.BOX
+        c.delete("all")
+        self.draw.state(["!disabled" if self.boxes else "disabled"])
+        if not self.boxes:
+            c.configure(height=60)
+            c.create_text(320, 30, text="This junction has no stages yet. In the Traffic Model, press Signals, then Suggest.", fill=THEME["fg"])
+            self.note.configure(text="")
+            return
+        spots = self.sd.grid(self.boxes, self.row())
+        cols, rows = max(s[0] for s in spots) + 1, max(s[1] for s in spots) + 1
+        w = min(632 // cols, 190, max(470 // rows, 60))
+        z, x0 = w / box, (640 - w * cols) // 2
+        c.configure(height=w * rows + 8)
+        for b, (i, r) in zip(self.boxes, spots):
+            x, y = x0 + i * w, 4 + (r + 1) * w
+            k = self.sd.CORNER * z
+            c.create_rectangle(x, y - w, x + w, y, fill="#ffffff", outline="#30343a")
+            c.create_rectangle(x, y - w, x + k, y - w + k, outline="#30343a")
+            c.create_text(x + k / 2, y - w + k / 2, text=str(b["no"]), fill="#000000", font=("Arial", -max(int(3 * z), 6)))
+            for name, bx, by, a in b["blocks"]:
+                a = math.radians(a)
+                for ln in self.sd.LINES[name]:
+                    pts = [self.sd.turn((p[0] * self.lay["scale"], p[1] * self.lay["scale"]), a) for p in ln]
+                    c.create_line([v for p in pts for v in (x + (bx + p[0]) * z, y - (by + p[1]) * z)],
+                                  fill="#10a030" if name.startswith("GA") else "#e02020", width=2 if w > 110 else 1)
+            for p, lx, ly in b["letters"]:
+                c.create_text(x + lx * z, y - ly * z, text=p, fill="#000000", font=("Arial", -max(int(self.lay["high"] * z * 1.35), 6)))
+        self.note.configure(text="Numbered as Controller Forms numbers them. Every period's stages are here."
+                            + (" Some symbols are close together: move them once they are drawn." if self.lay["clash"] else ""))
+
+    def ok(self):
+        if self.boxes:
+            code, keep = self.sd.lisp(self.boxes, self.lay, self.row()), {"red": self.red.get(), "per": self.row()}
+            self.destroy()
+            self.on_draw(code, keep)
+
+
+def num_or(v, d):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return d
 
 
 class ASLPicker(tk.Toplevel):
@@ -5291,11 +5505,8 @@ class Ribbon(tk.Tk):
 
     def choose_location(self):
         cur = self.cadcraft_path()
-        p = filedialog.askopenfilename(
-            parent=self, title="Where is CADCraft?",
-            initialdir=os.path.dirname(cur) if cur else os.path.expanduser("~"),
-            filetypes=([("CADCraft", "cadcraft*.exe")] if WINDOWS else
-                       [("CADCraft", "cadcraft* *.AppImage")]) + [("All files", "*")])
+        p = filebox.open_file(self, "Where is CADCraft?", ("CADCraft", "cadcraft*.exe" if WINDOWS else "cadcraft* CADCraft* *.AppImage"),
+                              os.path.dirname(cur) if cur else os.path.expanduser("~"))
         if p:
             self.settings["cadcraft"] = to_setting(p)
             save_ribbon_settings(self.settings)
@@ -5337,6 +5548,36 @@ class Ribbon(tk.Tk):
             self.set_status("Could not open %s: %s" % (name, e), True)
             return
         self.set_status("Opening %s..." % name, False)
+
+    def stage_model(self):
+        """Read the Traffic Model from the drawing and show its stages, to draw as a stage diagram."""
+        folder = os.path.join(ROOT, "TrafficModel")
+        if not os.path.exists(os.path.join(folder, "stage_diagram.py")):
+            self.set_status("The TrafficModel folder is missing from " + ROOT, True)
+            return
+        if folder not in sys.path:
+            sys.path.append(folder)
+        import cad
+        import model
+        bridge = self.runner.bridge
+
+        class Link(cad.Cad):                                    # the Traffic Model's reader over the ribbon's own link
+            def tool(self, name, **args): return bridge.tool(name, **args)
+
+        def job():
+            bridge.tool("cancel")
+            scale, found = Link("", self.connect).read_all()
+            m = model.Model(scale)
+            m.load(found)
+            if not m.kind("junc"):
+                raise RuntimeError("There is no Traffic Model on this drawing. Build one with Traffic Model on the Tables and Schedules tab first.")
+            self.after(0, lambda: StageModelWindow(self, m, self.settings.get("stage_model"), draw))
+
+        def draw(code, keep):
+            self.settings["stage_model"] = keep
+            save_ribbon_settings(self.settings)
+            self.runner.run_command("MSStageModel", code)
+        self.runner.submit(job, "Stages read from the Traffic Model")
 
     def start_cadcraft(self):
         if port_open(self.connect):
@@ -5617,6 +5858,8 @@ class Ribbon(tk.Tk):
                              on_edit_existing=self.edit_title_block)
         elif u == "MSUPDATETABLE":
             self.runner.run_command(cmd, keep_tables=True)
+        elif u == "MSSTAGEMODEL":
+            self.stage_model()
         elif u == "MSSTAGESTOP":     # arrows selected first are changed straight away
             self.runner.run_command(cmd, keep_type="Insert")
         elif u == "MSTITLEBLOCK":

@@ -13,10 +13,11 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog
 import traceback
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Shared"))
 import cad
+import filebox
 import model as M
 import report
 import signals
@@ -1071,9 +1072,7 @@ class App:
             return self.message("There is nothing to report yet.", True)
         dwg = (self.doc[1] or "") if self.doc else ""
         name = os.path.splitext(os.path.basename(dwg or (self.doc[2] if self.doc else "") or "Drawing"))[0]
-        path = filedialog.asksaveasfilename(parent=parent or self.root, title="Save the report", defaultextension=".pdf",
-                                            initialdir=os.path.dirname(dwg) or os.path.expanduser("~"),
-                                            initialfile=name + " traffic report.pdf", filetypes=[("PDF", "*.pdf")])
+        path = filebox.save_file(parent or self.root, "Save the report", filebox.PDF, name + " traffic report", os.path.dirname(dwg))
         if not path:
             return
         try:

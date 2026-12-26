@@ -1,16 +1,20 @@
 """Tests the working out and the filling in, without CADCraft: python3 test_forms.py [blank ITS1827E.xlsx] [save as.xlsx]
 Without the forms, which are not part of Mini Signals, only the working out is tested."""
+import copy
 import os
+import re
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import book
 import check_filled
 import forms
 import gather
+import update
 from gather import G, M
 
 
@@ -78,6 +82,8 @@ def work_out():
     st = s["stages"]
     assert [x["no"] for x in st] == list(range(9)) and [x["stream"] for x in st] == [1] * 6 + [2] * 3, st
     assert [x["phases"] for x in st] == [[], ["A"], ["A", "F"], ["B"], ["E"], ["B", "F"], [], ["C"], ["D"]]
+    for x in st:                                               # only the phases at green have a letter
+        assert sorted({q["s"] for q in x["prims"] if q["t"] == "text"}) == sorted(x["phases"]), x["no"]
     assert s["delays"] == [("A", 2, 3, 3)], s["delays"]
     assert [(p["name"], p["stream"]) for p in s["plans"]] == [("AM peak", 1), ("AM peak", 2), ("PM peak", 1), ("PM peak", 2)]
     for p in s["plans"]:
@@ -96,7 +102,7 @@ def work_out():
 
 
 def fill_in(blank, specs, out=None):
-    d = {"customer": "A & B <Council>", "site": "TS 1", "name": 'The "Cross"', "issue": "2", "initials": "XY"}
+    d = {"customer": "A & B <Council>", "site": "TS 1", "name": 'The "Cross"', "issue": "2", "initials": "XY", "limit": "5"}
     for i, s in enumerate(specs):
         b = book.Book(blank)
         assert forms.known(b) == "", forms.known(b)
@@ -110,6 +116,8 @@ def fill_in(blank, specs, out=None):
             assert q.sheets["Form I"].text("M4") == d["customer"] and q.sheets["Form I"].text("T34") == "2" and q.sheets["Form I"].text("Z34") == "XY"
             assert "already" in forms.known(q)
             print("  forms: %d cells, %d forms, %d things to look at, %d left" % (n, len(r["done"]), len(r["check"]), len(r["left"])))
+            grid = lambda n: {c: q.sheets[n].text(c) for c in q.sheets[n].cells if q.sheets[n].free(c) and book.split(c)[1] < 37 and q.sheets[n].text(c).strip()}
+            assert set(grid("Form IX")) == set(grid("Form VIII")) and set(grid("Form IX").values()) <= {"5"} and bool(grid("Form IX")) == bool(s["ig"]), i
             if not i:
                 v = q.sheets
                 assert (v["Form V(a)"].text("D4"), v["Form V(a)"].text("G4")) == ("2", "8")
@@ -160,11 +168,141 @@ def choose(blank, s):
     raise AssertionError("every sheet was hidden")
 
 
+def one(blank):
+    """One section filled in again: the rest stays, and so does what the designer typed."""
+    d, first, second = {"name": "X", "issue": "1", "limit": "5"}, model(), model()
+    was = gather.spec(gather.read(DRAWING), first, "J1")
+    p = G.plan(second.get("J1"))                               # the model changes: another name, an intergreen, and no crossing arrow stage in AM
+    second.kind("arm")[1]["name"] = "New Road"
+    p["ig"]["A>B"] = 8
+    p["stages"], p["green"], p["late"] = [["A"], ["E"]], [30, 12], [{}, {}]
+    now = gather.spec(gather.read(DRAWING), second, "J1")
+    assert len(now["stages"]) != len(was["stages"])
+    def edit(f, sheet, **cells):                               # as Excel would leave it
+        b = book.Book(f)
+        b.sheets[sheet].put = cells
+        b.save(f)
+    with tempfile.TemporaryDirectory() as t:
+        f, png = os.path.join(t, "f.xlsx"), os.path.join(os.path.dirname(HERE), "Icons", "%s.png")
+        b = book.Book(blank)
+        forms.fill(b, was, d, layout=png % "fill", source="a", spare={"Form V", "Form XXI"})
+        b.keep(update.record(b, "J1"))
+        b.save(f)
+        edit(f, "Form VI", W8="9")
+        edit(f, "Form VIII", Q20="5")
+        edit(f, "Form XIII", O6="X") if book.Book(f).sheets["Form XIII"].free("O6") else None
+        assert not check_filled.check(blank, f)[1], check_filled.check(blank, f)[1][:5]
+        q = book.Book(f)
+        assert q.record()["junction"] == "J1" and forms.known(q, False) == ""
+        new = update.differ(q, book.Book(blank), now, d)
+        assert new["Form VI"] and new["Form VIII"] and new["Form V"] and new["Form XII"] and not new["Form VII"] and new["Form IV"] is None and not new["Form XVIII"], new
+        same = update.differ(q, book.Book(blank), was, d)
+        assert {k for k, v in same.items() if v} == {"Form VI"}, same       # changed by hand over what the drawing says
+        assert update.differ(book.Book(f), book.Book(blank), was, dict(d, limit="6"))["Form IX"]
+        low = forms.fill(book.Book(blank), copy.deepcopy(was), dict(d, limit="6"))["check"]
+        assert any("Shorter than the minimum of 6 s" in t and "B to A (5 s)" in t for _, t in low), low
+        assert ("Form IX", "Minimum intergreens") in forms.fill(book.Book(blank), copy.deepcopy(was), dict(d, limit=""))["left"]
+        for sec in ("Form VI", "Form VIII", "Form V", "Form IV", "Form XII", "Form III", "Form VII", "Form IX"):
+            a, b = book.Book(f), book.Book(f)
+            r = update.update(b, book.Book(blank), copy.deepcopy(now), d, sec, "J1", png % ("open" if sec == "Form IV" else "fill"), {}, "b")
+            b.save(f)
+            assert not check_filled.check(blank, f)[1], (sec, check_filled.check(blank, f)[1][:5])
+            q = book.Book(f)
+            for n, x in q.sheets.items():
+                x.xml, a.sheets[n].xml
+                if forms.section(n) != sec:                    # nothing else has changed
+                    assert x.cells == a.sheets[n].cells and [w[0] for w in q.anchors(x)] == [w[0] for w in a.anchors(a.sheets[n])], (sec, n)
+            v = q.sheets
+            if sec == "Form VI":                               # what was typed over the drawing's value goes back to it
+                want = str(now["phases"]["A"]["min"])
+                assert v[sec].text("C9").startswith("New Road") and v[sec].text("W8") == want != "9" and r["changed"] == 2, r
+                assert r["replaced"] == ["Form VI W8: %s, was 9" % want] and not r["kept"], r
+            if sec == "Form VIII":                             # and what was typed where the drawing has nothing stays
+                assert v[sec].text("D5") == "8" and v[sec].text("Q20") == "5", r
+            if sec == "Form V":
+                k = [w for n in v if forms.section(n) == sec for _, _, w in q.anchors(v[n]) if w.startswith("Stage ")]
+                assert len(k) == len(set(k)) == len(now["stages"]) and r["pictures"], k
+                assert v["Form V(a)"].text("D4") == "" or len(now["stages"]) > 8
+            if sec == "Form IV":
+                k = [w for _, _, w in q.anchors(v[sec]) if "Site layout" in w]
+                assert len(k) == 1 and r["pictures"] and sum(n.startswith("xl/media/forms") for n in q.files) == 1, k
+            if sec == "Form VII":
+                assert not r["changed"] and not r["pictures"], r
+            r = update.update(book.Book(f), book.Book(blank), copy.deepcopy(now), d, sec, "J1", png % ("open" if sec == "Form IV" else "fill"), {}, "b")
+            assert not r["changed"] and not r["replaced"] and not r["foot"] and bool(r["pictures"]) == (sec in ("Form V", "Form IV")), (sec, r)      # and again: only the pictures, as they may have been touched
+        # saved again by LibreOffice, which marks cells its own way and loses the pictures' descriptions
+        b = book.Book(blank)
+        forms.fill(b, was, d, source="a")
+        b.keep(update.record(b, "J1"))
+        b.save(f)
+        b = book.Book(f)
+        b.write("xl/styles.xml", b.read("xl/styles.xml").replace('locked="0"', 'locked="false"'))
+        for n in [n for n in b.files if n.startswith("xl/drawings/drawing")]:
+            b.write(n, re.sub(r' descr="[^"]*"', "", b.read(n)))
+        b.save(f)
+        b = book.Book(f)
+        assert forms.known(b, False) == ""
+        update.update(b, book.Book(blank), copy.deepcopy(now), d, "Form V", "J1")
+        b.save(f)
+        q = book.Book(f)
+        assert sum(len(q.anchors(x)) for n, x in q.sheets.items() if forms.section(n) == "Form V") == len(now["stages"])
+        # more stages than before: the sheet that was hidden as spare shows
+        b = book.Book(blank)
+        forms.fill(b, now, d, source="a", spare={"Form V"})
+        b.keep(update.record(b, "J1"))
+        b.save(f)
+        assert len(now["stages"]) <= 8 and "Form V(a)" in shut(book.Book(f))
+        b = book.Book(f)
+        r = update.update(b, book.Book(blank), copy.deepcopy(was), d, "Form V", "J1")
+        b.save(f)
+        assert r["shown"] == ["Form V(a)"] and "Form V(a)" not in shut(book.Book(f)) and "Form V(b)" in shut(book.Book(f))
+        # a workbook with no record of what was put in it: nothing is taken out, and what may be old is listed
+        b = book.Book(blank)
+        forms.fill(b, was, d, source="a")
+        b.save(f)
+        b = book.Book(f)
+        assert b.record() is None and update.differ(b, book.Book(blank), now, d)["Form VI"]
+        r = update.update(b, book.Book(blank), copy.deepcopy(now), d, "Form XII", "J1")
+        b.save(f)
+        assert r["changed"] and r["unsure"] and not check_filled.check(blank, f)[1], r
+        b = book.Book(f)                                       # now only that section is known; the others are still judged by what they say
+        new, same = update.differ(b, book.Book(blank), now, d), update.differ(b, book.Book(blank), was, d)
+        assert new["Form VI"] and not new["Form XII"] and not new["Form VII"] and not same["Form VI"] and same["Form XII"], (new, same)
+        r = update.update(b, book.Book(blank), copy.deepcopy(now), d, "Form VI", "J1")
+        assert r["changed"] == 1 and not r["kept"] and not r["sure"] and len(r["replaced"]) == 1, r
+        # every section, in a workbook with no record: the old stage diagrams are replaced, not doubled
+        b = book.Book(blank)
+        forms.fill(b, was, d, source="a")
+        b.save(f)
+        assert update.differ(book.Book(f), book.Book(blank), was, d)["Form V"] is None
+        for sec in sorted({forms.section(n) for n in forms.fill(book.Book(blank), copy.deepcopy(now), d)["done"]} | {"Form XVIII", "Form XXI"}):
+            b = book.Book(f)
+            update.update(b, book.Book(blank), copy.deepcopy(now), d, sec, "J1")
+            b.save(f)
+        q = book.Book(f)
+        assert not check_filled.check(blank, f)[1] and sum(len(q.anchors(x)) for n, x in q.sheets.items() if forms.section(n) == "Form V") == len(now["stages"])
+        # a section that was left out the first time: its example diagrams go, the logos stay
+        b = book.Book(blank)
+        forms.fill(b, was, d, source="a", off={"Form V"})
+        b.keep(update.record(b, "J1"))
+        b.save(f)
+        b = book.Book(f)
+        update.update(b, book.Book(blank), copy.deepcopy(was), d, "Form V", "J1")
+        b.save(f)
+        q = book.Book(f)
+        assert all(w.startswith("Stage ") for _, _, w in q.anchors(q.sheets["Form V"])) and len(q.anchors(q.sheets["Form V"])) == 8
+
+
+def shut(b):
+    return {m.split('name="')[1].split('"')[0] for m in b.read("xl/workbook.xml").split("<sheet ")[1:] if 'state="hidden"' in m.split(">")[0]}
+
+
 if __name__ == "__main__":
     specs = work_out()
     print("working out: right")
     if len(sys.argv) > 1:
         fill_in(sys.argv[1], specs, sys.argv[2] if len(sys.argv) > 2 else None)
         choose(sys.argv[1], specs[0])
+        one(sys.argv[1])
         assert {forms.section(n) for n in book.Book(sys.argv[1]).sheets} == set(forms.SECTIONS)
         print("filling in: right")

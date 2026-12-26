@@ -3,13 +3,12 @@ It draws nothing in CADCraft; its settings are kept with the junction, as "anim"
 import bisect
 import math
 import os
-import re
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog
 
 import backdrop
+import filebox
 import signals as G
 import scene as V
 import sim
@@ -588,8 +587,7 @@ class Animate:
             self.play()
         dwg = (app.doc[1] or "") if app.doc else ""
         name = self.name()
-        path = filedialog.asksaveasfilename(parent=self.top, title="Save the video", defaultextension=".mp4", filetypes=[("MP4 video", "*.mp4")],
-                                            initialdir=os.path.dirname(dwg) or os.path.expanduser("~"), initialfile=re.sub(r'[\\/:*?"<>|]+', "-", name) + ".mp4")
+        path = filebox.save_file(self.top, "Save the video", filebox.VIDEO, name, os.path.dirname(dwg))
         if not path or not self.got or self.saving:
             return
         run = self.saving = object()

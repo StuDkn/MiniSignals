@@ -25,7 +25,7 @@ def check(blank, filled):
     for name in A.files:
         if name not in B.files:
             bad.append("lost: " + name)
-        elif not same(name) and not re.match(r"xl/(worksheets/|drawings/drawing|workbook\.xml$)|\[Content", name):
+        elif not same(name) and not re.match(r"xl/(worksheets/|drawings/(_rels/)?drawing|workbook\.xml$|_rels/workbook\.xml\.rels$)|\[Content", name):
             bad.append("changed: " + name)
     for name, data in B.files.items():
         if name.endswith((".xml", ".rels", ".vml")):

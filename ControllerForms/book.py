@@ -4,7 +4,9 @@ The specification forms are locked, with pop-up notes, logos and drop-down lists
 spreadsheet packages lose when they save. So the file is opened as what it is, a zip of XML, and only
 the cells, pictures and drawings that are wanted are changed. Needs nothing but Python itself.
 """
+import hashlib
 import html
+import json
 import os
 import posixpath
 import re
@@ -18,6 +20,9 @@ WSDR = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmln
         'spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="%s">%s</xdr:wsDr>')
 RELS = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
         'relationships">%s</Relationships>')
+CUSTOM = "http://schemas.openxmlformats.org/officeDocument/2006/customXml"
+OURS = "urn:minisignals:controller-forms"              # the record of what was filled in, kept in the workbook where Excel keeps it too
+ANCHOR = re.compile(r"<xdr:(oneCellAnchor|twoCellAnchor|absoluteAnchor)\b.*?</xdr:\1>", re.S)
 CELL = re.compile(r'<c r="([A-Z]+\d+)"([^>]*?)(?:/>|>(.*?)</c>)', re.S)
 
 
@@ -47,6 +52,7 @@ class Sheet:
         self.book, self.name, self.part, self.index = book, name, part, index
         self._xml = None
         self.put, self.shapes, self.clear = {}, [], False
+        self.foot, self.date, self.drawn, self.lose = set(), None, {}, None   # cells at the foot, and the date in them; {cell: what is drawn there}; the shapes to take off, if any may be
         self.off, self.hide = False, False              # off: left as it came; hide: hidden in the saved workbook
 
     @property
@@ -60,6 +66,13 @@ class Sheet:
             for r in re.findall(r'<mergeCell ref="([^"]+)"', self._xml):
                 self.merged[r.split(":")[0]] = r
         return self._xml
+
+    def __getattr__(self, name):
+        """The cells are read from the file when they are first asked for."""
+        if name in ("cells", "merged") and self._xml is None:
+            self.xml
+            return self.__dict__[name]
+        raise AttributeError(name)
 
     def text(self, ref):
         """What a cell says in the file as it was opened."""
@@ -147,6 +160,7 @@ class Sheet:
             return
         with open(png, "rb") as f:
             data = f.read()
+        self.drawn[ref] = hashlib.sha1(data).hexdigest()
         pw, ph = struct.unpack(">II", data[16:24])
         _, _, W, H = self.box(ref)
         k = min((W - 2 * pad) / pw, (H - 2 * pad) / ph)
@@ -154,7 +168,7 @@ class Sheet:
         rid = self.book.media(self, data)
         n = self.book.next()
         self._anchor(ref, (W - w) // 2, (H - h) // 2, w, h,
-                     '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="%d" name="Picture %d" descr="%s"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/>'
+                     '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="%d" name="Mini Signals picture %d" descr="%s"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/>'
                      '</xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
                      '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
                      '</xdr:spPr></xdr:pic>' % (n, n, esc(alt), rid, w, h))
@@ -164,6 +178,7 @@ class Sheet:
         run from 0 to 1 across and down the cell."""
         if self.off:
             return
+        self.drawn[ref] = hashlib.sha1((alt + repr(prims)).encode()).hexdigest()
         _, _, W, H = self.box(ref)
         out = []
         for p in prims:
@@ -195,7 +210,7 @@ class Sheet:
                        '<a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="%d" h="%d"%s>%s</a:path></a:pathLst></a:custGeom>%s</xdr:spPr></xdr:sp>'
                        % (n, n, x0, y0, w, h, w, h, "" if p["t"] == "fill" else ' fill="none"', path, look))
         n = self.book.next()
-        self._anchor(ref, 0, 0, W, H, '<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="%d" name="Diagram %d" descr="%s"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>'
+        self._anchor(ref, 0, 0, W, H, '<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="%d" name="Mini Signals diagram %d" descr="%s"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr>'
                      '<xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/><a:chOff x="0" y="0"/><a:chExt cx="%d" cy="%d"/></a:xfrm>'
                      '</xdr:grpSpPr>%s</xdr:grpSp>' % (n, n, esc(alt), W, H, W, H, "".join(out)))
 
@@ -210,7 +225,7 @@ class Book:
         self.strings = [html.unescape("".join(re.findall(r"<t(?: [^>]*)?>([^<]*)</t>", re.sub(r"<rPh.*?</rPh>", "", s, flags=re.S))))
                         for s in re.findall(r"<si>(.*?)</si>", self.read("xl/sharedStrings.xml"), re.S)]
         xfs = re.search(r"<cellXfs.*?</cellXfs>", self.read("xl/styles.xml"), re.S)[0]
-        self.unlocked = ['locked="0"' in x for x in re.findall(r"<xf [^>]*?/>|<xf .*?</xf>", xfs, re.S)]
+        self.unlocked = [bool(re.search(r'\blocked="(0|false)"', x)) for x in re.findall(r"<xf [^>]*?/>|<xf .*?</xf>", xfs, re.S)]
         self.sheets = {}
         rel = self.rels("xl/workbook.xml")
         for i, m in enumerate(re.findall(r"<sheet [^>]*>", self.read("xl/workbook.xml"))):
@@ -262,12 +277,78 @@ class Book:
     def media(self, sheet, data):
         name = next((n for n, d in self.files.items() if n.startswith("xl/media/forms") and d == data), None)
         if not name:
-            name = "xl/media/forms%d.png" % self.next()
+            name = next(n for n in iter(lambda: "xl/media/forms%d.png" % self.next(), None) if n not in self.files)
             self.files[name] = data
             t = self.read("[Content_Types].xml")
             if 'Extension="png"' not in t:
                 self.write("[Content_Types].xml", re.sub(r"(<Types[^>]*>)", r'\1<Default Extension="png" ContentType="image/png"/>', t, count=1))
         return self.relate(self.drawing(sheet), "image", name)
+
+    def anchors(self, sheet):
+        """What is on a sheet: [(its XML, id and name, what it is described as)]."""
+        d = next((t for k, t in self.rels(sheet.part).values() if k == "drawing"), None)
+        out = []
+        for m in ANCHOR.finditer(self.read(d) if d else ""):
+            p = re.search(r"<xdr:cNvPr [^>]*>", m[0])
+            a = dict(re.findall(r'(\w+)="([^"]*)"', p[0])) if p else {}
+            out.append((m[0], (a.get("id"), a.get("name")), html.unescape(a.get("descr", ""))))
+        return out
+
+    def tidy(self, sheet):
+        """Lose the pictures that nothing on a sheet shows any more."""
+        d = next((t for k, t in self.rels(sheet.part).values() if k == "drawing"), None)
+        if not d:
+            return
+        x, name = self.read(d), self._rels(d)
+        for rid, (kind, part) in self.rels(d).items():
+            if kind == "image" and '"%s"' % rid not in x:
+                self.write(name, re.sub(r'<Relationship [^>]*\bId="%s"[^>]*?/>' % rid, "", self.read(name)))
+                if not any(self.files[n].find(posixpath.basename(part).encode() + b'"') >= 0 for n in self.files if n.endswith(".rels")):
+                    self.files.pop(part, None)
+
+    def spare_ids(self):
+        """Start numbering after the shapes that are there already."""
+        ids = [int(i) for n in self.files if n.startswith("xl/drawings/drawing") for i in re.findall(r'cNvPr id="(\d+)"', self.read(n))]
+        self.count = max([self.count] + [i for i in ids if i < 10 ** 9])
+
+    def _record(self):
+        return next((n for n, x in self.files.items() if re.match(r"customXml/item\d+\.xml$", n) and OURS.encode() in x), None)
+
+    def record(self):
+        """What Mini Signals put in this workbook before, or None."""
+        n = self._record()
+        try:
+            return json.loads(html.unescape(re.search(r"<[^>]*%s[^>]*>(.*)</" % OURS, self.read(n), re.S)[1])) if n else None
+        except (TypeError, ValueError):
+            return None
+
+    def keep(self, what):
+        n = self._record()
+        if not n:
+            i = next(i for i in range(1, 999) if "customXml/item%d.xml" % i not in self.files)
+            n, props = "customXml/item%d.xml" % i, "customXml/itemProps%d.xml" % i
+            self.write(props, '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<ds:datastoreItem ds:itemID="{5D0B7C52-6E0B-4C0B-9F55-2C1B7A4E9D31}" '
+                       'xmlns:ds="%s"><ds:schemaRefs><ds:schemaRef ds:uri="%s"/></ds:schemaRefs></ds:datastoreItem>' % (CUSTOM, OURS))
+            self.files[n] = b""
+            self.relate(n, "customXmlProps", props)
+            self.relate("xl/workbook.xml", "customXml", n)
+            t = self.read("[Content_Types].xml")
+            if 'Extension="xml"' not in t:
+                t = re.sub(r"(<Types[^>]*>)", r'\1<Default Extension="xml" ContentType="application/xml"/>', t, count=1)
+            self.write("[Content_Types].xml", t.replace("</Types>", '<Override PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/></Types>' % props))
+        self.write(n, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<forms xmlns="%s">%s</forms>' % (OURS, esc(json.dumps(what, sort_keys=True))))
+
+    def unhide(self, names):
+        """Show these sheets if they are hidden; returns those that were."""
+        out, x = [], self.read("xl/workbook.xml")
+        def mark(m):
+            n = html.unescape(re.search(r'name="([^"]+)"', m[0])[1])
+            if n not in names or not re.search(r'\bstate="\w*[hH]idden"', m[0]):
+                return m[0]
+            out.append(n)
+            return re.sub(r'\s*\bstate="\w*"', "", m[0])
+        self.write("xl/workbook.xml", re.sub(r"<sheet [^>]*>", mark, x))
+        return out
 
     def hide(self):
         """Hide the sheets marked so. They keep what is in them, and Excel's Unhide brings them back."""
@@ -275,7 +356,7 @@ class Book:
         if not shown:
             raise RuntimeError("Every section is ticked to be hidden. A workbook needs at least one that shows.")
         x, n = self.read("xl/workbook.xml"), iter(self.sheets.values())
-        def mark(m): return m[0].replace("<sheet ", '<sheet state="hidden" ', 1) if next(n).hide else m[0]
+        def mark(m): return re.sub(r'\s*\bstate="\w*"', "", m[0]).replace("<sheet ", '<sheet state="hidden" ', 1) if next(n).hide else m[0]
         x = re.sub(r"<sheet [^>]*>", mark, x)
         x = re.sub(r'(<workbookView\b[^>]*?)\s+(?:activeTab|firstSheet)="\d+"', r"\1", re.sub(r'(<workbookView\b[^>]*?)\s+(?:activeTab|firstSheet)="\d+"', r"\1", x))
         first = shown[0].index                                   # it opens on the first that shows, and only that one is selected
@@ -298,15 +379,19 @@ class Book:
                         return '<c r="%s"%s><v>%s</v></c>' % (m[1], a, v)
                     return '<c r="%s"%s t="inlineStr"><is><t xml:space="preserve">%s</t></is></c>' % (m[1], a, esc(v))
                 s._xml = CELL.sub(cell, s.xml)
-            if s.shapes or s.clear and not s.off:
+            if s.shapes or s.lose or s.clear and not s.off:
                 d = self.drawing(s)
                 x = self.read(d)
+                for w in s.lose or ():
+                    x = x.replace(w, "", 1)
                 if s.clear:                                   # the form's own example shapes
                     x = re.sub(r"(<xdr:wsDr[^>]*>).*(</xdr:wsDr>)", r"\1\2", x, flags=re.S)
                 x = re.sub(r"(<xdr:wsDr[^>]*)/>", r"\1></xdr:wsDr>", x)
                 if "xmlns:r=" not in x.split("<xdr:wsDr", 1)[1].split(">", 1)[0]:
                     x = x.replace("<xdr:wsDr", '<xdr:wsDr xmlns:r="%s"' % REL, 1)
                 self.write(d, x.replace("</xdr:wsDr>", "".join(s.shapes) + "</xdr:wsDr>"))
+            if s.lose is not None:
+                self.tidy(s)
         if any(s.hide for s in self.sheets.values()):
             self.hide()
         # every worked-out cell is worked out again when the file is opened, so its old answer goes

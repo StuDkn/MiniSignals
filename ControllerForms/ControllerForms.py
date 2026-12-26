@@ -7,6 +7,7 @@ Mini Signals opens it from the Tables and Schedules tab. On its own: python3 Con
 import argparse
 import copy
 import csv
+import datetime
 import json
 import os
 import queue
@@ -17,23 +18,27 @@ import tempfile
 import threading
 import tkinter as tk
 import traceback
-from tkinter import filedialog, ttk
+from tkinter import ttk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "TrafficModel"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "Shared"))
 import cad
+import filebox
 import model as M
 from TrafficModel import BAR, BG, DIM, FG, FONT, HOVER, TILE, Tile, Tip, show_file
 
 import book
 import forms
 import gather
+import update
 
 SETTINGS = os.path.join(HERE, "settings.json")
 MINE = ("customer", "authority", "initials", "engineer", "phone", "email", "supply", "dim")   # the same from one site to the next
 TIPS = {"site": "It is put on every form.", "authority": "It is put on every form.", "issue": "The issue of the forms, such as 1 or A.",
         "spec": "The issue of the whole specification.", "initials": "They go at the foot of each form that is filled in.",
-        "comms": "Provider, type, and number or IP address."}
+        "comms": "Provider, type, and number or IP address.",
+        "limit": "It goes on Form IX for each pair of phases that has an intergreen on Form VIII."}
 
 
 def settings():
@@ -136,7 +141,7 @@ class Drawing:
                 self.c.run("layout.set", name=tab)
 
 
-def make(drawing, sp, details, blank, path, off=(), hide=(), spare=()):
+def make(drawing, sp, details, blank, path, off=(), hide=(), spare=(), jid=None):
     """Fill in a copy of the blank forms; returns what forms.fill says."""
     if os.path.exists(path) and os.path.samefile(path, blank):
         raise RuntimeError("That is the blank set of forms. Save under another name.")
@@ -148,6 +153,7 @@ def make(drawing, sp, details, blank, path, off=(), hide=(), spare=()):
     try:
         lay, wins = drawing.pictures(sp, folder)
         r = forms.fill(b, sp, details, lay, wins, drawing.title, off, hide, spare)
+        b.keep(update.record(b, jid or ""))
         b.save(path)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -155,6 +161,101 @@ def make(drawing, sp, details, blank, path, off=(), hide=(), spare=()):
     with open(os.path.splitext(path)[0] + " - notes.txt", "w", encoding="utf-8") as f:
         f.write(r["text"])
     return r
+
+
+def in_use(path):
+    """Whether Excel or LibreOffice has a workbook open."""
+    d, n = os.path.split(path)
+    return any(os.path.exists(os.path.join(d, x)) for x in ("~$" + n, "~$" + n[2:], ".~lock.%s#" % n))
+
+
+def compare(sp, details, blank, path):
+    """(the junction a filled-in workbook is for, or None if it does not say; its site name; what update.differ says)"""
+    if os.path.samefile(path, blank):
+        raise RuntimeError("That is the blank set of forms. Choose a workbook that has been filled in.")
+    b = book.Book(path)
+    wrong = forms.known(b, False)
+    if wrong:
+        raise RuntimeError(wrong)
+    return (b.record() or {}).get("junction"), b.sheets["Form I"].text("M6"), update.differ(b, book.Book(blank), sp, details)
+
+
+def make_one(drawing, sp, details, blank, path, only, jid=None):
+    """Fill in one section again in a filled-in workbook, keeping the one before beside it; returns what update.update says."""
+    if in_use(path):
+        raise RuntimeError("%s is open in Excel or LibreOffice. Save and close it there first." % os.path.basename(path))
+    b = book.Book(path)
+    folder = tempfile.mkdtemp(prefix="ms-forms-")
+    try:
+        want = dict(sp, area=sp.get("area") if only == "Form IV" else None, stages=sp["stages"] if only in ("Form V", "Form XXXIII") else [])
+        lay, wins = drawing.pictures(want, folder)
+        r = update.update(b, book.Book(blank), sp, details, only, jid or "", lay, wins, drawing.title)
+        if r["changed"] or r["pictures"]:
+            root = os.path.splitext(path)[0]
+            shutil.copy2(path, root + " - previous.xlsx")
+            try:
+                b.save(path)
+            except PermissionError:
+                raise RuntimeError("%s could not be saved. If it is open in Excel, close it there first." % os.path.basename(path))
+            finally:
+                if os.path.exists(path + ".part"):
+                    os.remove(path + ".part")
+            with open(root + " - notes.txt", "a", encoding="utf-8") as f:
+                f.write(update.report(r, only, datetime.datetime.now().strftime("%d/%m/%Y %H:%M")))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return r
+
+
+class One(tk.Toplevel):
+    """Choose which section of a filled-in workbook to fill in again."""
+    def __init__(self, app, path, junction, name, new):
+        super().__init__(app.root, bg=BG)
+        self.app, self.path, self.sec, self.rows = app, path, None, {}
+        self.title("Update one form")
+        self.transient(app.root)
+        top = tk.Frame(self, bg=BAR)
+        top.pack(fill="x")
+        Tile(top, "cf-forms", "Workbook", "Choose another filled-in workbook", self.other, w=72).pack(side="left", padx=(8, 4), pady=6)
+        self.go = Tile(top, "cf-one", "Update", "Fill in the chosen form again, and leave the rest alone", self.update_it)
+        self.go.pack(side="left", padx=4, pady=6)
+        tk.Label(top, text=os.path.basename(path) + ("\n" + name if name else ""), bg=BAR, fg=FG, font=(FONT, 9), anchor="w", justify="left", wraplength=330).pack(side="left", padx=8)
+        if junction is not None and junction != (app.jid or ""):
+            tk.Label(self, text="This workbook was filled in for another junction. Check that it is the right one.", bg=BG, fg="#ff9a8a", font=(FONT, 9)).pack(fill="x", padx=10, pady=(6, 0))
+        g = tk.Frame(self, bg=TILE)
+        g.pack(fill="both", expand=True, padx=10, pady=8)
+        for i, s in enumerate(x for x in forms.SECTIONS if x in app.table.have or new.get(x)):
+            bg = "#333943" if i % 2 else TILE
+            say, col = {True: ("needs updating", "#ffd27a"), False: ("up to date", DIM)}.get(new.get(s), ("notes" if s == "Form III" else "picture, not compared", DIM))
+            row = tk.Frame(g, bg=bg, cursor="hand2")
+            row.pack(fill="x")
+            for t, w, fg in ((s, 11, FG), (forms.SECTIONS[s], 24, FG), (say, 22, col)):
+                tk.Label(row, text=t, width=w, anchor="w", bg=bg, fg=fg, font=(FONT, 9), padx=6, pady=3).pack(side="left")
+            for w in (row, *row.winfo_children()):
+                w.bind("<Button-1>", lambda e, s=s: self.choose(s))
+                w.bind("<Double-Button-1>", lambda e, s=s: (self.choose(s), self.update_it()))
+            self.rows[s] = (row, bg)
+        self.say = tk.Label(self, text="Choose a form, then press Update. The other forms are not touched.", bg=BAR, fg=FG, font=(FONT, 9), anchor="w", padx=10, pady=5)
+        self.say.pack(side="bottom", fill="x")
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Return>", lambda e: self.update_it())
+        self.geometry("+%d+%d" % (app.root.winfo_rootx() + 60, app.root.winfo_rooty() + 40))
+
+    def choose(self, s):
+        self.sec = s
+        for k, (row, bg) in self.rows.items():
+            for w in (row, *row.winfo_children()):
+                w.configure(bg="#1f6f78" if k == s else bg)
+
+    def other(self):
+        self.destroy()
+        self.app.one_from(True)
+
+    def update_it(self):
+        if not self.sec:
+            return self.say.configure(text="Choose a form first.", fg="#ff9a8a")
+        self.destroy()
+        self.app.one_go(self.path, self.sec)
 
 
 class Sections:
@@ -274,13 +375,14 @@ class App:
         self.set, self.jid, self.sp, self.saved, self.working = settings(), None, None, "", False
         root.title("Controller Forms")
         root.configure(bg=BG)
-        for n in ("forms", "fill", "again", "open"):
+        for n in ("forms", "fill", "one", "again", "open"):
             Tile.icons["cf-" + n] = tk.PhotoImage(master=root, file=os.path.join(HERE, "Icons", n + ".png"))
         top = tk.Frame(root, bg=BAR)
         top.pack(fill="x")
         Tile(top, "cf-forms", "Forms", "Show where your blank ITS1827E forms are", self.choose).pack(side="left", padx=(8, 4), pady=6)
         Tile(top, "cf-again", "Read again", "Read the drawing and the traffic model again", self.read, w=72).pack(side="left", padx=4, pady=6)
         Tile(top, "cf-fill", "Fill in", "Fill in a copy of the forms and save it", self.go).pack(side="left", padx=4, pady=6)
+        Tile(top, "cf-one", "Update one", "Fill in one form again in a workbook you filled in before, and leave the rest of it alone", self.one, w=78).pack(side="left", padx=4, pady=6)
         self.opener = Tile(top, "cf-open", "Open", "Open the filled-in forms", lambda: self.saved and show_file(self.saved))
         self.where = tk.Label(top, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", justify="left", wraplength=480)
         self.where.pack(side="left", fill="x", expand=True, padx=8)
@@ -364,8 +466,7 @@ class App:
         self.where.configure(text="Blank forms: " + os.path.basename(p) if p else "Press Forms and choose your blank ITS1827E workbook.", fg=DIM if p else "#ffd27a")
 
     def choose(self, first=False, then=None):
-        p = filedialog.askopenfilename(parent=self.root, title="Where are your blank ITS1827E forms?", filetypes=[("Excel workbook", "*.xlsx")],
-                                       initialdir=os.path.dirname(self.set.get("forms", "")) or os.path.expanduser("~"))
+        p = filebox.open_file(self.root, "Where are your blank ITS1827E forms?", filebox.EXCEL, os.path.dirname(self.set.get("forms", "")))
         if not p:
             return
         try:
@@ -422,9 +523,11 @@ class App:
             self.message("The drawing could not be worked out. Try Drawing Check in Mini Signals.", True)
             return
         old = self.set.get("sites", {}).get(self.key(), {})
-        site, usual = self.sp["site"], {"supply": "Extra Low Voltage-ELV", "dim": "Dimming", "work": "New", "issue": "1", "spec": "1"}
+        site, usual = self.sp["site"], {"supply": "Extra Low Voltage-ELV", "dim": "Dimming", "work": "New", "issue": "1", "spec": "1", "limit": "5"}
         for k, v in self.v.items():
             v.set(old.get(k) or site.get(k) or (self.set.get("mine", {}).get(k) if k in MINE else "") or usual.get(k, ""))
+        if old.get("limit") == "":                             # emptied on purpose, to leave Form IX blank
+            self.v["limit"].set("")
         self.shown = self.key()
         self.ticks()
         self.found()
@@ -446,7 +549,7 @@ class App:
         if not getattr(self, "shown", None):
             return
         d = {k: v.get().strip() for k, v in self.v.items()}
-        d.update({k: v for k, v in self.set.get("sites", {}).get(self.shown, {}).items() if k in ("off", "hide", "spare")})
+        d.update({k: v for k, v in self.set.get("sites", {}).get(self.shown, {}).items() if k in ("off", "hide", "spare", "book")})
         if self.table.have:                                   # not before the blank forms are found
             d["off"], d["hide"] = sorted(self.table.off & self.table.have), sorted(self.table.hide)
             d["spare"] = sorted(self.table.spare)
@@ -483,6 +586,8 @@ class App:
             return
         if not self.sp:
             return self.message("Read a drawing first.", True)
+        if not self.sensible():
+            return
         if not self.blank():
             self.choose()
             if not self.blank():
@@ -492,20 +597,74 @@ class App:
         self.keep_details()
         d = {k: v.get().strip() for k, v in self.v.items()}
         name = re.sub(r'[\\/:*?"<>|]+', "-", " ".join(x for x in (d["site"], d["name"]) if x)).strip(" .-") or "Site"
-        path = filedialog.asksaveasfilename(parent=self.root, title="Save the filled-in forms as", defaultextension=".xlsx", filetypes=[("Excel workbook", "*.xlsx")],
-                                            initialdir=os.path.dirname(self.dr.path) or os.path.expanduser("~"), initialfile=name + " - Controller Specification.xlsx")
+        path = filebox.save_file(self.root, "Save the filled-in forms", filebox.EXCEL, name + " - Controller Specification", os.path.dirname(self.dr.path))
         if path:
-            sp, blank, off, hide, spare = copy.deepcopy(self.sp), self.blank(), set(self.table.off), set(self.table.hide), set(self.table.spare)
+            sp, jid, blank, off, hide, spare = copy.deepcopy(self.sp), self.jid, self.blank(), set(self.table.off), set(self.table.hide), set(self.table.spare)
             def work():
-                st = self.dr.c.state()
-                if not st["doc"] or (st["doc"][1] or "", st["title"]) != (self.dr.path, self.dr.title):
-                    raise RuntimeError("Another drawing is open in CADCraft now. Press Read again first.")
-                return make(self.dr, sp, d, blank, path, off, hide, spare)
+                self.same_drawing()
+                return make(self.dr, sp, d, blank, path, off, hide, spare, jid)
             self.job(work, lambda r: self.filled(r, path), "Filling in the forms...")
 
-    def filled(self, r, path):
+    def done_with(self, path):
+        """Remember the workbook for this junction, and offer to open it."""
         self.saved = path
+        self.set.setdefault("sites", {}).setdefault(self.shown, {})["book"] = path
+        keep(self.set)
         self.opener.pack(side="left", padx=4, pady=6, before=self.where)
+
+    # -- filling in one form again
+    def one(self):
+        """Read the drawing as it is now, then ask which form."""
+        if self.working or not self.sensible():
+            return
+        if not self.blank():
+            self.choose()
+            if not self.blank():
+                return
+        self.keep_details()
+        self.job(self.dr.read, lambda _: (self.arrived(), self.one_from()), "Reading the drawing...")
+
+    def one_from(self, ask=False):
+        path = self.set.get("sites", {}).get(self.shown, {}).get("book", "")
+        if ask or not os.path.isfile(path):
+            path = filebox.open_file(self.root, "Which filled-in workbook?", filebox.EXCEL, os.path.dirname(path or self.dr.path))
+        if path:
+            sp, d, blank = copy.deepcopy(self.sp), self.details(), self.blank()
+            self.job(lambda: compare(sp, d, blank, path), lambda r: (self.message("Choose the form to update."), One(self, path, *r)), "Comparing the workbook with the drawing...")
+
+    def one_go(self, path, sec):
+        sp, d, blank, jid = copy.deepcopy(self.sp), self.details(), self.blank(), self.jid
+        def work():
+            self.same_drawing()
+            return make_one(self.dr, sp, d, blank, path, sec, jid)
+        self.job(work, lambda r: self.one_done(r, path, sec), "Updating %s..." % sec)
+
+    def one_done(self, r, path, sec):
+        self.done_with(path)
+        g = [(t, [tuple(x.split(": ", 1)) if t == "Still to fill in" else x for x in l]) for t, l in update.groups(r)]
+        if not r["changed"] and not r["pictures"]:
+            self.write(g)
+            return self.message("%s was up to date already, so nothing was saved." % sec)
+        self.write([("Updated " + sec, [forms.SECTIONS[sec]])] + g)
+        self.message("Updated %s in %s. The one before is beside it, ending in \"previous\"." % (sec, os.path.basename(path)))
+
+    def details(self): return {k: v.get().strip() for k, v in self.v.items()}
+
+    def sensible(self):
+        """Whether the details can be used; says so if not."""
+        s = self.v["limit"].get().strip()
+        if s and not (s.isascii() and s.isdigit() and int(s) <= 99):
+            self.message("Type the minimum intergreen as a whole number of seconds, such as 5.", True)
+            return False
+        return True
+
+    def same_drawing(self):
+        st = self.dr.c.state()
+        if not st["doc"] or (st["doc"][1] or "", st["title"]) != (self.dr.path, self.dr.title):
+            raise RuntimeError("Another drawing is open in CADCraft now. Press Read again first.")
+
+    def filled(self, r, path):
+        self.done_with(path)
         left = {}
         for f, w in r["left"]:
             left.setdefault(f, []).append(w)
