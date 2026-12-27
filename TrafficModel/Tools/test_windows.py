@@ -1,0 +1,55 @@
+"""Opens the Traffic Model's windows on the sample crossroads, without CADCraft, and goes through their pages. Needs a screen: the
+windows show for a few seconds.   python3 Tools/test_windows.py"""
+import os, sys, time, traceback
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.dirname(HERE), HERE, os.path.join(os.path.dirname(os.path.dirname(HERE)), "Shared")]
+import tkinter as tk
+import TrafficModel as TM, signals as G
+from make_test import sample
+sys.modules["__main__"] = TM                                     # the other windows take their buttons and colours from it
+
+
+def main():
+    try:
+        root = tk.Tk(className="TrafficModel")
+    except tk.TclError as e:
+        return print("there is no screen here, so the windows are not opened:", e)
+    bad = []
+    root.report_callback_exception = lambda *e: bad.append("".join(traceback.format_exception(*e)))
+    TM.traceback.print_exc = lambda *a, **k: bad.append(traceback.format_exc())      # what the windows would only print
+    m = sample(1.0); c = m.get("C2"); c["gw"] = [o["id"] for o in m.opposers(c)]
+    p = G.plan(m.get("J1")); n = G.Net(m); p["stages"] = n.suggest("J1"); p["green"] = [30, 15, 6]
+    TM.App.work = lambda self: None                              # nothing to link to
+    app = TM.App(root, None); app.view = app.model = m
+    def edit(fn, label, again=None):
+        fn(m)
+        for w in (app.signals, app.anim):
+            if w and w.alive(): w.fresh()
+    app.edit = edit
+    def wait(s):
+        end = time.time() + s
+        while time.time() < end:
+            root.update(); time.sleep(0.01)
+        assert not bad, bad[0]
+    app.show(); wait(0.3)
+    app.open_signals(); w = app.signals; wait(0.5)
+    for tab in ("ig", "late", "streams", "graph", "lanes"):
+        w.tab = tab; w.show(); wait(0.2)
+    assert len(w.bars.find_all()) > 10, "the timing bars are drawn"
+    # A and B share a stage with no intergreen; moved to stages of their own, they have the measured one, and may be put back
+    assert ("A", "B") not in w.ig and not w.net.clash(w.apart, ["A"], "B")
+    edit(lambda q: G.plan(q.get("J1")).update(stages=[["A"], ["B"], ["C"], ["D"]], green=[20, 20, 15, 6]), ""); wait(0.5)
+    assert ("A", "B") in w.ig and not w.net.clash(w.apart, ["A"], "B")
+    w.pick_pair(("A", "B")); wait(0.2)
+    w.toggle(0, "B", w.net.clash(w.apart, ["A"], "B")); wait(0.5)
+    assert p["stages"][0] == ["A", "B"] and ("A", "B") not in w.ig, (p["stages"], w.ig)
+    w.top.destroy(); app.open_flows(); wait(0.5); app.flows.top.destroy()
+    app.open_animate(); a, end = app.anim, time.time() + 20
+    while not a.got and time.time() < end: wait(0.1)
+    assert a.got and len(a.got["cars"]) > 50; wait(1)
+    a.top.destroy(); wait(0.2); root.destroy()
+    print("window checks passed")
+
+
+if __name__ == "__main__":
+    main()

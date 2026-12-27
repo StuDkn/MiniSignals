@@ -248,7 +248,7 @@ class Net:
             f = x.get("feeder")
             if f:
                 self.lanes[f]["pair"], x["pair"] = r, f
-        self._ig = {}
+        self._ig, self._gaps = {}, {}                          # _gaps: phases that meet only where one waits for the other
 
     # -- phases and intergreens
     def phases(self, jid):
@@ -271,11 +271,25 @@ class Net:
                 get(w["ph"], "ped")["peds"].append(w["id"])
         return dict(sorted(out.items()))
 
-    def measured(self, jid):
-        """{(losing, gaining): (seconds, where, how it was worked out)} from the drawing."""
+    def measured(self, jid, apart=True):
+        """{(losing, gaining): (seconds, where, how it was worked out)} from the drawing. Phases that meet only where
+        one gives way to the other may share a stage. They are in it if the plan runs them in separate stages, or
+        never with apart=False, to ask which phases may run together."""
+        ig = self._measure(jid)
+        return {k: v for k, v in ig.items() if k not in self._gaps[jid] or apart and self.separate(jid, *k)}
+
+    def separate(self, jid, a, b):
+        """Whether one stream runs both phases and never in the same stage."""
+        for s in streams(self.plan(jid)):
+            ks = [{k for k, q in enumerate(s["stages"]) if x in q} for x in (a, b)]
+            if ks[0] and ks[1]:
+                return not ks[0] & ks[1]
+        return False
+
+    def _measure(self, jid):
         if jid in self._ig:
             return self._ig[jid]
-        S, ph, out = self.m.S, self.phases(jid), {}
+        S, ph, out, gaps = self.m.S, self.phases(jid), {}, set()
         def paths(p):
             return [(self.conns[c]["ext"], self.conns[c]["len"], self.conns[c]["c"]) for c in ph[p]["conns"]]
         for a in ph:
@@ -284,7 +298,7 @@ class Net:
                     continue
                 if set(ph[a]["lanes"]) & set(ph[b]["lanes"]):   # an arrow and the phase it belongs to
                     continue
-                best = None
+                best, hard = None, False
                 if ph[a]["type"] == "ped" or ph[b]["type"] == "ped":
                     p, v = (a, b) if ph[a]["type"] == "ped" else (b, a)
                     for w in ph[p]["peds"]:
@@ -300,15 +314,16 @@ class Net:
                                     d = sv / S + w["w"] / 2
                                     if not best or d > best[3]:
                                         best = (table(d), pt, "%.1f m to clear the crossing" % d, d)
+                    hard = True
                 else:
                     for p1, n1, c1 in paths(a):
                         for p2, n2, c2 in paths(b):
                             arrow = "arrow" in (ph[a]["type"], ph[b]["type"])
-                            if not arrow and (c2["id"] in c1["gw"] or c1["id"] in c2["gw"]):
-                                continue                    # one waits for the other in gaps
+                            waits = not arrow and (c2["id"] in c1["gw"] or c1["id"] in c2["gw"])     # in gaps
                             pts = [(pt, x, y) for pt, x, y in crossings(p1, p2) if x > 0.5 * S and y > 0.5 * S]
                             if c1["b"] == c2["b"]:
                                 pts.append((self.conns[c1["id"]]["path"][-1], n1, n2))
+                            hard = hard or bool(pts) and not waits
                             for pt, x, y in pts:
                                 d = (x - y) / S
                                 if not best or d > best[3]:
@@ -318,13 +333,15 @@ class Net:
                     if len(best) > 3 and best[3] >= 73.5:
                         best = best[:2] + (best[2] + ". This is past the end of the table: check it.",)
                     out[(a, b)] = best[:3]
-        self._ig[jid] = out
+                    if not hard:
+                        gaps.add((a, b))
+        self._ig[jid], self._gaps[jid] = out, {k for k in gaps if (k[1], k[0]) not in out or (k[1], k[0]) in gaps}
         return out
 
-    def intergreens(self, jid):
-        """{(losing, gaining): seconds}: the measured ones with any typed over them."""
+    def intergreens(self, jid, apart=True):
+        """{(losing, gaining): seconds}: the measured ones with any typed over them. apart: as in measured."""
         ph = self.phases(jid)
-        ig = {k: v[0] for k, v in self.measured(jid).items()}
+        ig = {k: v[0] for k, v in self.measured(jid, apart).items()}
         for k, v in self.plan(jid)["ig"].items():
             a, b = k.split(">")
             if a in ph and b in ph:
@@ -351,7 +368,7 @@ class Net:
 
     def suggest(self, jid, i=0):
         """Stages that give every phase a turn: the busiest first, with everything that can run beside it."""
-        ph, ig = self.phases_in(jid, i), self.intergreens(jid)
+        ph, ig = self.phases_in(jid, i), self.intergreens(jid, False)
         def busy(p):
             return max([self.lanes[r]["q"] / (self.lanes[r]["s"] or 1e9) for r in ph[p]["lanes"]] or [0])
         order = sorted(ph, key=lambda p: (ph[p]["type"] == "arrow", -busy(p), p))

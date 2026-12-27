@@ -6,6 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import model as M, signals as G, sim
 from make_test import sample
+from make_links import linked
 
 
 def cases():
@@ -32,6 +33,94 @@ def spine(track, x, S):
     """The front and back of a car."""
     (_, f, u, long, _), = track.bodies(x, "car")
     return f, M.add(f, u, -long * S)
+
+
+def box(f, u, long, wide, S, side=0.2, end=0.15):
+    """The corners of a body in metres, a little inside its paint."""
+    f, l = (f[0] / S, f[1] / S), M.left(u)
+    return [M.add(M.add(f, u, -k), l, s * (wide / 2 - side)) for k, s in ((end, 1), (end, -1), (long - end, -1), (long - end, 1))]
+
+
+def deep(p, q):
+    """How far two boxes are into each other, in metres."""
+    best = 99.0
+    for a in (p, q):
+        for i in (0, 1):
+            n = M.unit(M.sub(a[i + 1], a[i])); u, v = [M.dot(k, n) for k in p], [M.dot(k, n) for k in q]
+            best = min(best, max(u) - min(v), max(v) - min(u))
+    return max(best, 0.0)
+
+
+def touching(r, S):
+    """{(car, car): (metres into each other, when, one, the other)} for all vehicles, at every moment kept."""
+    tr, now, hits = {i: sim.Track(x["pts"], x["zero"], S) for i, x in r["routes"].items()}, {}, {}
+    for n, i, t0, k, kind in r["cars"]:
+        for j, x in enumerate(k):
+            now.setdefault(round((t0 + j * r["dt"]) * 2), []).append((n, i, x, kind))
+    for t, cs in now.items():
+        bs, near = [], {}
+        for c in cs:
+            for _, f, u, long, wide in tr[c[1]].bodies(c[2], c[3]):
+                m = M.add(f, u, -long / 2 * S); g = int(m[0] / S // 18), int(m[1] / S // 18)
+                for q in (q for a in (-1, 0, 1) for b in (-1, 0, 1) for q in near.get((g[0] + a, g[1] + b), ())):
+                    if q[0][0] != c[0] and M.dist(q[2], m) / S < (q[3] + long) / 2 + 1.5:
+                        d, k = deep(q[1], box(f, u, long, wide, S)), (min(c[0], q[0][0]), max(c[0], q[0][0]))
+                        if d > hits.get(k, (0,))[0]:
+                            hits[k] = d, t / 2, q[0], c
+                bs.append((g, (c, box(f, u, long, wide, S), m, long)))
+            while bs:
+                g, b = bs.pop(); near.setdefault(g, []).append(b)
+    return hits
+
+
+def shared():
+    """A crossroads where one lane on each arm has every way out, so that vehicles follow others that turn off."""
+    m, c = M.Model(1.0), {}
+    turn = lambda p, k: [(x, y), (-y, x), (-x, -y), (y, -x)][k] if (x := p[0], y := p[1]) else p
+    for k in range(4):
+        m.add_arm([turn(p, k) for p in ((-13, 3.7), (-90, 3.7))], "in", [3.6])
+        m.add_arm([turn(p, k) for p in ((-13, -3.7), (-90, -3.7))], "out", [3.6])
+    for k in range(4):
+        for z in (1, 2, 3):
+            c[k, z] = m.add_conn("A%d.1" % (2 * k + 1), "A%d.1" % (2 * ((k + z) % 4) + 2)); c[k, z]["flow"] = 90
+    for k in range(4):
+        c[k, 1]["gw"] = [c[(k + 2) % 4, 2]["id"], c[(k + 2) % 4, 3]["id"]]      # right turners wait for those opposite
+        m.lane("A%d.1" % (2 * k + 1))[1]["ph"] = "AB"[k % 2]
+    n = G.Net(m); p = n.plan("J1"); p["stages"] = n.suggest("J1"); p["green"] = n.least("J1"); p["green"] = n.tune("J1", 80)[0][0]
+    return m
+
+
+def solid(a):
+    """No vehicle of any kind drives into another. A long one's trailer may just brush the lane beside it in a bend."""
+    name, m, anim, seed = a
+    r = sim.Sim(m, "J1", 15, seed, None, anim).run()
+    h = [v for v in touching(r, m.S).values() if v[0] > (0.5 if anim else 0.3) and not (name == "sample" and {v[2][1], v[3][1]} == {"C3", "C4"})]
+    return "%s, run %d%s: %d vehicles, %d in another's place" % (name, seed, " with long ones" if anim else "", len(r["cars"]), len(h)), not h and len(r["cars"]) > 100
+
+
+def yielding(a):
+    """Right turners wait for everyone opposite that they cross or join, also where only the ahead movement was picked."""
+    seed, few = a
+    m = shared(); turns = [c for c in m.kind("conn") if m.turn(c) == "R"]
+    for c in turns:
+        assert len(c["gw"]) == 2 == len(m.opposers(c))
+        if few:
+            c["gw"] = [o for o in c["gw"] if m.turn(m.get(o)) != "L"]; assert len(c["gw"]) == 1
+    s = sim.Sim(m, "J1", 15, seed)
+    held, far, step = set(), 0, s.step
+    def watch(t):
+        for c in turns:
+            for x in s.moving[c["id"]]:
+                if x.go and x.x > s.routes[c["id"]].wait + 1 and x.x - x.len < s.routes[c["id"]].len:
+                    for o in (q["id"] for q in m.opposers(c)):
+                        for v in s.moving[o]:
+                            if v.go and 1 < v.x < s.meet[c["id"], o][1] and v.v < 1.5 and s.light(v.r.ref, t)[0] == "G":
+                                b = s.leader(v, s.lines[v.r.feed])
+                                if not (b and b.x - b.space - v.x < 4):              # not in a queue of its own
+                                    held.add((x.n, v.n))
+        step(t)
+    s.step = watch; n = len(s.run()["cars"])
+    return "giving way, run %d%s: %d vehicles, %d opposite stopped on their green by a turner" % (seed, ", only ahead picked" if few else "", n, len(held)), not held
 
 
 def normal(a):
@@ -70,14 +159,17 @@ def normal(a):
 
 def full(a):
     """A lane, with its short lane, given more than it can take: how many get through against its capacity."""
-    name, m, ref = a
+    name, m, ref, seed = a if len(a) > 3 else (*a, 0)
+    if not seed:                                                  # one run is mostly luck where few get through
+        es = [full((name, m, ref, s))[1] for s in (1, 2, 3)]
+        return "%s, lane %s: %+.0f%% of its capacity" % (name, m.label(ref), 100 * sum(es) / 3), abs(sum(es) / 3) < (0.15 if name == "sample" else 0.30)
     net = G.Net(m); res = net.solve()["lanes"]
     refs = [ref] + ([net.lanes[ref]["pair"]] if net.lanes[ref].get("pair") else [])
     cap = sum(res[z]["cap"] for z in refs)
     k = 1.6 * cap / sum(res[z]["q"] for z in refs)
-    r = sim.Sim(m, "J1", 40, 1, {c["id"]: c["flow"] * k for z in refs for c in net.lanes[z]["out"]}).run()
+    r = sim.Sim(m, "J1", 40, seed, {c["id"]: c["flow"] * k for z in refs for c in net.lanes[z]["out"]}).run()
     e = sum(len(r["passed"][z]) for z in refs) * 1.5 / cap - 1
-    return "%s, lane %s: %+.0f%% of its capacity of %.0f" % (name, m.label(ref), 100 * e, cap), abs(e) < (0.15 if name == "sample" else 0.30)
+    return "", e
 
 
 def go(j): return j[0](j[1])
@@ -88,6 +180,9 @@ if __name__ == "__main__":
     for name, m in cases():
         jobs += [(normal, (name, m))]
         jobs += [(full, (name, m, r)) for r, x in G.Net(m).lanes.items() if x["sig"] and x["q"] and not x.get("feeder")]
+    long = {"mix": {"van": 10, "bus": 5, "hgv": 10}}; one = shared(); two = linked()
+    jobs += [(solid, (*q, a, s)) for q in (("one lane each way", one), ("linked", two)) for a in ({}, long) for s in (1, 2, 3)] + [(solid, ("sample", next(cases())[1], a, 1)) for a in ({}, long)]
+    jobs += [(yielding, (s, few)) for s in (1, 2, 3) for few in (False, True)]
     with Pool(max(1, min(4, (os.cpu_count() or 2) - 1))) as p:
         ok = True
         for s, good in p.imap(go, jobs, 1):

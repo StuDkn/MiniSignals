@@ -8,6 +8,7 @@ import time
 import tkinter as tk
 
 import backdrop
+import drive
 import filebox
 import signals as G
 import scene as V
@@ -29,14 +30,14 @@ class Animate:
         t = self.top = tk.Toplevel(app.root, bg=BG)
         t.title("Animate")
         t.geometry("1180x880+30+20")
-        t.minsize(1010, 640)
+        t.minsize(1070, 640)
         t.attributes("-topmost", True)
         self.bar = tk.Frame(t, bg=BAR, height=78)
         self.bar.pack_propagate(False)
         self.bar.pack(fill="x")
         self.sets = tk.Frame(t, bg=BG)
         self.sets.pack(fill="x", padx=8, pady=(4, 0))
-        self.steppers, self.film, self.saving = {}, None, None
+        self.steppers, self.film, self.saving, self.driving = {}, None, None, False
         self.under, self.under_for, self.list = [], None, None        # the drawing's layers behind it; what they were read for; the list of them
         self.note = tk.Label(t, bg=BG, fg=DIM, font=(FONT, 9), anchor="w", justify="left", text=NOTE)
         self.note.pack(fill="x", side="bottom", padx=10, pady=(0, 6))
@@ -97,6 +98,7 @@ class Animate:
         add(Tile(self.bar, "fit", "Fit", "See the whole junction again. Turn the wheel to zoom and drag to move.", lambda: self.look(None)))
         add(Tile(self.bar, "layers", "Layers", "Show layers of your drawing with it, such as kerbs or lining", self.layers))
         add(Tile(self.bar, "film", "Video", "Save the animation as an MP4 video, as it is seen in this window", self.film_strip))
+        add(Tile(self.bar, "drive", "Drive", "Drive through it in 3D, from the driver's eye. It is saved as one web page that you can send to anyone.", self.drive))
         js = self.app.view.kind("junc")
         if len(js) > 1:
             gap()
@@ -106,6 +108,9 @@ class Animate:
                 add(Tile(self.bar, None, "", j.get("name") or "Junction %d" % j["no"], lambda j=j: self.set_junction(j["id"]),
                          paint=words("J%d" % j["no"], "junction"), w=54, on=j["id"] == (self.only or (self.js[0] if len(self.js) == 1 else None))))
         self.shown = [j["id"] for j in js], list(self.js)
+        need = 12 + sum(w.winfo_reqwidth() + (12 if w.winfo_class() == "Frame" else 4) for w in self.bar.winfo_children())      # room for every button
+        need = min(max(need, 1070), self.top.winfo_screenwidth() - 20)
+        self.top.minsize(need, 640)
 
     def play(self):
         if self.got and self.t >= self.got["T"]:
@@ -623,6 +628,41 @@ class Animate:
             except Exception as e:
                 app.post(ended, False, "The video could not be saved: %s" % (getattr(e, "strerror", None) or e))
         threading.Thread(target=work, daemon=True).start()
+
+    # -- driving through it in 3D
+    def drive(self):
+        """Make the drive as a temporary web page, and open it in the browser. The page asks which way to drive, and can save itself."""
+        if self.driving:
+            return
+        if not self.got:
+            return self.note.configure(text="There is nothing to drive yet.", fg="#ffe98a")
+        g, net, js, look = self.got, self.net, list(self.js), self.look_at
+        app, name, chosen = self.app, self.name(), self.chosen()
+        self.driving = True
+        def say(words, good=True, done=False):
+            if self.alive():
+                self.driving = not done
+                self.note.configure(text=words, fg="#ffe98a" if good else "#ff9a8a")
+        def failed(e): app.post(say, "The 3D drive could not be made: %s" % (getattr(e, "strerror", None) or e), False, True)
+        def build(drawn):
+            try:
+                path = drive.temporary(drive.page(drive.scene(net, js, g, drawn, name)))
+                if drive.browse(path):
+                    app.post(say, "The 3D drive opens in your web browser. To keep it, press Save there.", True, True)
+                else:
+                    app.post(say, "No web browser could be opened. The 3D drive is here: %s" % path, False, True)
+            except Exception as e:
+                failed(e)
+        def read():
+            try:
+                (x0, y0, x1, y1), far = look["box"], 60 * net.m.S
+                drawn = drive.read(app.cad, chosen, [x0 - far, y0 - far, x1 + far, y1 + far], net.m.S)
+            except Exception as e:
+                return failed(e)
+            app.post(say, "Building the 3D drive...")
+            threading.Thread(target=build, args=(drawn,), daemon=True).start()
+        say("Reading the kerbs, lining and signals from your drawing...")
+        app.job(read, None)
 
     # -- the time bar and the lanes
     def time_line(self):

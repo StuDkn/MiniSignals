@@ -127,6 +127,9 @@ def shapes(g):
         if g.get("solid", True):
             return [("fill" if o else "hole", p) for p, o in sorted(loops, key=lambda l: not l[1])]
         return [("line", p, 0) for p, _ in loops]
+    if g.get("points"):                                          # a 3D polyline, as in surveys: seen from above
+        p = [xy(v) for v in g["points"]]
+        return [("line", p + p[:1] if g.get("closed") else p, 0)]
     if g.get("vertices"):
         vs = g["vertices"]
         w = float(g.get("const_width") or 0) or max([float(v.get("start_width") or 0) for v in vs])
@@ -284,13 +287,14 @@ def blocks(cad, first):
     return out
 
 
-def read(cad, layers, box, S):
-    """What is on these layers in the box (drawing units): (shapes, whether there was too much to read)."""
+def read(cad, layers, box, S, inserts=True, dashed=True):
+    """What is on these layers in the box (drawing units): (shapes, whether there was too much to read). inserts: look in blocks too.
+    dashed: leave the gaps in broken lines."""
     want = {l.lower() for l in layers}
     info = cad.tool("inspect_drawing", entities=False)
     about = {l["name"].lower(): (colour(l["color"]), l.get("linetype") or "Continuous") for l in info["layers"]}
     window, found, more = [[box[0], box[1]], [box[2], box[3]]], [], False
-    for a in [{"layer": l["name"]} for l in info["layers"] if l["name"].lower() in want] + [{"type": "Block Reference"}]:
+    for a in [{"layer": l["name"]} for l in info["layers"] if l["name"].lower() in want] + [{"type": "Block Reference"}] * inserts:
         at = 0
         while len(found) < MOST:
             r = cad.tool("query_entities", window=window, offset=at, limit=500, **a)
@@ -320,6 +324,8 @@ def read(cad, layers, box, S):
     out = []
 
     def pattern(name, size, layer):
+        if not dashed:
+            return None
         if name.lower() in ("bylayer", "byblock"):
             name = about.get(layer, (None, "Continuous"))[1]
         p = [v * size * scale for v in lines.get(name.lower(), ())]

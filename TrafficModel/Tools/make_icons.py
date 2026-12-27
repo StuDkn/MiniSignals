@@ -317,6 +317,11 @@ def _(p):
     for y in (12, 19, 26, 33):
         for x in (5, 39.5): p.rect(x, y, x + 3.5, y + 3.5, W)
     p.poly([(19, 16), (19, 32), (32, 24)], G)
+@icon("drive")                                                 # the road ahead over a steering wheel, with a signal
+def _(p):
+    p.poly([(20, 5), (28, 5), (45, 30), (3, 30)], ROAD, D); p.line([(24, 8), (24, 12)], W, 1.6); p.line([(24, 16), (24, 23)], W, 2.6)
+    p.rect(36, 3, 44, 21, D, W); p.dot(40, 7, 2.2, R); p.dot(40, 12, 2.2, "#6b5a1e"); p.dot(40, 17, 2.2, G)
+    p.line([(7, 47), (10, 36), (17, 29), (24, 27), (31, 29), (38, 36), (41, 47)], W, 5); p.line([(9, 42), (39, 42)], W, 4); p.dot(24, 42, 6, T, D)
 @icon("layers")
 def _(p):
     for y, c in ((32, D), (24, T), (16, W)): p.poly([(24, y - 10), (44, y), (24, y + 10), (4, y)], c, D)

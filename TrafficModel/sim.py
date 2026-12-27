@@ -4,7 +4,8 @@ An illustration beside the calculation in signals.py, not a second one: arrivals
 delays differ from the report's. It is run as a process of its own (see run()) so that the window stays free.
 
 Each car follows the one in front: it is where that one was a moment ago, a car's length back. The moment is set
-for each lane so that a queue leaves at the lane's saturation flow. Distances are metres along a car's route from
+for each lane so that a queue leaves at the lane's saturation flow. It keeps behind one that turns off until their paths
+are far enough apart to pass, and stops for one that is still across its way. Distances are metres along a car's route from
 its stop line, negative before it. Cars that give way wait in the junction for a gap in the traffic they cross.
 People are added afterwards, when it is known where every vehicle will be: they step out on their green, or in a gap
 where a crossing has no signals, and never in front of a vehicle.
@@ -19,6 +20,7 @@ A junction's settings for it are kept in its item as "anim"; linked ones share t
   every  {"D": 3} the stage that lets crossing phase D run comes up in one cycle out of 3
 """
 import bisect
+import itertools
 import json
 import math
 import os
@@ -40,6 +42,7 @@ NEAR = 100.0                       # cars start at least this far back
 FAR = 250.0                        # and no further than this
 WALK, FEW = 1.3, 60                # m/s that people walk; people an hour on a crossing with no flow typed in
 COLUMN, ROW, ASIDE = 0.6, 0.7, 4.0  # metres between people side by side and one behind another, and that they are seen for off the road
+WIDE, SQUEEZE = 2.4, 2.0           # metres between the middles of two paths for vehicles to pass on them, and to pass one that waits
 AMBER, CLEAR = 3, 1.0              # seconds of amber; metres to spare past a point where paths cross
 
 
@@ -161,6 +164,7 @@ class Sim:
         self.js = js = group(net, jid)
         own = anim if anim is not None else m.get(js[0]).get("anim", {})
         self.mix = own.get("mix", {})
+        self.wide = max([KINDS[k][1] for k, n in self.mix.items() if n] + [KINDS["car"][1]])      # the widest there is
         self.low, self.rise = own.get("ramp") or (100, 0)
         plans = {j: net.timeline(j) for j in js}
         for j in js:
@@ -188,6 +192,10 @@ class Sim:
         self.lanes = sorted({r.ref for r in R.values()}, key=lambda x: (int(x[1:].split(".")[0]), x))
         self.on = {ref: self.lights(ref) for ref in self.lanes}
         self.cyc = {ref: self.J[net.lanes[ref]["j"]]["C"] for ref in self.lanes}
+        for r in R.values():                                     # a right turn gives way to all it meets from opposite, not only those picked
+            c = net.conns[r.id]["c"]
+            if m.turn(c) == "R" and (r.sig or r.gives):
+                r.gives += [o["id"] for o in m.opposers(c) if o["id"] in R and o["id"] not in r.gives and (r.gives or self.together(r.ref, o["a"]))]
         self.meet = {}                                           # (a, b): how far along a, and along b, their paths cross
         for a in R.values():
             for b in R.values():
@@ -205,6 +213,9 @@ class Sim:
             n = int(R[b].len * 2)
             self.near[a, b] = p, max(min(range(n + 1), key=lambda i: M.dist(q, M.at(R[b].path, i * R[b].len / n * m.S)[0])) * R[b].len / n, y)
         self.cross = {i: [(R[b], *v) for (a, b), v in self.meet.items() if a == i] for i in R}
+        pairs = [(a, b) for a in R.values() for b in R.values() if a is not b and a.ref == b.ref]
+        self.apart = {(a.id, b.id): self.parting(a, b, WIDE) for a, b in pairs}
+        self.past_it = {(a.id, b.id): self.parting(a, b, SQUEEZE) for a, b in pairs}
         self.gap, self.lag, self.react = {}, {}, {}
         for r in R.values():
             l = net.lanes[r.ref]["l"]
@@ -375,9 +386,20 @@ class Sim:
             for u, v in zip(b.path, b.path[1:]):
                 w = M.sub(v, u)
                 k = min(max(M.dot(M.sub(p, u), w) / max(M.dot(w, w), 1e-12), 0.0), 1.0)
-                if M.dist(p, M.add(u, w, k)) < (KINDS["car"][1] + 0.4) * S:
+                if M.dist(p, M.add(u, w, k)) < (KINDS["car"][1] / 2 + self.wide / 2 + 0.4) * S:
                     return i * a.len / n
         return a.len
+
+    def parting(self, a, b, wide):
+        """How far past the stop line two ways out of one lane stay too close for a vehicle on b to pass one on a."""
+        S, n = self.m.S, max(int(a.len * 2), 1)
+        way, last = b.path + b.out, 0.0
+        for i in range(n + 1):
+            p = M.at(a.path, i * a.len / n * S)[0]
+            if min(M.dist(p, M.add(u, M.sub(v, u), min(max(M.dot(M.sub(p, u), M.sub(v, u)) / max(M.dot(M.sub(v, u), M.sub(v, u)), 1e-12), 0.0), 1.0)))
+                   for u, v in zip(way, way[1:])) < wide * S:
+                last = i * a.len / n
+        return last
 
     def lights(self, ref):
         """When a lane may go: [(start, end)] in the cycle, or None without signals."""
@@ -385,6 +407,13 @@ class Sim:
             return None
         l, on = self.net.lanes[ref]["l"], self.J[self.net.lanes[ref]["j"]]["periods"]
         return on.get(l["ph"], []) + (on.get(l["ar"], []) if l["ar"] else [])
+
+    def together(self, a, b):
+        """Whether two lanes are ever green at the same time."""
+        if self.on[a] is None or self.on[b] is None:
+            return True
+        C = self.cyc[a]
+        return any((p - s) % C < e - s or (s - p) % C < q - p for s, e in self.on[a] for p, q in self.on[b])
 
     def light(self, ref, t):
         """(state, seconds in it): G, A or R."""
@@ -412,13 +441,13 @@ class Sim:
                 continue
             if q is r and c.nx and o.nx and o.nx.feed != c.nx.feed and o.x - o.space > c.part:
                 continue                                         # it has gone the other way at the end of the lane
-            if q is r or (not o.aside and (o.held or o.x - o.space < 1.5) if q.ref == r.ref else
+            if q is r or (o.x - o.len < (self.past_it if o.aside else self.apart)[q.id, r.id] if q.ref == r.ref else
                           c.x < max(r.join, q.join) and o.x - o.space < min(r.join, q.join) + 1):   # both still in the long lane
                 best = o
         return best
 
-    def gap_ok(self, c, t):
-        """Whether a waiting car may cross now."""
+    def gap_ok(self, c, t, again=False):
+        """Whether a waiting car may cross now; again: whether one that has just set off still may."""
         r = c.r
         need, follow = self.gap[r.id]
         need += (c.len - KINDS["car"][0]) / 5.0                   # a long one takes longer to get across
@@ -441,7 +470,11 @@ class Sim:
                     continue                                     # past before this one gets there
                 if reach(at - v.x, v.v, q.fast, v.acc) < need:
                     return False
-        return not busy or t - self.went.get(r.id, -99) >= follow
+                joins = q.exit == r.exit
+                if (joins or c.x < r.wait - 1) and reach(self.near[o, r.id][0] - v.x, min(v.v, q.slow) if joins else v.v, q.slow if joins else q.fast, v.acc) < reach(
+                        mine + c.len + 0.5 - c.x, min(c.v, r.slow), r.slow, c.acc):
+                    return False                                 # it would be held up: by one with further to go, or going out ahead of it
+        return again or not busy or t - self.went.get(r.id, -99) >= follow
 
     def blocked(self, c):
         """Whether a car still crossing in front would be in the way when this one got there."""
@@ -455,6 +488,20 @@ class Sim:
                 if reach(at + CLEAR + v.len - v.x, v.v, q.slow, v.acc) > reach(mine - c.x, c.v, r.slow, c.acc) - 0.5:
                     return True
         return False
+
+    def across(self, c):
+        """Where a vehicle in the junction has to stop for one that is across its path and will not be gone in time, or None."""
+        r, stop = c.r, None
+        for q, _, _ in self.cross[r.id]:
+            touch, clear = self.near[r.id, q.id]
+            d = touch - 0.5 - c.x
+            if d < 0 or d > 30 or c.v * c.v > 2 * HARD * d + 0.1:
+                continue                                         # there already, or too close to stop
+            for v in self.moving[q.id]:
+                if v.go and v.x > self.near[q.id, r.id][0] and v.x - v.len < clear + CLEAR and (
+                        v.stopped or v.v < 0.5 or reach(clear + CLEAR + v.len - v.x, v.v, q.slow, v.acc) > reach(d, c.v, r.slow, c.acc)):
+                    stop = touch - 0.2 if stop is None else min(stop, touch - 0.2)
+        return stop
 
     def full(self, c, merge):
         """Whether the road past the junction is too full for this one to get out of the junction."""
@@ -476,7 +523,7 @@ class Sim:
         new = []
         merge, joins = {}, {}
         for c in self.cars:
-            if c.x > c.r.len - 7 and c.go:
+            if c.x > 0 and c.go:
                 merge.setdefault(c.r.exit, []).append((c.x - c.r.len, c))
             if c.nx and c.end - c.x < 25:
                 joins.setdefault(c.nx.feed, []).append((c.end - c.x, c))
@@ -502,6 +549,8 @@ class Sim:
                     q, since = self.light(nx.ref, t)
                     if (q == "R" or q == "A" and c.jump - c.x > max(c.v, 0.1) * (AMBER - since) or nx.gives and not nx.sig) and c.v * c.v < (c.jump - c.x) * 2 * HARD:
                         stop = c.jump
+                if c.go and r.gives and c.x < r.wait - 0.5 and c.v * c.v < 2 * BRAKE * (r.wait - 0.5 - c.x) and not self.gap_ok(c, t, True):
+                    c.go = False                                 # something has come since: it can still stop
                 if not c.go:
                     k, back = waiting.get(r.id, (0, 0.0))        # PCU waiting in front of it, and the metres they take
                     first = k == 0
@@ -514,11 +563,15 @@ class Sim:
                         stop = p if stop is None else min(p, stop)
                         c.held = c.x > stop - 8 and state != "R" or c.x > 0
                         c.aside = k < r.free and c.x > max(min(3.0, r.wait - back - 1.0), 0.0) and (c.kind == "car" or c.x - c.len > -3.5)
+                if c.go and stop is None and -30 < c.x < r.len and (c.x >= 0 or c.v * c.v < -c.x * 2 * HARD):
+                    p = self.across(c)
+                    if p is not None:
+                        stop = p if c.x >= 0 else 0.0
                 if stop is not None:
                     d = max(stop - 0.3 - c.x - c.v * DT / 2, 0.0)
                     v = min(v, max(min(math.sqrt(2 * BRAKE * d), d / DT), c.v - HARD * DT))
                 x = c.x + v * DT
-                o = self.leader(c, line) if c.x < r.len or nx else None
+                o = self.leader(c, line)
                 lag = self.lag[r.ref]
                 if o:
                     gap = max(o.x - o.space - c.x - c.v * DT, 0.0)            # braking in time for one that is slower
@@ -532,10 +585,10 @@ class Sim:
                     x = min(x, o.ago(lag[o.kind] - 1) + d - o.space, c.x + DT * math.sqrt(o.v * o.v + 2 * BRAKE * gap))
                     far = min(far, o.x + d - o.space + 0.5)
                     c.stopped = c.stopped or o.stopped and c.v < 1.0
-                if nx and c.go and z > -40 and (c.x > 0 or stop is None):          # those already in the lane it leaves by
+                if c.go and z > -40 and (c.x > 0 or stop is None):          # those already in the lane it leaves by
                     lag = self.lag[r.ref]
                     for y, o in merge.get(r.exit, ()):
-                        if y > 0 and y > z and o.r is not r and not (o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
+                        if y > 0 and y > z and o.r is not r and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
                             d = r.len - o.r.len
                             gap = max(o.x + d - o.space - c.x - c.v * DT, 0.0)
                             x = min(x, c.x + DT * math.sqrt(o.v * o.v + 2 * BRAKE * gap))
@@ -546,9 +599,9 @@ class Sim:
                         if o.r.exit != r.exit and (y, o.n) < (c.end - c.x, c.n):
                             x = min(x, c.end - o.end + o.ago(self.lag[nx.ref][o.kind] - 1) - o.space)
                 lag = self.lag[r.ref]
-                if z > -7 and c.go:                                       # joining the others in the lane it leaves by
+                if c.x > 0 and c.go:                                      # joining the others in the lane it leaves by
                     for y, o in merge.get(r.exit, ()):
-                        if o is not c and (y, o.n) > (z, c.n) and o.r is not r and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
+                        if o is not c and (y, o.n) > (z, c.n) and o.r is not r and (z > -7 or c.x > self.near.get((r.id, o.r.id), (1e9,))[0] - 4) and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
                             x = min(x, o.ago(lag[o.kind] - 1) - o.r.len + r.len - o.space)
                 x = max(x, min(c.x + max(c.v - HARD * DT, 0.0) * DT, far))
                 new.append((c, max(x, c.x), room))
@@ -815,13 +868,23 @@ def skipping(net, jid, plan, every, cycles):
     return {"cycle": n * C, "periods": periods, "shown": sorted(shown)}
 
 
+STEP, SPAN = 0.25, 8           # a track is a point every STEP metres, each the average of SPAN to either side, three times over
+
+
 class Track:
-    """A route as the window needs it: the corners of a car whose front is x metres past the stop line."""
+    """A route as the window needs it: the corners of a car whose front is x metres past the stop line. The bends in the
+    line it is drawn with are eased, so that vehicles turn smoothly; the distance along it stays as it was."""
 
     def __init__(self, pts, zero, S):
         self.p, self.zero, self.S, self.at = [tuple(q) for q in pts], zero, S, [0.0]
         for a, b in zip(self.p, self.p[1:]):
             self.at.append(self.at[-1] + M.dist(a, b) / S)
+        n, more, wide = int(self.at[-1] / STEP) + 1, 3 * SPAN, 2 * SPAN + 1
+        q = [self.point(i * STEP - zero) for i in range(-more, n + 1 + more)]
+        for _ in range(3):
+            x, y = (list(itertools.accumulate(v, initial=0.0)) for v in zip(*q))
+            q = [((x[i + wide] - x[i]) / wide, (y[i + wide] - y[i]) / wide) for i in range(len(q) - wide + 1)]
+        self.p, self.at = q, [i * STEP for i in range(n + 1)]
 
     def point(self, x):
         s = x + self.zero

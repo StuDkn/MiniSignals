@@ -71,6 +71,21 @@ for S in (1.0, 1000.0):
         L = M.length(z["pts"]) / S; assert near(L, r["lanes"]["A6.1"]["metres"], 0.2), (L, r["lanes"]["A6.1"]["metres"])
         assert all(m.hit(q, ("lane",)) == "A6.1" for q in z["pts"][1:-1] + [M.at(z["pts"], L * S / 2)[0]]), z["pts"]
 
+# giving way in gaps lets two phases share a stage, but never shortens the change between them when they do not
+def gaps(gw, stages):
+    m = sample(1.0); m.get("C2")["gw"] = gw; p = G.plan(m.get("J1")); p["stages"], p["green"] = stages, [20] * len(stages)
+    return G.Net(m)
+apart, beside = [["A"], ["B"], ["C"], ["D"]], [["A", "B"], ["C"], ["D"]]
+full = gaps([], apart).intergreens("J1"); assert ("A", "B") in full and ("B", "A") in full, full
+for gw in ([], ["C3"], ["C4"], ["C3", "C4"]):
+    n = gaps(gw, apart); assert n.intergreens("J1") == full, (gw, n.intergreens("J1"), full)
+    t = n.timeline("J1")["periods"]; assert t["B"][0][0] - t["A"][0][1] == full[("A", "B")] and not n.faults("J1"), (gw, t, n.faults("J1"))
+    n = gaps(gw, beside); ok = len(gw) == 2                      # together only if the turn gives way to all it meets
+    assert (("A", "B") not in n.intergreens("J1")) == ok == (not n.faults("J1")), (gw, n.faults("J1"))
+    assert any({"A", "B"} <= set(q) for q in gaps(gw, apart).suggest("J1")) == ok, gw
+n = gaps(["C3", "C4"], beside); G.plan(n.m.get("J1"))["stages"] = apart; G.plan(n.m.get("J1"))["green"] = [20] * 4
+assert n.intergreens("J1") == full                               # follows the stages as they change
+
 # an indicative arrow: phase E runs with A after B has stopped, and lifts the right turn's capacity
 m = sample(1.0); m.get("C2")["gw"] = ["C3", "C4"]; m.lane("A1.2")[1]["ar"] = "E"; n = G.Net(m); ig = n.intergreens("J1")
 assert n.phases("J1")["E"]["type"] == "arrow" and ("A", "E") not in ig and ("B", "E") in ig and ("E", "C") in ig, sorted(ig)

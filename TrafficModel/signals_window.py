@@ -136,7 +136,7 @@ class Signals:
         if js:
             self.jid = self.jid if m.get(self.jid) in js else js[0]["id"]
             self.net = G.Net(m)
-            self.all, self.ig = self.net.phases(self.jid), self.net.intergreens(self.jid)
+            self.all, self.ig, self.apart = self.net.phases(self.jid), self.net.intergreens(self.jid), self.net.intergreens(self.jid, False)
             self.base = self.net.plan(self.jid)               # the junction's plan; self.plan is the stream shown
             self.stream = min(self.stream, len(self.base["more"]))
             self.plan = G.streams(self.base)[self.stream]
@@ -369,13 +369,13 @@ class Signals:
         """One stage's picture, painted again only if its movements have changed."""
         net, st, c = self.net, self.plan["stages"], self.pics[k]
         s, w = [p for p in st[k] if p in self.ph], c.w
-        key = (self.layout, s, repr(sorted(self.ig.items())))
+        key = (self.layout, s, repr(sorted(self.apart)))
         if c.key == key:
             return c.itemconfigure("green", text="%d s" % self.plan["green"][k])
         c.key = key
         c.delete("all")
         P = plot(c, net, self.jid, w, H, 24, 28)
-        clash = {p: net.clash(self.ig, s, p) for p in self.ph}
+        clash = {p: net.clash(self.apart, s, p) for p in self.ph}
         def col(p): return GREEN if p in s and not clash[p] else RED if clash[p] else GREY
         for p in sorted(self.ph, key=lambda p: (p in s, p)):
             on, x = p in s, self.ph[p]

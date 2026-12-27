@@ -53,7 +53,8 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 - **Same cycle** keeps every junction at one cycle time, as round a signalled roundabout. Switching it on finds the cycle time, greens and
   offsets with the least total delay over all the junctions together. While it is on, a cycle time set at one junction is set at them all,
   **Most spare** and **Least delay** work on them all, and **Best cycle** looks for the best cycle time again after flows change.
-- **Intergreens** are measured from the drawing. Click one to see where the two paths meet, or to type your own.
+- **Intergreens** are measured from the drawing. Click one to see where the two paths meet, or to type your own. Two phases that meet only where
+  one gives way to the other can share a stage, and have no intergreen while they do. In separate stages they have the full one.
 - **Cycle** plots spare capacity and delay for each cycle time. Click one to use it.
 - **All stages**, at the bottom left, opens one chart of every junction's stages, stage changes, intergreens and phases over the cycle, each
   junction at its offset. The dotted lines are the times stages start and end. It follows as you change timings. Drag a
@@ -122,6 +123,13 @@ its own window and draws nothing in CADCraft. Choose 5, 15 or 60 minutes of traf
 the graph at the bottom to move through time, turn the wheel to zoom, and drag the plan to move it. It follows the period
 shown, and starts again when flows, timings or lanes change.
 
+Vehicles keep behind the one in front until their paths are far enough apart to pass. So a right turner waiting in a shared lane holds up those
+behind it unless the paths you have drawn leave room to get by.
+
+Right turners give way to every opposing vehicle they cross or join, those turning left into the same exit too, even if **Gives way to** lists
+only some of them. The results and the report use just the movements listed there. Press
+**Suggested** in the connector's settings to add the rest.
+
 ![The Animate window](docs/animate.png)
 
 **Linked junctions** play together: where an exit lane is connected to a lane of another junction, vehicles drive on to it, in the groups the
@@ -151,6 +159,78 @@ blocks are shown; words are not. Only the area around the junction is read, up t
 
 **Video** saves an MP4 of what the window shows, from the beginning or from the yellow marker, at the chosen speed. Zoom and move the plan
 first. It needs no other program. Expect about 25 MB for each minute of video.
+
+**Drive** makes a 3D view of the same traffic, from the driver's eye. It opens in your default web browser from a temporary file, which is
+cleared away the next time you press Drive once it is two days old. To keep it, press **Save** in the page:
+
+- **Web page (HTML)** saves the whole drive with every movement, and the heights and speed you have set in Checks. It is one file, usually
+  under 4 MB, and works without Mini Signals or the internet, so you can send it to a client.
+- **Video (MP4)** records the drive you are on from start to end, at 1920 by 1080, in the view and at the speed you have chosen, with the
+  signal checks if they are open. The browser makes it itself. Expect it to take up to about as long as the drive, and up to 60 MB a minute.
+  Keep the tab open until it is done.
+- **Picture (PNG)** saves what you see now, 1920 across, with the speed, movement and stage but without the buttons. **Picture** in the drive's
+  buttons does the same, once you have paused.
+
+Some browsers ask where to save. The others put the file in your downloads.
+
+![Driving up to a red light](docs/drive.png)
+
+- **Choose where you come from and where you go**, on the plan or from the lists, and press **Drive**. You ride in one of the animation's own
+  vehicles, so you queue, stop at red and wait for gaps as it does. **Next** takes the next vehicle that makes the same movement.
+- Look from the **Driver**'s eye, from **Behind** or from **Above**. Drag to look around, and double-click to look ahead again. From above, turn
+  the wheel to go nearer.
+- Keys: Space plays and pauses, the left and right arrows move 5 seconds, V changes the view, N is Next, R starts again, M chooses again, C opens the
+  checks, B shows or hides the buildings, P saves a picture when paused and S saves.
+- **Buildings** shows or hides whatever is on a layer with BUILD in its name. Walls, hedges, fences and hoardings stay. The checks still count
+  buildings while they are hidden: to leave them out of the checks too, set their height to 0 there. A saved page remembers your choice.
+- **The road** follows the kerbs in your drawing, on any layer with KERB in its name (not kerb tops or dropped kerbs). Lining comes from
+  layers named for lining or markings, from tactile paving layers, and from those ticked in **Layers**. Without them, the model's own lanes
+  and stop lines are drawn.
+- **Signals, poles, mast arms and the controller** are the Mini Signals blocks in the drawing, each facing the way it is drawn. A head
+  shows the phase of the letter beside it, or of the lane it faces if there is none. A junction with no signals drawn gets them where they
+  usually go, and the page says so.
+- The ground is level, and heights are the usual ones, not measured: 3 m to the middle of a head on a pole, 6.1 m on a mast arm, and a car
+  driver's eye at 1.05 m. To change them, edit `HIGH` in `drive.py` and `RISE` in `drive.html`.
+
+**Signs** in the drawing stand beside the road with their own faces, so what you see is what you drew.
+
+![A traffic signals ahead sign with a distance plate](docs/drive_signs.png)
+
+- These are the signs from the Signs General, Temporary, Advisory and Traffic Management tabs, those made in the Sign Builder, and other blocks on a
+  layer with "sign" in its name. Cones, barriers and railings are left out.
+- Each faces the traffic in the lane nearest to it. If two directions are about as near, it goes by which way the sign is turned on the drawing. No
+  entry signs face the drivers who may not enter.
+- A plate drawn just under a sign shares its post. A sign drawn at a signal pole goes on the pole.
+- Signs from the tabs are drawn large on a plan, so here they are their usual size for a 30 mph road: 750 mm triangles and 600 mm circles. Signs
+  from the Sign Builder are the size they were made. They are 2.1 m above the ground, or lower for temporary signs and big ones on two posts.
+- A survey's sign symbol only says where a sign is, so it is shown as a plain grey plate.
+- Signs drawn on the edge of a lane are moved just off it, and those more than 30 m from any lane are left out, as they may be in a key.
+- Box signs are part of their signal head, inside its white border, lit, as 300 mm squares: the top ones level with the amber and the bottom ones with the green. Left and right
+  are as the driver sees them. Your own words appear in black on white.
+
+**Checks**, in the drive's buttons, looks at whether drivers can see the signals.
+
+![An HGV hiding one of the two signals ahead](docs/drive_checks.png)
+
+- **During a drive** a ring goes round each signal ahead: green if the driver can see it, orange if a vehicle hides it, red if something fixed
+  does, and grey if it is off to the side. The coloured lines under the time bar show the same for the whole drive, one line for each head.
+- **For every lane with signals** it steps back from the stop line a metre at a time, and compares what it finds with the Traffic Signs Manual,
+  chapter 6: at least two heads, one of them a primary (3.1.1); the distance the primary is seen from (table 5-1); where the primary stands
+  (3.1.2); a signal in view from the stop line, within 30° and 50 m (3.1.6); and the distance the stop line is seen from (table 2-1).
+- A tick meets the manual, a cross does not, and a question mark needs a look, for example when the lane is drawn shorter than the distance
+  wanted. **Show** stops the drive at that spot, so you can see for yourself.
+- Set the 85th percentile speed, from 20 to 40 mph, whose eyes to look through, and how high they are. **Print** prints the checks, or saves a PDF.
+- **What blocks the view** is anything drawn on a layer with BUILD, WALL, HEDGE, FENCE or HOARD in its name. It is taken as 6 m high for a
+  building, 2.4 m for a hoarding, 2 m for a wall or hedge and 1.8 m for a fence, until you put in the real heights. 0 leaves a layer out.
+- A head counts as hidden once its green cannot be seen, or when it is turned more than 45° away. Heads are for the lane whose phase they show,
+  and are primary or secondary as their block says.
+- The drawing's signs count as something fixed that can hide a signal.
+- It leaves out slopes, poles, trees and parked vehicles, so it helps you find problems but does not prove a junction is clear. Check on site.
+
+The cars, the van and the single-deck bus are by Michael van Bonn, [3dcity.live](https://github.com/mvb78/3dcity-assets). The double-deck bus and
+the lorry's cab are "Double-Decker Bus" and "Tractor Unit" by [vinish.dev](https://vinish.dev/free-3d-models/). Both sets are under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They have been changed: made simpler, mirrored to be right-hand drive with the doors
+on the left, and given yellow rear number plates. The credit is also inside every page that is saved. The trailer was drawn for Mini Signals.
 
 It is an illustration, and the report's figures are the ones to use:
 
@@ -237,7 +317,10 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `search.py` | Looks for the best timings in separate processes, so that the window stays free |
 | `sim.py`, `anim_window.py` | Traffic driving through one junction or several linked ones, worked out in a separate process; the Animate window that plays it |
 | `backdrop.py` | Reads layers of the drawing to show with the animation |
+| `signs.py` | Reads the signs in the drawing and their faces, and stands them up in the 3D drive |
+| `drive.py`, `drive.html` | The 3D drive: gathers the road, lining, signals and traffic; the web page that shows them, and checks what drivers can see |
+| `vehicles.json`, `Tools/make_vehicles.py` | The 3D vehicles, and what made them from the models credited above |
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
 | `Tools/make_icons.py`, `Tools/make_letters.py`, `Tools/make_gif.py` | Draw the button pictures, the letters for videos, and the moving picture on this page (need Pillow) |
-| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_backdrop.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |
+| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_windows.py`, `Tools/test_backdrop.py`, `Tools/test_drive.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |

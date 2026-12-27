@@ -47,6 +47,9 @@ if __name__ == "__main__":
     a = see("kerbs")
     dash = [x for x in a if x[2] == "#00ff00"]; red = [x for x in a if x[2] == "#ff0000"]
     assert [(x[1][0][0], x[1][-1][0]) for x in dash] == [(0, 10), (15, 25)] and len(red) == 1 and near(red[0][1][1], (94, 50)), a
+    poly = {"handle": "C", "type": "3D Polyline", "layer": "KERBS", "color": "ByLayer", "geometry": {"type": "polyline3d", "closed": True, "points": [{"x": 0, "y": 0, "z": 70}, {"x": 9, "y": 0, "z": 71}, {"x": 9, "y": 5, "z": 72}]}}
+    a = B.read(Fake(ls, [ins, poly], [said[0], ("handent", ""), said[2]]), ["KERBS"], (-1000, -1000, 1000, 1000), 1.0, False)[0]
+    assert [x[1] for x in a] == [[(0, 0), (9, 0), (9, 5), (0, 0)]], a        # a survey's kerb, from above; and not what is in blocks
     many = [dict(line, handle=str(i)) for i in range(B.MOST + 700)]
     assert B.read(Fake(ls, many, [said[0], ("handent", ""), said[2]]), ["KERBS"], (-9, -9, 9, 9), 1.0)[1]
     print("layer checks passed")

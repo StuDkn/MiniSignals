@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drive</title>
+<!-- Made by Mini Signals. Everything it needs is in this one file.
+     The cars, the van and the single-deck bus are by Michael van Bonn, 3dcity.live. The double-deck bus and the lorry's cab are
+     "Double-Decker Bus" and "Tractor Unit" by vinish.dev. All are CC BY 4.0 (creativecommons.org/licenses/by/4.0/), changed here. -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#23272e;color:#e8ebef;font:15px/1.4 system-ui,"Segoe UI",sans-serif}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+button{font:inherit;color:inherit;background:#39404b;border:1px solid #4a515c;border-radius:8px;cursor:pointer;padding:0}
+button:hover{background:#465061}button.on{background:#1d6d75;border-color:#4fd1d9}button:disabled{opacity:.38;cursor:default}
+button:focus-visible,#seek:focus-visible{outline:2px solid #ffe100;outline-offset:2px}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
+.panel{position:fixed;background:#23272ee8;border:1px solid #4a515c;border-radius:12px}
+#info{left:14px;top:14px;padding:10px 16px;max-width:min(420px,60vw)}#info b{font-size:32px;line-height:1.05}#info span{color:#aab3bf}
+#move{font-weight:600}#stage{color:#aab3bf;font-size:13px}
+#bar{left:50%;bottom:44px;transform:translateX(-50%);padding:8px 10px;width:min(1064px,calc(100vw - 20px))}
+#row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px}#row button{width:62px;height:54px;font-size:11px}#row i{width:1px;background:#4a515c;margin:4px}
+#row b{display:block;font-size:17px;line-height:26px}
+#seek{width:100%;display:block;accent-color:#4fd1d9;margin:2px 0}
+#note{position:fixed;left:0;right:0;bottom:0;padding:4px 12px;font-size:12px;line-height:1.3;color:#d6dbe2;background:#23272ecc;text-align:center}
+#pick{inset:0;border-radius:0;border:0;background:#23272ef5;display:flex;flex-direction:column;padding:18px clamp(12px,3vw,40px) 40px;gap:10px}
+#pick h1{font-size:22px;margin:0}#pick p{margin:0;color:#aab3bf}
+#two{flex:1;min-height:0;display:flex;gap:20px}#map{flex:1.5;min-width:0;background:#2f353e;border-radius:12px;position:relative}#map canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#lists{flex:1;min-width:260px;overflow:auto;padding:3px}#lists h2{font-size:15px;margin:8px 0 6px;color:#aab3bf;font-weight:600}
+.arm{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;margin-bottom:6px;text-align:left}.arm svg{margin:0;flex:none}.arm small{margin-left:auto;color:#aab3bf;white-space:nowrap}
+#go{width:100%;height:58px;font-size:18px;font-weight:600;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:12px}#go svg{margin:0}#go:not(:disabled){background:#1d6d75;border-color:#4fd1d9}
+#seen{margin-top:6px;font-size:13px}#seen div{display:flex;gap:7px;align-items:center}#seen i,.key i{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block}
+#save{left:50%;bottom:180px;transform:translateX(-50%);width:min(470px,calc(100vw - 28px));padding:14px 16px;z-index:3}#save header{display:flex;align-items:center;margin-bottom:8px}#save h1{font-size:18px;margin:0;flex:1}#save header button,#stop{padding:5px 12px}
+#save .kind{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;width:100%;padding:10px 14px;margin-top:8px;text-align:left}#save svg{width:34px;height:34px}#save b{display:block;font-size:16px}#save small{color:#c4cad2}#save p{margin:8px 0 0}
+#save progress{width:100%;height:12px;accent-color:#4fd1d9;margin:10px 0}body.film #gl{object-fit:contain;pointer-events:none}body.film>*:not(#gl):not(#save){visibility:hidden}
+#strip{width:100%;display:block;margin:2px 0 0}
+#checks{right:14px;top:14px;bottom:176px;width:min(410px,calc(100vw - 28px));padding:14px 16px;overflow:auto;font-size:14px}
+#checks h1{font-size:18px;margin:0}#checks h2{font-size:15px;margin:16px 0 4px}#checks h3{font-size:14px;margin:12px 0 2px;color:#aab3bf;font-weight:600}
+#checks header{display:flex;gap:8px;align-items:center}#checks header h1{flex:1}#checks header button{padding:5px 12px}
+#checks label{display:flex;align-items:center;gap:8px;margin:5px 0}#checks label span{flex:1}#checks small{color:#aab3bf}
+#checks input,#checks select{font:inherit;color:inherit;background:#14171c;border:1px solid #4a515c;border-radius:6px;padding:4px 6px}#checks input{width:74px}
+.item{display:grid;grid-template-columns:20px 1fr auto;gap:6px;padding:4px 0;border-top:1px solid #39404b;align-items:start}.item button{padding:1px 9px;font-size:12px}
+.item b{width:18px;height:18px;border-radius:50%;text-align:center;line-height:18px;font-size:12px;color:#14171c}.good{background:#3cdc64}.bad{background:#ff6a55}.ask{background:#ffc94d}
+[hidden]{display:none!important}
+@media print{html{background:#fff!important}section{break-inside:avoid}input{-moz-appearance:textfield;appearance:textfield!important}body{overflow:visible;height:auto;background:#fff;color:#000}html{height:auto}body>*:not(#checks){display:none!important}#checks{position:static;width:auto;border:0;background:#fff;overflow:visible;padding:0}
+#checks button{display:none}#checks small,#checks h3{color:#444}#checks input,#checks select{background:#fff;border:0;-webkit-appearance:none;appearance:none}.item{border-color:#ccc;break-inside:avoid}.item b{print-color-adjust:exact;-webkit-print-color-adjust:exact}#live{display:none}}
+@media(max-width:1090px){#row button{width:52px}}
+@media(max-width:720px){#two{flex-direction:column}#lists{min-width:0}#row button{width:48px;height:48px;font-size:9px}}
+</style></head><body>
+<canvas id="gl"></canvas>
+<div id="info" class="panel"><div><b id="mph">0</b> <span>mph</span></div><div id="move"></div><div id="stage"></div><div id="seen" hidden></div></div>
+<div id="bar" class="panel"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Move through the drive"><canvas id="strip" hidden></canvas><div id="row"></div></div>
+<div id="note"></div>
+<div id="checks" class="panel" hidden></div>
+<div id="save" class="panel" role="dialog" aria-label="Save" hidden></div>
+<div id="pick" class="panel"><h1 id="name"></h1><p>Choose where you come from and where you go, on the plan or from the lists.</p>
+<div id="two"><div id="map"><canvas id="plan"></canvas></div><div id="lists"><h2>From</h2><div id="from"></div><h2>To</h2><div id="to"></div>
+<button id="go" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5l6.300 1M20.600 10.500l-6.300 1M12 14.500V21"/></svg><span>Drive</span></button></div></div></div>
+<script>
+"use strict";
+const D = /*DATA*/null;
+const VEH = /*VEHICLES*/null;
+const KEPT = /*KEPT*/null;                           // what had been set when this copy was saved, or null for the first, temporary one
+const $ = i => document.getElementById(i), hex = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16) / 255);
+const HALF = Math.PI / 2, clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+
+// ---- the traffic, as sim.py and scene.py have it ----
+const KIND = D.kinds, RISE = {car: [1.9, .4, 1.05], van: [1.6, .45, 1.7], bus: [1.0, .65, 1.95], hgv: [1.3, .6, 2.4]};   // the driver's eye: back from the front, right of the middle, up
+for (const r of D.routes) { r.at = [0]; r.p.forEach((q, i) => i && r.at.push(r.at[i - 1] + Math.hypot(q[0] - r.p[i - 1][0], q[1] - r.p[i - 1][1]))); ease(r); }
+function ease(r) {                                  // a point every quarter of a metre, each the average of 2 m to either side three times over, so that vehicles turn smoothly
+  const n = Math.floor(r.at[r.at.length - 1] / .25) + 1, q = []; for (let i = -24; i <= n + 24; i++) q.push(point(r, i * .25 - r.z));
+  let p = q; for (let k = 0; k < 3; k++) { const X = [0], Y = [0]; for (const [x, y] of p) { X.push(X[X.length - 1] + x); Y.push(Y[Y.length - 1] + y); } p = p.slice(16).map((_, i) => [(X[i + 17] - X[i]) / 17, (Y[i + 17] - Y[i]) / 17]); }
+  r.p = p; r.at = p.map((_, i) => i * .25);
+}
+const cars = D.cars.map(([n, r, born, k, kind]) => { let s = 0; return {n, r: D.routes[r], ri: r, born, kind, k: Float32Array.from(k, d => (s += d) / 100), paint: hex(D.paint[kind][n * 7 % D.paint[kind].length])}; });
+for (const c of cars) {                             // a drive starts when its vehicle is on the road that is drawn, not in a queue that is longer than it
+  const on = c.k.findIndex(x => x >= 2 - c.r.z); c.start = Math.max(on < 0 ? c.born : c.born + on * D.dt, c.born, 0);
+}
+const over = c => c.born + (c.k.length - 1) * D.dt;
+function where(c, t) {                              // how far along it is, and how fast; smooth between the half seconds
+  const f = (t - c.born) / D.dt, k = c.k, n = k.length;
+  if (f < 0 || f > n - 1 || n < 2) return null;
+  const i = Math.min(Math.floor(f), n - 2), u = f - i, d = j => j < 0 ? k[1] - k[0] : j > n - 2 ? k[n - 1] - k[n - 2] : k[j + 1] - k[j];
+  const mean = (a, b) => a * b <= 0 ? 0 : 2 * a * b / (a + b), m0 = mean(d(i - 1), d(i)), m1 = mean(d(i), d(i + 1)), e = d(i);
+  const x = k[i] + u * (m0 + u * (3 * e - 2 * m0 - m1 + u * (m0 + m1 - 2 * e)));
+  return {x, v: (m0 + u * (2 * (3 * e - 2 * m0 - m1) + u * 3 * (m0 + m1 - 2 * e))) / D.dt, slow: d(i + 1) - d(i - 1) < -.12 || d(i) < .02};
+}
+function point(r, x) {
+  const s = x + r.z, a = r.at; let lo = 0, hi = a.length - 2;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m] <= s) lo = m; else hi = m - 1; }
+  const p = r.p[lo], q = r.p[lo + 1], k = (s - a[lo]) / Math.max(a[lo + 1] - a[lo], 1e-9);
+  return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+}
+function part(r, x, long, fore, aft) {              // the front of a body, and the way it points
+  const f = point(r, x - fore), b = point(r, x - long + aft), a = Math.atan2(f[1] - b[1], f[0] - b[0]);
+  return [f[0] + Math.cos(a) * fore, f[1] + Math.sin(a) * fore, a];
+}
+const MODEL = {car: ["compact", "saloon", "hatch", "suv", "estate", "hatch", "compact", "suv"], van: ["van"], bus: ["decker", "single"]};
+const model = (c, k = c.kind) => MODEL[k] ? MODEL[k][c.n % MODEL[k].length] : k;      // a cab and a trailer are always the same
+const bodies = (c, x) => c.kind === "hgv" ? [["cab", part(c.r, x, 5.8, 1.4, 1.2)], ["trailer", part(c.r, x - 3, 13.5, 1.5, 4)]]
+  : [[c.kind, part(c.r, x, KIND[c.kind][0], KIND[c.kind][0] * .2, KIND[c.kind][0] * .22)]];
+const mod = (a, b) => ((a % b) + b) % b;
+function light(j, ph, t) {                          // G, A, R, RA, or "" for none
+  const J = D.J[j], on = J && J.on[ph];
+  if (!ph || !on) return "";
+  let out = "R";
+  for (const [a, b] of on) {
+    const k = mod(t - a, J.C);
+    if (b - a >= J.C || k < b - a) return "G";
+    if (k - (b - a) < 3) out = "A"; else if (J.C - k <= 2 && out === "R") out = "RA";
+  }
+  return out;
+}
+const STRIDE = 1.38;                                // metres for two steps, which with the legs below keeps the feet from sliding
+function* walkers(t) {
+  for (const [w, n, born, k, spots, far] of D.people) {
+    if (!(born <= t && t < k + 60)) continue;
+    const q = D.walks[w], [a, b] = far ? [q[1], q[0]] : q, L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const at = t => {                               // how far over, how far to the side, and whether they are walking
+      let i = 0; while (i + 1 < spots.length && spots[i + 1][0] <= t) i++;
+      const [since, back, aside] = spots[i];
+      if (t >= k - back / D.walk) return [D.walk * (t - k), aside, 1];
+      if (!i) return [Math.min(D.walk * (t - born) - D.aside, 0) - back, aside, +(D.walk * (t - born) < D.aside)];
+      const [, b0, a0] = spots[i - 1], z = Math.min(D.walk * (t - since) / Math.max(Math.hypot(b0 - back, a0 - aside), 1e-6), 1); return [-(b0 + (back - b0) * z), a0 + (aside - a0) * z, +(z < 1)];
+    }, [x, aside] = at(t);
+    if (x > L + D.aside) continue;
+    let go = 0; for (let i = -2; i <= 2; i++) go += at(t + i * .1)[2] / 5;
+    yield {p: [a[0] + u[0] * x - u[1] * aside, a[1] + u[1] * x + u[0] * aside], a: Math.atan2(u[1], u[0]), n, go, step: t * D.walk * 2 * Math.PI / STRIDE + n * 2.4};
+  }
+}
+
+// ---- what a driver can see ----
+// Traffic Signs Manual chapter 6: 85th percentile mph, stopping sight distance (table 2-1), distance to see signals from (table 5-1), in metres
+const NEED = [[20, 22, 65], [25, 31, 65], [30, 40, 65], [35, 51, 80], [40, 80, 100]];
+const CONE = 30, FAR = 50;                          // degrees off the line of sight, and metres past the stop line, for a secondary (3.1.6)
+const SIDE = 45, SCREEN = 60;                       // degrees: how far to the side a head can still be read, and that a windscreen shows
+const LOW = .3;                                     // the green is this far below the amber: what stands on the ground hides it first
+const deg = a => a * 180 / Math.PI, turn = (a, b) => Math.abs(mod(a - b + Math.PI, 2 * Math.PI) - Math.PI);
+const walls = D.walls.map(([name, high, col, lines]) => ({name, high, col, lines}));
+if (KEPT) { KEPT.walls.forEach((h, i) => walls[i].high = h); for (const k in KEPT.eyes) RISE[k][2] = KEPT.eyes[k]; }
+const HOUSE = /build/i, houses = {any: walls.some(w => HOUSE.test(w.name)), on: !KEPT || KEPT.houses !== false};   // the Buildings button: only what is drawn, not what the checks count
+let segs = [];
+function raise() { segs = []; for (const w of walls) if (w.high > 0) for (const l of w.lines) for (let i = 1; i < l.length; i++) segs.push([l[i - 1], l[i], w]); segs.push(...boards); }
+const boards = [];                                  // the signs, which hide what is behind them but not under them
+for (const s of D.signs || []) if (!s.shared) { const [i, z, k] = s.f[0], [j, y, m] = s.f[s.f.length - 1], w = D.faces[i].b[2] * k * .8; boards.push([[s.p[0] - Math.sin(s.a) * w, s.p[1] + Math.cos(s.a) * w], [s.p[0] + Math.sin(s.a) * w, s.p[1] - Math.cos(s.a) * w], {name: "a sign", low: z + D.faces[i].b[1] * k, high: y + D.faces[j].b[3] * m, col: ""}]); }
+raise();
+function crossing(e, t, a, b) {                     // how much of the way from e to t the line a-b is met, or -1
+  const dx = t[0] - e[0], dy = t[1] - e[1], ex = b[0] - a[0], ey = b[1] - a[1], k = dx * ey - dy * ex; if (Math.abs(k) < 1e-12) return -1;
+  const px = a[0] - e[0], py = a[1] - e[1], u = (px * ey - py * ex) / k, v = (px * dy - py * dx) / k; return u > 0 && u < 1 && v >= 0 && v <= 1 ? u : -1;
+}
+function wallHiding(e, t) { for (const [a, b, w] of segs) { const u = crossing(e, t, a, b), z = e[2] + (t[2] - e[2]) * u; if (u >= 0 && z < w.high && z > (w.low || 0)) return w; } return null; }
+function solids(t, me) {                            // the vehicles there are at t, as boxes: front, way, from and to behind it, half width, height
+  const out = [];
+  for (const c of cars) {
+    if (c === me || t < c.born || t > over(c)) continue;
+    const w = where(c, t); if (!w) continue;
+    for (const [k, [x, y, a]] of bodies(c, w.x)) {
+      const v = VEH[model(c, k)], half = KIND[c.kind][1] / 2;
+      if (k === "car") out.push([x, y, a, 0, v.len, half, .9, c], [x, y, a, 1.3, v.len - .5, half - .1, v.high, c]); else out.push([x, y, a, 0, v.len, half, v.high, c]);
+    }
+  }
+  return out;
+}
+function vehicleHiding(e, t, boxes) {
+  for (const [x, y, a, from, to, half, high, c] of boxes) {
+    const cs = Math.cos(a), sn = Math.sin(a), at = p => [(p[0] - x) * cs + (p[1] - y) * sn, -(p[0] - x) * sn + (p[1] - y) * cs], p = at(e), q = at(t); let u0 = 0, u1 = 1;
+    for (const [i, lo, hi] of [[0, -to, -from], [1, -half, half]]) { const d = q[i] - p[i]; if (Math.abs(d) < 1e-9) { if (p[i] < lo || p[i] > hi) u1 = -1; continue; } const m = (lo - p[i]) / d, n = (hi - p[i]) / d; u0 = Math.max(u0, Math.min(m, n)); u1 = Math.min(u1, Math.max(m, n)); }
+    if (u0 < u1 && e[2] + (t[2] - e[2]) * (t[2] > e[2] ? u0 : u1) < high) return c;
+  }
+  return null;
+}
+const lampOf = h => [h.p[0] + Math.cos(h.a) * .33, h.p[1] + Math.sin(h.a) * .33, h.z - LOW];
+const faces = (h, e) => turn(h.a, Math.atan2(e[1] - h.p[1], e[0] - h.p[0])) < SIDE * Math.PI / 180;
+for (const w of D.ways) {                           // each lane up to a stop line
+  w.at = [0]; for (let i = 1; i < w.p.length; i++) w.at.push(w.at[i - 1] + Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1]));
+  w.long = w.at[w.at.length - 1]; const n = w.p.length, a = w.p[n - 2], b = w.p[n - 1]; w.a = Math.atan2(b[1] - a[1], b[0] - a[0]); w.stop = b; const b_ = b;
+  const past = h => (h.p[0] - b[0]) * Math.cos(w.a) + (h.p[1] - b[1]) * Math.sin(w.a);
+  w.heads = D.heads.filter(h => h.k === "std" && h.j === w.j && (h.ph === w.ph || w.ar && h.ph === w.ar) && turn(h.a, w.a + Math.PI) < Math.PI / 3 && past(h) > -1).map(h => ({h, past: past(h)}))
+    .sort((p, q) => (p.h.b === "P" ? 0 : 1) - (q.h.b === "P" ? 0 : 1) || p.past - q.past);
+  for (const b of ["P", "S", ""]) { const m = w.heads.filter(x => x.h.b === b); m.forEach((x, i) => {
+    const left = y => (y.h.p[1] - b_[1]) * Math.cos(w.a) - (y.h.p[0] - b_[0]) * Math.sin(w.a) > 0, two = m.length === 2 && left(m[0]) !== left(m[1]);
+    x.name = ({P: "Primary", S: "Secondary"}[b] || "Other head") + (two ? left(x) ? " (left)" : " (right)" : m.length > 1 ? " " + (i + 1) : ""); }); }
+}
+function eyeAt(w, d, kind) {                        // the driver's eye when it is d metres before the stop line
+  const s = Math.max(w.long - d, 0); let i = 0; while (i < w.at.length - 2 && w.at[i + 1] < s) i++;
+  const p = w.p[i], q = w.p[i + 1], k = (s - w.at[i]) / Math.max(w.at[i + 1] - w.at[i], 1e-9), a = Math.atan2(q[1] - p[1], q[0] - p[0]), o = RISE[kind][1];
+  return [p[0] + (q[0] - p[0]) * k + Math.sin(a) * o, p[1] + (q[1] - p[1]) * k - Math.cos(a) * o, RISE[kind][2]];
+}
+function range(w, kind, see) {                      // from how far back it can be seen without a break until close to it
+  const near = Math.ceil(RISE[kind][0]), end = Math.floor(w.long); let from = near, by = null;
+  while (from <= Math.min(end, 25) && see(eyeAt(w, from, kind)) !== true) from++;
+  if (from > Math.min(end, 25)) { const e = eyeAt(w, Math.min(end, 25), kind), z = see(e); return {clear: 0, by: z === true ? null : z, end}; }
+  let d = from; while (d < end) { const z = see(eyeAt(w, d + 1, kind)); if (z !== true) { by = z; break; } d++; }
+  let first = d; for (let k = end; k > d; k--) if (see(eyeAt(w, k, kind)) === true) { first = k; break; }
+  return {clear: d, first, by, end, all: d >= end};
+}
+function check(w, mph, kind) {                      // what the manual asks, for one lane: [good 1, bad 0 or not known -1, words, metres back to look from]
+  const [, stopping, want] = NEED.find(n => n[0] === mph), out = [], hides = z => z && z.name ? `, then ${z.name} hides it` : z === "side" ? ", then it is turned too far away" : "";
+  const heads = w.heads.map(x => {
+    const see = e => !faces(x.h, e) ? "side" : wallHiding(e, lampOf(x.h)) || true, e = eyeAt(w, RISE[kind][0], kind);
+    return {...x, ...range(w, kind, see), off: deg(turn(Math.atan2(x.h.p[1] - e[1], x.h.p[0] - e[0]), w.a)), blocked: wallHiding(e, lampOf(x.h))};
+  });
+  const first = heads.filter(x => x.h.b === "P"), others = heads.filter(x => x.h.b === "S");
+  out.push([heads.length > 1 && first.length ? 1 : 0, `${heads.length} signal head${heads.length === 1 ? "" : "s"} for this lane, ${first.length} of them primary. At least two are needed, one a primary (3.1.1).`, null]);
+  const best = first.slice().sort((p, q) => q.clear - p.clear)[0];
+  if (best) out.push([best.clear >= want ? 1 : best.all ? -1 : 0, `${best.name} is seen from ${best.clear} m${best.all ? ", as far back as the lane is drawn" : hides(best.by)}. ${want} m is wanted at ${mph} mph (table 5-1).${best.first > best.clear + 2 ? ` It is first glimpsed at ${best.first} m.` : ""}`, best.clear]);
+  for (const x of heads) if (x !== best) out.push([x.clear ? 1 : x.by && x.by.name ? 0 : -1, x.clear ? `${x.name} is seen from ${x.clear} m${x.all ? ", as far back as the lane is drawn" : hides(x.by)}.` : `${x.name} is not seen on the way in${x.by && x.by.name ? `: ${x.by.name} hides it` : ""}.`, x.clear || null]);
+  const line = heads.filter(x => x.off <= CONE && x.past <= FAR && !x.blocked).sort((p, q) => p.off - q.off)[0];
+  out.push([line ? 1 : 0, line ? `Waiting at the stop line, ${line.name.replace(/^P|^S|^O/, c => c.toLowerCase())} is ${Math.round(line.off)}° off the driver's line of sight and ${Math.round(line.past)} m past the line.` : `Waiting at the stop line, no head is in view within ${CONE}° of the driver's line of sight and ${FAR} m (3.1.6).`, RISE[kind][0]]);
+  for (const x of others) if (x !== line && (x.off > CONE || x.past > FAR || x.blocked)) out.push([line ? -1 : 0, `${x.name} is ${Math.round(x.off)}° off the line of sight at the stop line and ${Math.round(x.past)} m past it${x.blocked ? `, behind ${x.blocked.name}` : ""}. Within ${CONE}° and ${FAR} m is advised (3.1.6).`, RISE[kind][0]]);
+  for (const x of first) if (x.past < 1.45) out.push([0, `${x.name} is ${x.past.toFixed(1)} m past the stop line. At least 1.5 m is advised, and 2.5 m is better (3.1.2).`, null]);
+  const sight = range(w, kind, e => wallHiding(e, [...w.stop, .6]) || true);
+  out.push([sight.clear >= stopping ? 1 : sight.all ? -1 : 0, `The stop line is seen from ${sight.clear} m${sight.all ? ", as far back as the lane is drawn" : hides(sight.by)}. ${stopping} m is wanted at ${mph} mph (table 2-1).`, sight.clear]);
+  return {heads, items: out};
+}
+for (const r of D.routes) r.stops = r.w.map(i => {  // where along its route each stop line is
+  if (i < 0) return null;
+  const q = D.ways[i].stop; let best = 1e9, x = 0; for (let k = -r.z; k < r.at[r.at.length - 1] - r.z; k += .5) { const p = point(r, k), d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < best) { best = d; x = k; } }
+  return {w: D.ways[i], i, x};
+}).filter(Boolean);
+function vehicleAt(c, t) { const w = where(c, t); return w && {...w, b: bodies(c, w.x)}; }
+function eyeOf(c, t) {
+  const v = vehicleAt(c, clamp(t, c.born, over(c))), [x, y, a] = v.b[0][1], [back, right, up] = RISE[c.kind];
+  return {v, a, p: [x - Math.cos(a) * back + Math.sin(a) * right, y - Math.sin(a) * back - Math.cos(a) * right, up], front: [x, y]};
+}
+function sees(c, t) {                               // what the driver of c sees of the signals ahead: [{h, name, state}]
+  const me = eyeOf(c, t), next = c.r.stops.find(s => s.x > me.v.x - RISE[c.kind][0]); if (!next) return [];
+  let boxes = null;
+  return next.w.heads.map(({h, name}) => {
+    const l = lampOf(h), wall = wallHiding(me.p, l); let state = "seen", by = "";
+    if (wall) { state = "wall"; by = wall.name; }
+    else if (!faces(h, me.p) || turn(me.a, Math.atan2(l[1] - me.p[1], l[0] - me.p[0])) > SCREEN * Math.PI / 180) state = "side";
+    else { const v = vehicleHiding(me.p, l, boxes || (boxes = solids(t, c))); if (v) { state = "traffic"; by = KINDNAME[v.kind]; } }
+    return {h, name, state, by};
+  });
+}
+const KINDNAME = {car: "a car", van: "a van", bus: "a bus", hgv: "an HGV"};
+
+// ---- an MP4 file, from pictures already packed as H.264 or VP9 ----
+function mp4(f) {                                   // f: {w, h, fps, codec, setup: bytes, colour, pics: [{data, size, key, at}]}, at = its place when shown
+  const n = f.pics.length, enc = new TextEncoder(), join = p => { const o = new Uint8Array(p.reduce((s, q) => s + q.length, 0)); let i = 0; for (const q of p) { o.set(q, i); i += q.length; } return o; };
+  const u32 = (...v) => { const o = new Uint8Array(v.length * 4), d = new DataView(o.buffer); v.forEach((x, i) => d.setUint32(i * 4, x >>> 0)); return o; };
+  const u16 = (...v) => Uint8Array.from(v.flatMap(x => [x >> 8 & 255, x & 255])), zero = k => new Uint8Array(k), box = (name, ...p) => { const b = join(p); return join([u32(b.length + 8), enc.encode(name), b]); };
+  const full = (name, v, ...p) => box(name, u32(v), ...p), grid = u32(65536, 0, 0, 0, 65536, 0, 0, 0, 0x40000000), avc = f.codec.startsWith("avc1");
+  const [prim, curve, matrix, wide] = f.colour, colr = box("colr", enc.encode("nclx"), u16(prim, curve, matrix), Uint8Array.of(wide ? 128 : 0));
+  const setup = avc ? box("avcC", f.setup) : full("vpcC", 0x1000000, Uint8Array.of(0, +f.codec.split(".")[2], 8 << 4 | 1 << 1 | (wide ? 1 : 0), prim, curve, matrix, 0, 0));
+  const entry = box(avc ? "avc1" : "vp09", zero(6), u16(1), zero(16), u16(f.w, f.h), u32(0x480000, 0x480000, 0), u16(1), zero(32), u16(24, 0xffff), setup, colr);
+  const keys = f.pics.flatMap((p, i) => p.key ? [i + 1] : []), late = f.pics.map((p, i) => p.at - i), top = Math.max(...f.pics.map(p => p.size)), bytes = f.pics.reduce((s, p) => s + p.size, 0);
+  const moov = at => {
+    const stbl = box("stbl", full("stsd", 0, u32(1), entry), full("stts", 0, u32(1, n, 1)), ...(late.some(Boolean) ? [full("ctts", 0x1000000, u32(n, ...late.flatMap(v => [1, v])))] : []),
+      full("stss", 0, u32(keys.length, ...keys)), full("stsc", 0, u32(1, 1, n, 1)), full("stsz", 0, u32(0, n, ...f.pics.map(p => p.size))), full("co64", 0, u32(1, 0, at)));
+    const minf = box("minf", full("vmhd", 1, zero(8)), box("dinf", full("dref", 0, u32(1), full("url ", 1))), stbl);
+    const mdia = box("mdia", full("mdhd", 0, u32(0, 0, f.fps, n), u16(0x55c4, 0)), full("hdlr", 0, zero(4), enc.encode("vide"), zero(12), enc.encode("Video\0")), minf);
+    return box("moov", full("mvhd", 0, u32(0, 0, f.fps, n, 0x10000), u16(0x100), zero(10), grid, zero(24), u32(2)), box("trak", full("tkhd", 3, u32(0, 0, 1, 0, n), zero(8), u16(0, 0, 0, 0), grid, u32(f.w << 16, f.h << 16)), mdia));
+  };
+  const head = box("ftyp", enc.encode("isom"), u32(512), enc.encode(avc ? "isomiso2avc1mp41" : "isomiso2mp41")), at = head.length + moov(0).length + 16;
+  return [head, moov(at), u32(1), enc.encode("mdat"), u32(Math.floor((bytes + 16) / 2 ** 32), bytes + 16), ...f.pics.map(p => p.data)];
+}
+
+// ---- shapes: [x, y, z, normal x, y, z, red, green, blue, painted] for each corner; x is forward and y to the left ----
+class Shape {
+  constructor() { this.v = []; }
+  tri(a, b, c, col, n) {
+    if (!n) { const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]); n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...n) || 1; n = n.map(v => v / l); }
+    const k = col === "paint" ? [1, 1, 1, 1] : [...(typeof col === "string" ? hex(col) : col), 0];
+    for (const p of [a, b, c]) this.v.push(...p, ...n, ...k);
+  }
+  poly(ps, col, n) { for (let i = 2; i < ps.length; i++) this.tri(ps[0], ps[i - 1], ps[i], col, n); }
+  // a side view [[x, z]], going up the front and back along the top, made as wide as y0 to y1; "in" narrows what is above z
+  side(prof, y, col, taper = 0) {
+    const zs = prof.map(p => p[1]), lo = Math.min(...zs), hi = Math.max(...zs), w = z => y - taper * (z - lo) / (hi - lo || 1);
+    const l = prof.map(([x, z]) => [x, w(z), z]), r = prof.map(([x, z]) => [x, -w(z), z]);
+    this.poly(l.slice().reverse(), col); this.poly(r, col);
+    prof.forEach((_, i) => { const j = (i + 1) % prof.length; this.poly([r[i], l[i], l[j], r[j]], typeof col === "function" ? col(i) : col); });
+  }
+  box(x0, x1, y0, y1, z0, z1, col) {
+    const p = (x, y, z) => [x, y, z];
+    for (const f of [[p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], [p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1)], [p(x0, y1, z0), p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1)],
+      [p(x1, y1, z0), p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1)], [p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)], [p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0), p(x0, y0, z0)]]) this.poly(f, col);
+  }
+  // a smooth rounded limb or body: [x, y, z, half its depth, half its width] going up, with a curve put through them
+  loft(rows, col, around = 14, steps = 3) {
+    const R = [], k = rows.length, get = i => rows[clamp(i, 0, k - 1)], c = typeof col === "string" && col !== "paint" ? [...hex(col), 0] : [1, 1, 1, 1];
+    for (let i = 0; i < k - 1; i++) for (let j = 0; j < steps; j++) { const t = j / steps, [a, b, d, e] = [get(i - 1), get(i), get(i + 1), get(i + 2)]; R.push(b.map((v, q) => { const w = v + .5 * t * (d[q] - a[q] + t * (2 * a[q] - 5 * v + 4 * d[q] - e[q] + t * (3 * (v - d[q]) + e[q] - a[q]))); return q > 2 ? Math.max(w, .0005) : w; })); }
+    R.push(get(k - 1));
+    const n = R.length, P = R.map(([x, y, z, d, w]) => Array.from({length: around}, (_, i) => { const a = i * 2 * Math.PI / around; return [x + d * Math.cos(a), y + w * Math.sin(a), z]; }));
+    const N = P.map((row, i) => row.map((_, j) => { const a = row[(j + 1) % around], b = row[(j + around - 1) % around], hi = P[Math.min(i + 1, n - 1)][j], lo = P[Math.max(i - 1, 0)][j], u = a.map((v, q) => v - b[q]), v = hi.map((w, q) => w - lo[q]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m); return l < 1e-9 ? [0, 0, i ? 1 : -1] : m.map(w => w / l); }));
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < around; j++) { const e = (j + 1) % around; for (const [a, b] of [[i, j], [i, e], [i + 1, e], [i, j], [i + 1, e], [i + 1, j]]) this.v.push(...P[a][b], ...N[a][b], ...c); }
+  }
+  ball(x, y, z, a, b, c, col, around = 12) { this.loft(Array.from({length: 9}, (_, i) => { const t = (i / 8 - .5) * Math.PI; return [x, y, z + c * Math.sin(t), a * Math.cos(t), b * Math.cos(t)]; }), col, around, 1); }
+  post(x, y, z0, z1, r, col, n = 10, r1 = r) {
+    for (let i = 0; i < n; i++) {
+      const a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n, p = (t, z, q) => [x + q * Math.cos(t), y + q * Math.sin(t), z];
+      this.poly([p(a, z0, r), p(b, z0, r), p(b, z1, r1), p(a, z1, r1)], col); this.tri([x, y, z1], p(a, z1, r1), p(b, z1, r1), col);
+    }
+  }
+}
+const shapes = {};
+function shape(name, fn) { const s = new Shape(); fn(s); shapes[name] = s; }
+function unpack(p) {                                // a vehicle's part: its own colours, and those that change
+  const raw = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)), v = new DataView(raw(p.v).buffer), ix = new DataView(raw(p.i).buffer), solid = new Shape(), tail = new Shape();
+  for (let i = 0; i < ix.byteLength; i += 2) {
+    const o = ix.getUint16(i, true) * 10, c = p.c[v.getUint8(o + 9)], g = c === "glass", n = k => v.getInt16(o + k * 2, true) / 1000, m = k => v.getInt8(o + 6 + k) / 127;
+    (c === "tail" ? tail : solid).v.push(n(0), n(1), n(2), m(0), m(1), m(2), ...(g ? [.1, .12, .14] : c === "paint" || c === "tail" ? [1, 1, 1] : c.map(q => q / 255)), c === "paint" ? .8 : g ? .4 : 0);
+  }
+  return [solid, tail];
+}
+for (const k in VEH) { const [a, b] = unpack(VEH[k].body); shapes[k] = a; if (b.v.length) shapes[k + " tail"] = b; shapes[k + " wheel"] = unpack(VEH[k].wheel)[0]; }
+shape("bonnet", s => {                              // what a car's driver sees of it: a curved bonnet, over the dashboard
+  const at = (u, e) => { const f = Math.abs(e), y = .87 * e * (1 - .1 * u * u); return [-1.15 + 1.1 * u, y, .905 - .1 * u * u - .1 * u ** 8 - .035 * f * f - .4 * Math.max(0, (f - .86) / .14) ** 2 + .012 * Math.exp(-(((f - .52) / .05) ** 2))]; };
+  const put = (u, e) => { const p = at(u, e), a = at(u + .01, e), b = at(u, e + .01), v = a.map((q, i) => q - p[i]), w = b.map((q, i) => q - p[i]), n = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]], l = Math.hypot(...n); s.v.push(...p, ...n.map(q => q / l), 1, 1, 1, .8); };
+  const U = 14, E = 48; for (let i = 0; i < U; i++) for (let k = 0; k < E; k++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) put((i + a) / U, (k + b) / E * 2 - 1);
+  s.side([[-1.1, .2], [-1.1, .896], [-1.2, .905], [-1.5, .86], [-1.72, .74], [-1.72, .2]], .82, "#23262b", .04);
+});
+// people, in parts that turn at the joints: each hangs from its own joint, and the body stands on the hips
+const THIGH = .43, SHIN = .47, UPPER = .275, FORE = .245, SHOULDER = [.435, .182];
+shape("jacket", s => s.loft([[.004, 0, -.1, .11, .14], [.004, 0, -.095, .14, .178], [0, 0, 0, .128, .172], [0, 0, .14, .11, .152], [.005, 0, .3, .122, .174], [0, 0, .4, .114, .19], [-.004, 0, .47, .096, .182], [-.008, 0, .52, .074, .125], [-.01, 0, .55, .06, .08], [-.01, 0, .585, .055, .06]], "paint", 18));
+shape("coat", s => s.loft([[.012, 0, -.3, .18, .17], [.012, 0, -.295, .25, .215], [.006, 0, -.15, .187, .192], [0, 0, 0, .134, .17], [0, 0, .14, .107, .143], [.008, 0, .3, .122, .163], [0, 0, .4, .11, .18], [-.004, 0, .47, .092, .172], [-.008, 0, .52, .07, .118], [-.01, 0, .55, .058, .076], [-.01, 0, .585, .055, .058]], "paint", 18));
+shape("hips", s => s.loft([[0, 0, -.13, .06, .08], [0, 0, -.1, .1, .145], [0, 0, 0, .11, .158], [0, 0, .08, .1, .14]], "paint"));
+shape("head", s => {                                // from the bottom of the neck; the face is on the x plus side
+  s.loft([[-.012, 0, .52, .052, .056], [-.004, 0, .6, .048, .05], [.008, 0, .64, .05, .05]], "paint"); s.loft([[.045, 0, .612, .004, .004], [.04, 0, .62, .038, .036], [.022, 0, .655, .074, .06], [.008, 0, .72, .094, .074], [0, 0, .78, .096, .076], [-.004, 0, .83, .078, .062], [-.006, 0, .856, .034, .028], [-.006, 0, .86, .001, .001]], "paint", 16);
+  s.ball(.104, 0, .71, .016, .012, .022, "paint", 8); for (const y of [1, -1]) { s.ball(.005, y * .076, .715, .018, .009, .028, "paint", 8); s.ball(.088, y * .031, .741, .009, .011, .007, "#2a211d", 8); }
+});
+shape("short hair", s => s.loft([[-.055, 0, .66, .03, .05], [-.03, 0, .7, .078, .079], [-.022, 0, .755, .087, .083], [-.012, 0, .8, .1, .083], [-.008, 0, .845, .088, .07], [-.008, 0, .872, .045, .036], [-.008, 0, .878, .001, .001]], "paint", 16));
+shape("long hair", s => s.loft([[-.075, 0, .5, .02, .05], [-.068, 0, .53, .042, .082], [-.058, 0, .62, .054, .088], [-.038, 0, .7, .072, .088], [-.02, 0, .77, .092, .088], [-.01, 0, .83, .094, .076], [-.008, 0, .872, .05, .04], [-.008, 0, .88, .001, .001]], "paint", 16));
+shape("hat", s => s.loft([[-.004, 0, .765, .1, .082], [-.004, 0, .77, .108, .09], [-.004, 0, .8, .107, .089], [-.006, 0, .85, .092, .076], [-.01, 0, .89, .05, .042], [-.01, 0, .9, .001, .001]], "paint", 16));
+shape("bag", s => s.loft([[-.17, 0, .06, .02, .06], [-.172, 0, .075, .07, .125], [-.178, 0, .2, .085, .135], [-.17, 0, .36, .07, .125], [-.155, 0, .44, .035, .08], [-.15, 0, .45, .001, .001]], "paint"));
+shape("upper arm", s => s.loft([[0, 0, -UPPER - .035, .001, .001], [0, 0, -UPPER - .025, .032, .032], [0, 0, -UPPER, .041, .041], [0, 0, -.14, .046, .046], [0, 0, -.03, .053, .048], [0, 0, .015, .044, .038], [0, 0, .042, .02, .018], [0, 0, .047, .001, .001]], "paint", 10));
+shape("forearm", s => s.loft([[0, 0, -FORE, .02, .02], [0, 0, -FORE + .003, .031, .031], [0, 0, -.12, .037, .036], [0, 0, 0, .041, .041], [0, 0, .035, .02, .02], [0, 0, .04, .001, .001]], "paint", 10));
+shape("hand", s => { s.loft([[.012, 0, -FORE - .165, .001, .001], [.012, 0, -FORE - .155, .02, .01], [.006, 0, -FORE - .08, .036, .016], [0, 0, -FORE - .03, .027, .018], [0, 0, -FORE + .01, .022, .02]], "paint", 8); s.ball(.036, 0, -FORE - .065, .011, .011, .036, "paint", 6); });
+shape("thigh", s => s.loft([[0, 0, -THIGH - .045, .001, .001], [0, 0, -THIGH - .03, .042, .042], [0, 0, -THIGH, .058, .056], [-.004, 0, -.25, .068, .066], [0, 0, -.06, .076, .078], [0, 0, .02, .07, .07], [0, 0, .06, .03, .03]], "paint", 12));
+shape("shin", s => {                                // with its shoe
+  s.loft([[-.005, 0, -SHIN + .07, .04, .04], [-.005, 0, -SHIN + .075, .053, .05], [-.012, 0, -.2, .056, .053], [-.006, 0, -.08, .058, .054], [0, 0, 0, .056, .054], [0, 0, .035, .03, .03]], "paint", 12);
+  s.loft([[.055, 0, -SHIN, .128, .04], [.055, 0, -SHIN + .004, .137, .047], [.055, 0, -SHIN + .025, .138, .048], [.05, 0, -SHIN + .05, .118, .043], [.02, 0, -SHIN + .078, .074, .04], [-.005, 0, -SHIN + .1, .045, .038]], "#24262b", 14);
+});
+const COATS = ["#2d3a4f", "#7a2e33", "#c9c4b8", "#3e5a48", "#23262b", "#b98a3c", "#5b7ea3", "#6d5a4a", "#8c8f94", "#a5483a", "#e2e0da", "#4a3f5c"].map(hex);
+const SKIN = ["#e3b597", "#c98f6b", "#8a5a3c", "#efc7aa", "#5f3d2a", "#d9a582"].map(hex), HAIR = ["#2b1d14", "#5a3d26", "#17130f", "#9a7446", "#8d8a86", "#3d2a1c"].map(hex), LEGS = ["#2b3340", "#3c4a63", "#23252a", "#6b6255", "#4a4f57"].map(hex), HATS = ["#7b2f36", "#2f4a5e", "#3b3d42"].map(hex);
+function person(q, put) {                           // put(part, place, turn, roll, pitch, size, colour) for each part of someone walking or waiting
+  const pick = (k, m) => (Math.imul(q.n + 11, 2654435761) >>> 0) / (k * 7 + 1) % m | 0, size = .93 + pick(1, 12) * .011, long = pick(2, 3) === 0, w = q.go, A = .38 * w, ca = Math.cos(q.a), sa = Math.sin(q.a);
+  const coat = COATS[pick(10, COATS.length)], skin = SKIN[pick(3, SKIN.length)], legs = LEGS[pick(4, LEGS.length)], hair = HAIR[pick(5, HAIR.length)], head = long ? 1 : pick(6, 4);
+  // a leg swings forward, then goes back steadily while its foot is on the ground
+  const leg = [1, -1].map(s => { const f = q.step + (s > 0 ? 0 : Math.PI), g = mod(f + HALF, 2 * Math.PI), hip = A * (g < Math.PI ? -Math.cos(g) : 3 - 2 * g / Math.PI) + .05 * w, bend = .03 + w * (.07 + .85 * Math.max(0, Math.cos(f)) ** 1.6); return {s, hip, shin: hip - bend}; });
+  // the hips are as high as the foot on the ground lets them be
+  const low = ({hip, shin}) => THIGH * Math.cos(hip) + Math.max(...[-.075, .185].map(x => SHIN * Math.cos(shin) - x * Math.sin(shin))), up = Math.max(...leg.map(low));
+  const at = (x, y, z) => [q.p[0] + (x * ca - y * sa) * size, q.p[1] + (x * sa + y * ca) * size, (up + z) * size];
+  for (const {s, hip, shin} of leg) { put("thigh", at(0, s * .082, 0), q.a, 0, hip, size, legs); put("shin", at(THIGH * Math.sin(hip), s * .082, -THIGH * Math.cos(hip)), q.a, 0, shin, size, legs); }
+  const sway = -.09 * w * Math.sin(q.step), o = at(0, 0, 0); put("hips", o, q.a, 0, 0, size, legs); put(long ? "coat" : "jacket", o, q.a + sway, 0, -.03 * w, size, coat);
+  put("head", o, q.a, 0, -.02 * w, size, skin); put(head === 1 ? "long hair" : head === 2 ? "hat" : "short hair", o, q.a, 0, -.02 * w, size, head === 2 ? HATS[pick(7, HATS.length)] : hair); if (pick(8, 4) === 0) put("bag", o, q.a + sway, 0, -.03 * w, size, HATS[pick(9, HATS.length)]);
+  for (const {s, hip} of leg) {
+    const arm = -.85 * hip + .03, fore = arm + .16 + w * (.18 + .25 * Math.max(0, arm)), r = s * .09, x = -SHOULDER[1] * s * Math.sin(sway), y = SHOULDER[1] * s, z = SHOULDER[0];
+    put("upper arm", at(x, y, z), q.a, r, arm, size, coat);
+    const e = at(x + UPPER * Math.cos(r) * Math.sin(arm), y + UPPER * Math.sin(r), z - UPPER * Math.cos(r) * Math.cos(arm)); put("forearm", e, q.a, r * .4, fore, size, coat); put("hand", e, q.a, r * .4, fore, size, skin);
+  }
+}
+const ring = (n, f) => Array.from({length: n}, (_, i) => f(i * 2 * Math.PI / n));
+shape("ring", s => { for (let i = 0; i < 32; i++) { const p = (k, r) => [0, r * Math.cos(k * Math.PI / 16), r * Math.sin(k * Math.PI / 16)]; s.poly([p(i, 1), p(i + 1, 1), p(i + 1, .86), p(i, .86)], [1, 1, 1], [1, 0, 0]); } });
+shape("disc", s => s.poly(ring(20, a => [0, Math.cos(a), Math.sin(a)]), [1, 1, 1], [1, 0, 0]));
+shape("arrow", s => { const n = [1, 0, 0], q = ps => s.poly(ps.map(([y, z]) => [0, y, z]), [1, 1, 1], n); q([[-.75, -.16], [.05, -.16], [.05, .16], [-.75, .16]]); q([[.0, -.62], [.85, 0], [0, .62]]); });   // points to the right of someone looking at it
+shape("man", s => { const n = [1, 0, 0], q = ps => s.poly(ps.map(([y, z]) => [0, y, z]), [1, 1, 1], n); q(ring(10, a => [.17 * Math.cos(a), .68 + .17 * Math.sin(a)])); q([[-.27, .45], [-.27, -.1], [.27, -.1], [.27, .45]]); q([[-.24, -.1], [-.24, -.9], [-.04, -.9], [-.04, -.1]]); q([[.04, -.1], [.04, -.9], [.24, -.9], [.24, -.1]]); });
+// what does not move
+const S = new Shape();
+function put(p, a, fn) { const t = new Shape(); fn(t); const c = Math.cos(a), s = Math.sin(a), v = t.v; for (let i = 0; i < v.length; i += 10) S.v.push(p[0] + v[i] * c - v[i + 1] * s, p[1] + v[i] * s + v[i + 1] * c, v[i + 2], v[i + 3] * c - v[i + 4] * s, v[i + 3] * s + v[i + 4] * c, v[i + 5], v[i + 6], v[i + 7], v[i + 8], v[i + 9]); }
+for (const k of D.kerbs) for (let i = 1; i < k.length; i++) { const a = k[i - 1], b = k[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .001) put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => s.box(0, L, -.065, .065, 0, .1, "#c9c7c0")); }
+const top_ = new Map(D.poles.map(p => [p + "", 0]));
+for (const h of D.heads) if (h.on) top_.set(h.on + "", Math.max(top_.get(h.on + "") || 0, h.k === "std" ? h.z + .75 : h.k === "near" ? 1.4 : h.z + .4));
+for (const [a] of D.arms) for (const p of D.poles) if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 1) top_.set(p + "", 0);
+for (const p of D.poles) S.post(p[0], p[1], 0, top_.get(p + "") || 3.6, .057, "#8f969d");
+for (const [a, b, z] of D.arms) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); S.post(a[0], a[1], 0, z + .3, .12, "#8f969d", 12, .09); put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => s.box(0, L, -.06, .06, z + .1, z + .24, "#8f969d")); }
+for (const [p, a] of D.cabs) put(p, a, s => { s.box(-.36, .36, -.19, .19, 0, 1.3, "#5d6a5c"); s.box(-.39, .39, -.22, .22, 1.3, 1.36, "#4c584b"); });
+for (const s of D.signs || []) {                    // signs: the posts here, their faces below
+  const [j, y, m] = s.f[s.f.length - 1], top = y + D.faces[j].b[3] * m;
+  if (s.kind === "bollard") { const [i, z, k] = s.f[0], w = D.faces[i].b[2] * k + .02; put(s.p, s.a, q => { q.box(-.16, .03, -w, w, 0, .12, "#2a2d30"); q.box(-.14, .02, -w, w, .12, top + .06, "#e9e6da"); }); }
+  for (const o of s.post) S.post(s.p[0] - Math.sin(s.a) * o, s.p[1] + Math.cos(s.a) * o, 0, top - .05, .038, "#8f969d");
+}
+const lit = [];                                     // every lamp: where, which way, how big, what shape, and when it is on
+const GREEN = [.16, 1, .5], AMBER = [1, .68, .08], RED = [1, .16, .1];
+for (const h of D.heads) {
+  const out = h.on ? .2 : .1, at = [h.p[0] + Math.cos(h.a) * out, h.p[1] + Math.sin(h.a) * out], z = h.z;
+  const lamp = (y, z, r, shape, col, when, turn) => lit.push({p: [at[0] - Math.sin(h.a) * y + Math.cos(h.a) * .135, at[1] + Math.cos(h.a) * y + Math.sin(h.a) * .135, z], a: h.a, r, shape, col, when, turn: turn || 0, h});
+  // y plus is to the right of someone looking at it
+  put(at, h.a, s => {
+    const hood = (y, z, r) => { for (let i = 0; i < 8; i++) { const p = j => [Math.cos(j * Math.PI / 8 - .0) * r * 1.12, Math.sin(j * Math.PI / 8) * r * 1.12], [a, b] = [p(i), p(i + 1)], q = [[.12, y + a[0], z + a[1]], [.12, y + b[0], z + b[1]], [.32, y + b[0], z + b[1]], [.32, y + a[0], z + a[1]]]; s.poly(q, "#15171a"); s.poly(q.slice().reverse(), "#15171a"); } };
+    for (const [y, up] of h.plates || []) {         // the board and its white border go round the box signs too
+      const [a, b] = y > 0 ? [y - .2, y + .17] : [y - .17, y + .2], [c, d] = up < 0 ? [-.58, up + .17] : [up - .2, up + .17];
+      s.box(-.03, 0, a - .05, b + .05, z + c - .05, z + d + .05, "#f2f2ee"); s.box(-.035, .01, a, b, z + c, z + d, "#121416");
+    }
+    if (h.k === "std") {
+      const side = h.x === "right" ? 1 : h.x === "left" ? -1 : 0, y0 = Math.min(-.3, side * .3 - .3), y1 = Math.max(.3, side * .3 + .3);
+      s.box(-.03, 0, -.33, .33, z - .63, z + .63, "#f2f2ee"); s.box(-.035, .01, -.28, .28, z - .58, z + .58, "#121416"); s.box(0, .12, -.15, .15, z - .46, z + .46, "#1a1d20");
+      if (side) { s.box(-.03, 0, side > 0 ? .3 : -.63, side > 0 ? .63 : -.3, z - .63, z - .1, "#f2f2ee"); s.box(-.035, .01, side > 0 ? .25 : -.58, side > 0 ? .58 : -.25, z - .58, z - .15, "#121416"); s.box(0, .12, side * .31 - .15, side * .31 + .15, z - .46, z - .16, "#1a1d20"); hood(side * .31, z - .3, .1); }
+      for (const d of [.3, 0, -.3]) hood(0, z + d, .1);
+      lamp(0, z + .3, .1, "disc", RED, l => l === "R" || l === "RA"); lamp(0, z, .1, "disc", AMBER, l => l === "A" || l === "RA");
+      lamp(0, z - .3, .1, h.g === "full" ? "disc" : "arrow", GREEN, l => l === "G", {left: Math.PI, right: 0, ahead: HALF}[h.g]);
+      if (side) { lamp(side * .31, z - .3, .1, "arrow", GREEN, 0, side > 0 ? 0 : Math.PI); lit[lit.length - 1].arrow = true; }
+    } else if (h.k === "cycle") { s.box(0, .12, -.08, .08, z - .22, z + .22, "#1a1d20"); lamp(0, z + .14, .05, "disc", RED, l => l === "R" || l === "RA"); lamp(0, z, .05, "disc", AMBER, l => l === "A" || l === "RA"); lamp(0, z - .14, .05, "disc", GREEN, l => l === "G"); }
+    else { const n = h.k === "near", r = n ? .045 : .11, g = n ? .06 : .15; s.box(0, .12, n ? -.09 : -.16, n ? .09 : .16, z - g * 2.1, z + g * 2.1, n ? "#e3c21a" : "#1a1d20"); if (n) s.box(.11, .125, -.07, .07, z - .12, z + .12, "#121416"); lamp(0, z + g, r, "man", RED, l => l && l !== "G"); lamp(0, z - g, r, "man", GREEN, l => l === "G"); }
+  });
+}
+shapes.still = S;
+
+// ---- drawing ----
+const SOURCE = document.documentElement.outerHTML;    // the page as it came, before anything here changes it
+const cv = $("gl"), gl = cv.getContext("webgl", {antialias: true, alpha: false});
+if (!gl) { $("name").textContent = "This browser cannot show 3D"; document.querySelector("#pick p").textContent = "Turn on hardware acceleration (WebGL) in its settings, or open this file in another browser."; $("two").hidden = true; throw Error("no WebGL"); }
+const VS = `attribute vec3 p;attribute vec3 n;attribute vec4 c;uniform mat4 V;uniform vec4 at;uniform vec3 turn;uniform float big;uniform vec3 paint;uniform vec3 eye;varying vec3 N;varying vec3 C;varying vec3 W;varying vec2 P;varying float G;
+void main(){vec3 q=p*big;float cr=cos(turn.y),sr=sin(turn.y);q=vec3(q.x,q.y*cr-q.z*sr,q.y*sr+q.z*cr);float cp=cos(turn.z),sp=sin(turn.z);q=vec3(q.x*cp-q.z*sp,q.y,q.x*sp+q.z*cp);
+float ca=cos(turn.x),sa=sin(turn.x);q=vec3(q.x*ca-q.y*sa,q.x*sa+q.y*ca,q.z)+at.xyz;vec3 m=vec3(n.x,n.y*cr-n.z*sr,n.y*sr+n.z*cr);m=vec3(m.x*cp-m.z*sp,m.y,m.x*sp+m.z*cp);N=vec3(m.x*ca-m.y*sa,m.x*sa+m.y*ca,m.z);C=mix(c.rgb,paint*c.rgb,max(step(.7,c.a),at.w));G=c.a;W=q-eye;P=p.yz;gl_Position=V*vec4(q,1.);}`;
+// a colour's fourth number: 1 painted as asked, .8 the same but shiny, .4 glass
+const FS = `precision highp float;varying vec3 N;varying vec3 C;varying vec3 W;varying vec2 P;varying float G;uniform float mode;uniform float a;
+void main(){vec3 sky=vec3(.78,.85,.91);if(mode>1.5){float r=length(P);gl_FragColor=vec4(C,a*pow(max(1.-r,0.),2.));return;}
+float s=mode>.5?1.:.62+.42*max(dot(normalize(N),normalize(vec3(-.35,-.5,.8))),0.);vec3 col=C*s;
+if(mode<.5&&G>.3&&G<.9){vec3 n=normalize(N),v=normalize(W);if(dot(n,v)>0.)n=-n;vec3 r=reflect(v,n);float f=pow(1.+dot(v,n),4.),up=smoothstep(-.05,.12,r.z);
+vec3 around=mix(vec3(.24,.25,.26),mix(vec3(.86,.91,.95),vec3(.5,.66,.84),clamp(r.z*1.3,0.,1.)),up);float glass=step(G,.6);
+col=mix(col,around,mix(.05+.4*f,.2+.6*f,glass))+vec3(.5)*pow(max(dot(r,normalize(vec3(-.35,-.5,.8))),0.),70.);}
+gl_FragColor=vec4(mix(col,sky,mode>.5?0.:1.-exp(-dot(W,W)/400000.)),a);}`;
+const pr = gl.createProgram();
+for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(pr, h); }
+["p", "n", "c"].forEach((n, i) => gl.bindAttribLocation(pr, i, n)); gl.linkProgram(pr); gl.useProgram(pr);
+const U = {}; for (const n of ["V", "at", "turn", "big", "paint", "eye", "mode", "a"]) U[n] = gl.getUniformLocation(pr, n);
+function load(v) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); return {b, n: v.length / 10}; }
+const mesh = {}; for (const k in shapes) mesh[k] = load(shapes[k].v);
+const flat = [];                                    // the ground: laid down in order, with nothing under it
+{ const g = new Shape(), R = Math.max(D.size * 3, 1500); g.poly([[-R, -R, 0], [R, -R, 0], [R, R, 0], [-R, R, 0]], D.grass); flat.push(load(g.v)); }
+for (const [c, b64] of D.ground) {
+  const raw = atob(b64), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+  const xy = new Float32Array(u8.buffer), k = hex(c), v = new Float32Array(xy.length * 5);
+  for (let i = 0, o = 0; i < xy.length; i += 2, o += 10) { v[o] = xy[i]; v[o + 1] = xy[i + 1]; v[o + 5] = 1; v[o + 6] = k[0]; v[o + 7] = k[1]; v[o + 8] = k[2]; }
+  flat.push(load(v));
+}
+{ const g = new Shape(); g.poly(ring(28, a => [Math.cos(a), Math.sin(a), 0]), [0, 0, 0], [0, 0, 1]); mesh.shade = load(g.v); }
+// ---- the faces of signs: each drawn once on a canvas, and shown on both sides of its plate, plain grey behind ----
+function sign(g, f, W, H) {                         // paint a face to fill W by H
+  const [x0, y0, x1, y1] = f.b, kx = W / (x1 - x0), ky = H / (y1 - y0), thin = (x1 - x0 + y1 - y0) / 260;
+  g.setTransform(kx, 0, 0, -ky, -x0 * kx, y1 * ky); g.lineJoin = "round";
+  const path = (ls, close) => { g.beginPath(); for (const l of ls) { g.moveTo(l[0], l[1]); for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]); if (close) g.closePath(); } };
+  for (const o of f.o) {
+    if (o[0] === "f") { g.fillStyle = o[1]; path(o[2], true); g.fill("evenodd"); }
+    else if (o[0] === "l") { g.strokeStyle = o[1]; g.lineWidth = Math.max(o[2], thin); path(o[3]); g.stroke(); }
+    else { const [, c, x, y, h, s, ax, up, a, bold] = o; g.save(); g.translate(x, y); g.rotate(a); g.scale(h / 71.6, -h / 71.6); g.fillStyle = c; g.font = `${bold ? "700" : "400"} 100px Arial,"Liberation Sans",Helvetica,sans-serif`; g.textAlign = ["left", "center", "right"][ax]; g.textBaseline = "alphabetic"; g.fillText(s, 0, [0, -21, 35.8, 71.6][up]); g.restore(); }
+  }
+}
+const pr2 = gl.createProgram();
+for (const [t, s] of [[gl.VERTEX_SHADER, `attribute vec3 p;attribute vec4 u;uniform mat4 V;uniform vec3 eye;varying vec2 T;varying float F;varying vec3 W;void main(){W=p-eye;T=u.xy;F=-dot(W.xy,u.zw);gl_Position=V*vec4(p,1.);}`],
+  [gl.FRAGMENT_SHADER, `precision highp float;varying vec2 T;varying float F;varying vec3 W;uniform sampler2D pic;void main(){vec4 c=texture2D(pic,T);if(c.a<.04)discard;vec3 k=F>0.?c.rgb*.97:vec3(.5,.53,.55)*c.a;gl_FragColor=vec4(mix(k,vec3(.78,.85,.91)*c.a,1.-exp(-dot(W,W)/400000.)),c.a);}`]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(pr2, h); }
+gl.bindAttribLocation(pr2, 0, "p"); gl.bindAttribLocation(pr2, 1, "u"); gl.linkProgram(pr2);
+const U2 = {V: gl.getUniformLocation(pr2, "V"), eye: gl.getUniformLocation(pr2, "eye")}, plates = [];
+{ const by = new Map(), sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+  for (const s of D.signs || []) for (const [i, z, k] of s.f) {
+    const [x0, y0, x1, y1] = D.faces[i].b, v = by.get(i) || by.set(i, []).get(i), c = Math.cos(s.a), n = Math.sin(s.a), at = (x, y) => [s.p[0] + c * .06 - n * x * k, s.p[1] + n * .06 + c * x * k, z + y * k, (x - x0) / (x1 - x0), 1 - (y - y0) / (y1 - y0), c, n];
+    v.size = Math.max(v.size || 0, (x1 - x0) * k, (y1 - y0) * k); const [p, q, r, o] = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)]; v.push(...p, ...q, ...r, ...p, ...r, ...o);
+  }
+  for (const [i, v] of by) {
+    const f = D.faces[i], long = v.size > 1.6 ? 1024 : 512, w = f.b[2] - f.b[0], h = f.b[3] - f.b[1], near2 = x => Math.max(64, 2 ** Math.round(Math.log2(x)));
+    const c = document.createElement("canvas"); c.width = near2(long * Math.min(1, w / h)); c.height = near2(long * Math.min(1, h / w)); sign(c.getContext("2d"), f, c.width, c.height);
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); plates.push({t, b, n: v.length / 7});
+  }
+}
+function showSigns(V, eye) {
+  if (!plates.length) return;
+  gl.useProgram(pr2); gl.uniformMatrix4fv(U2.V, false, V); gl.uniform3fv(U2.eye, eye); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disableVertexAttribArray(2);
+  for (const m of plates) { gl.bindTexture(gl.TEXTURE_2D, m.t); gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+  gl.enableVertexAttribArray(2); gl.disable(gl.BLEND); gl.useProgram(pr); held = null;
+}
+let held = null, fence = null;
+function buildWalls() {                             // what can hide a signal, as high as it is taken to be
+  const g = new Shape(); if (fence) gl.deleteBuffer(fence.b);
+  for (const [a, b, w] of segs) if (w.col && (houses.on || !HOUSE.test(w.name))) g.poly([[...a, 0], [...b, 0], [...b, w.high], [...a, w.high]], w.col);
+  fence = load(g.v); held = null;
+}
+buildWalls();
+function draw(m, x = 0, y = 0, z = 0, a = 0, roll = 0, big = 1, paint = null, flat_ = 0, pitch = 0) {
+  if (held !== m) { gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24); held = m; }
+  gl.uniform4f(U.at, x, y, z, flat_); gl.uniform3f(U.turn, a, roll, pitch); gl.uniform1f(U.big, big); if (paint) gl.uniform3fv(U.paint, paint); gl.drawArrays(gl.TRIANGLES, 0, m.n);
+}
+[0, 1, 2].forEach(i => gl.enableVertexAttribArray(i));
+function camera(eye, yaw, pitch, fov) {             // looking along yaw, z up
+  const w = cv.width, h = cv.height, near = .15, farz = 4000, asp = w / h, f = 1 / Math.tan(fov / 2) * Math.min(1, Math.max(asp, .6)), cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const F = [cy * cp, sy * cp, sp], R = [sy, -cy, 0], T = [-cy * sp, -sy * sp, cp], d = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = (farz + near) / (near - farz), m = 2 * farz * near / (near - farz);
+  const X = f / asp; return new Float32Array([R[0] * X, T[0] * f, -F[0] * k, F[0], R[1] * X, T[1] * f, -F[1] * k, F[1], R[2] * X, T[2] * f, -F[2] * k, F[2], -d(R, eye) * X, -d(T, eye) * f, d(F, eye) * k + m, -d(F, eye)]);
+}
+
+// ---- the drive ----
+const st = {me: null, t: 0, play: false, speed: 1, view: "driver", yaw: 0, pitch: 0, up: .5, far: 60, from: null, to: null, V: null, frames: 0};
+function frame() {
+  const t = st.t, r = Math.min(devicePixelRatio || 1, 2), w = st.film ? st.film.w : Math.round(cv.clientWidth * r), h = st.film ? st.film.h : Math.round(cv.clientHeight * r);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  let eye, yaw, pitch, fov = 60 * Math.PI / 180, me = st.me && eyeOf(st.me, t);
+  const mid = me ? me.front : [0, 0], dir = me ? me.a : HALF;
+  if (me && st.view === "driver") { eye = me.p; yaw = me.a + st.yaw; pitch = clamp(-.02 + st.pitch, -1.2, 1.2); }
+  else if (me && st.view === "behind") { yaw = dir + st.yaw; pitch = clamp(-.2 + st.pitch, -1.4, -.03); const b = 5 + KIND[st.me.kind][0] * 1.1; eye = [mid[0] - Math.cos(yaw) * Math.cos(pitch) * b * 1.2, mid[1] - Math.sin(yaw) * Math.cos(pitch) * b * 1.2, 1.6 - Math.sin(pitch) * b * 1.3]; }
+  else { yaw = (st.north ?? (st.north = dir)) + st.yaw; pitch = -clamp(st.up, .12, 1.5); eye = [mid[0] - Math.cos(yaw) * Math.cos(pitch) * st.far, mid[1] - Math.sin(yaw) * Math.cos(pitch) * st.far, 1 - Math.sin(pitch) * st.far]; }
+  held = null; gl.viewport(0, 0, w, h); gl.clearColor(.78, .85, .91, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const V = camera(eye, yaw, pitch, fov); gl.uniformMatrix4fv(U.V, false, V); gl.uniform3fv(U.eye, eye); gl.uniform1f(U.mode, 0); gl.uniform1f(U.a, 1); gl.uniform3f(U.paint, 1, 1, 1);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+  for (const m of flat) draw(m);
+  const seen = []; for (const c of cars) if (t >= c.born && t <= over(c)) { const v = vehicleAt(c, t); if (v) seen.push([c, v]); }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.a, .3);
+  const folk = [...walkers(t)];
+  { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], 0, q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
+  gl.uniform1f(U.a, 1); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+  draw(mesh.still); draw(fence);
+  for (const [c, v] of seen) {
+    const mine = c === st.me && st.view === "driver";
+    if (mine) { if (c.kind === "car") { const [x, y, a] = v.b[0][1]; draw(mesh.bonnet, x, y, 0, a, 0, 1, c.paint); } continue; }
+    for (const [b, [x, y, a]] of v.b) {
+      const k = model(c, b), V = VEH[k], cs = Math.cos(a), sn = Math.sin(a);
+      draw(mesh[k], x, y, 0, a, 0, 1, b === "trailer" ? CURTAIN[c.n % CURTAIN.length] : c.paint);
+      if (Math.hypot(x - eye[0], y - eye[1]) < 250) for (const [f, l, out] of V.wheels) draw(mesh[k + " wheel"], x + cs * f - sn * l, y + sn * f + cs * l, V.r, out > 0 ? a : a + Math.PI, 0, 1, null, 0, -out * (v.x / V.r % (2 * Math.PI)));
+      if (mesh[k + " tail"]) { gl.uniform1f(U.mode, 1); draw(mesh[k + " tail"], x, y, 0, a, 0, 1, v.slow ? [1, .14, .1] : [.5, .04, .04], 1); gl.uniform1f(U.mode, 0); }
+    }
+  }
+  for (const q of folk) person(q, (part, p, a, roll, pitch, size, col) => draw(mesh[part], ...p, a, roll, size, col, 0, pitch));
+  gl.uniform1f(U.mode, 1); const glow = [];
+  for (const l of lit) {
+    const s = light(l.h.j, l.arrow ? l.h.ar : l.h.ph, t), on = l.arrow ? s === "G" : !!l.when(s);
+    if ((eye[0] - l.p[0]) * Math.cos(l.a) + (eye[1] - l.p[1]) * Math.sin(l.a) < 0) continue;
+    if (l.shape !== "disc") draw(mesh.disc, l.p[0] - Math.cos(l.a) * .01, l.p[1] - Math.sin(l.a) * .01, l.p[2], l.a, 0, l.r, [.06, .065, .07], 1);
+    draw(mesh[l.shape], ...l.p, l.a, l.turn, l.r, on ? l.col : l.col.map(v => v * .16 + .03), 1); if (on) glow.push(l);
+  }
+  showSigns(V, eye);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.uniform1f(U.mode, 2); gl.uniform1f(U.a, .75);
+  for (const l of glow) { const d = Math.hypot(eye[0] - l.p[0], eye[1] - l.p[1]); draw(mesh.disc, l.p[0] + Math.cos(l.a) * .2, l.p[1] + Math.sin(l.a) * .2, l.p[2], l.a, 0, l.r * (1.9 + Math.min(d / 45, 3)), l.col, 1); }
+  gl.depthMask(true); gl.uniform1f(U.mode, 1); gl.uniform1f(U.a, 1);
+  if (me && st.checks) {                            // a ring round each head, seen through whatever hides it
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    for (const q of now = sees(st.me, t)) { const l = q.h.p, d = Math.hypot(eye[0] - l[0], eye[1] - l[1]); draw(mesh.ring, l[0], l[1], q.h.z, Math.atan2(eye[1] - l[1], eye[0] - l[0]), 0, .8 + d / 70, hex(STATE[q.state][0]), 1); }
+  }
+  gl.uniform1f(U.mode, 0); st.frames++;
+  if (me) hud(me);
+}
+let shadeBox = null;
+const CURTAIN = [D.trailer, "#f2f4f6", "#c8a24a", "#9fb4c8", D.trailer].map(hex);
+function boxShade() { const o = {}; for (const [k, L, w] of [["car", 4.4, .9], ["van", 5.6, 1], ["bus", 12, 1.28], ["cab", 5.8, 1.2], ["trailer", 13.5, 1.28]]) { const g = new Shape(); for (const e of [0, .12, .24]) g.poly([[.1 + e, -w - e, 0], [.1 + e, w + e, 0], [-L - e, w + e, 0], [-L - e, -w - e, 0]], [0, 0, 0], [0, 0, 1]); o[k] = load(g.v); } const g = new Shape(); for (const r of [.15, .2, .25]) g.poly(ring(16, a => [r * Math.cos(a), r * .85 * Math.sin(a), 0]), [0, 0, 0], [0, 0, 1]); o.man = load(g.v); return o; }
+function hud(me) {
+  $("mph").textContent = Math.round(Math.max(me.v.v, 0) * 2.23694);
+  $("stage").textContent = D.J.map((J, i) => { const k = mod(st.t, J.C); let on = ""; for (const s of J.stages || []) { if (mod(k - s[0], J.C) < s[1]) on = s[2]; } return `J${J.no} ${on ? "stage " + on : Object.keys(J.on).length ? "changing" : "no signals"}`; }).slice(0, 4).join("   ");
+  if (st.checks) { const h = now.map(q => `<div><i style="background:${STATE[q.state][0]}"></i>${esc(q.name)} ${esc(q.h.ph)}: ${STATE[q.state][1]}${esc(q.by)}</div>`).join("") || "<div>Past the signals</div>"; if ($("seen").innerHTML !== h && st.said !== h) { st.said = h; $("seen").innerHTML = h; } }
+  const a = st.me.start, b = Math.min(over(st.me), D.T); if (document.activeElement !== $("seek") || st.play) $("seek").value = 1000 * (st.t - a) / Math.max(b - a, .1);
+}
+// ---- the checks ----
+const STATE = {seen: ["#3cdc64", "seen"], traffic: ["#ff9f2e", "hidden by "], wall: ["#ff4f3d", "hidden by "], side: ["#7d8792", "out of view to the side"]};
+let now = [], line = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function along() {                                  // the whole of this drive, a quarter of a second at a time
+  const c = st.me, a = c.start, b = Math.min(over(c), D.T), step = Math.max(.25, (b - a) / 1600), rows = new Map();
+  for (let t = a, i = 0; t <= b; t += step, i++) for (const q of sees(c, t)) { const k = D.heads.indexOf(q.h); if (!rows.has(k)) rows.set(k, {name: q.name, h: q.h, got: []}); rows.get(k).got[i] = q.state; }
+  line = {c, eye: RISE[c.kind][2], n: Math.ceil((b - a) / step), step, rows: [...rows.values()]};
+}
+function strip() {
+  const c = $("strip"), r = devicePixelRatio || 1, W = c.clientWidth, h = 7, H = Math.max(line.rows.length, 1) * h; c.style.height = H + "px"; c.width = W * r; c.height = H * r;
+  const g = c.getContext("2d"); g.scale(r, r);
+  line.rows.forEach((q, y) => { for (let i = 0; i < line.n; i++) { const s = q.got[i]; g.fillStyle = s ? STATE[s][0] : "#39404b"; g.fillRect(8 + (W - 16) * i / line.n, y * h, (W - 16) / line.n + .6, h - 2); } });
+}
+const set = {mph: KEPT ? KEPT.mph : 30, kind: "car"};
+function panel() {
+  const here = st.me ? st.me.r.w[0] : 0, order = D.ways.map((_, i) => i).sort((a, b) => (D.ways[b].arm === D.ways[here]?.arm) - (D.ways[a].arm === D.ways[here]?.arm) || a - b), p = $("checks"), top = p.scrollTop;
+  let h = `<header><h1>Can the signals be seen?</h1><button id="cprint">Print</button><button id="cshut">Close</button></header><small>${esc(D.title)}, ${esc(D.date)}. Against the Traffic Signs Manual, chapter 6.</small>
+<label><span>85th percentile speed</span><select id="cmph">${NEED.map(n => `<option value="${n[0]}"${n[0] === set.mph ? " selected" : ""}>${n[0]} mph</option>`).join("")}</select></label>
+<label><span>Driver of</span><select id="ckind">${Object.keys(RISE).map(k => `<option value="${k}"${k === set.kind ? " selected" : ""}>${KINDNAME[k]}</option>`).join("")}</select></label>
+<label><span>Their eye is this high (m)</span><input id="ceye" type="number" min="0.8" max="3" step="0.05" value="${RISE[set.kind][2]}"></label>`;
+  h += `<h2>What can block the view</h2>` + (walls.length ? walls.map((w, i) => `<label><span>${esc(w.name)}, height (m)</span><input type="number" min="0" max="60" step="0.1" value="${w.high}" data-wall="${i}"></label>`).join("") + `<small>These heights are guesses: put in the real ones, or 0 to leave a layer out.${houses.any && !houses.on ? " Buildings are not being shown, but still count here." : ""}</small>` : `<small>Nothing is drawn on a layer named for a building, wall, hedge, fence or hoarding, so only traffic${boards.length ? " and signs" : ""} can hide a signal here.</small>`);
+  if (st.me) h += `<div id="live"><h2>On this drive</h2>` + (line && line.rows.length ? line.rows.map(q => { const n = k => q.got.filter(s => s === k).length * line.step, w = n("traffic"), z = n("wall"); return `<div>${esc(q.name)}, phase ${esc(q.h.ph)}: ${w || z ? [w && `hidden by traffic for ${Math.max(1, Math.round(w))} s`, z && `by something fixed for ${Math.max(1, Math.round(z))} s`].filter(Boolean).join(", ") : "never hidden"}</div>`; }).join("") : "<small>There are no signals on this movement.</small>") +
+    `<small class="key">Along the time bar: <i style="background:#3cdc64"></i> seen <i style="background:#ff9f2e"></i> hidden by traffic <i style="background:#ff4f3d"></i> hidden by something fixed <i style="background:#7d8792"></i> off to the side</small></div>`;
+  let arm = null; if (!D.ways.length) h += "<p>No lane in this model has signals.</p>";
+  for (const i of order) {
+    const w = D.ways[i], c = check(w, set.mph, set.kind);
+    h += "<section>"; if (w.arm !== arm) { h += `<h2>${esc(w.arm)}</h2>`; arm = w.arm; if (D.assumed.includes("J" + D.J[w.j].no)) h += `<small>No signals are drawn at J${D.J[w.j].no}. These are for heads put where they usually go.</small>`; }
+    h += `<h3>${esc(w.lane.startsWith("J") ? w.lane.replace(":", " lane ") : "Lane " + w.lane)}, phase ${esc(w.ph)}</h3>` + c.items.map(([ok, words, d]) => `<div class="item"><b class="${ok > 0 ? "good" : ok ? "ask" : "bad"}">${ok > 0 ? "✓" : ok ? "?" : "✗"}</b><span>${esc(words)}</span>${d != null ? `<button data-way="${i}" data-back="${d}">Show</button>` : ""}</div>`).join("") + "</section>";
+  }
+  p.innerHTML = h + `<p><small>✓ meets the manual, ✗ does not, ? needs a look. The ground is taken as level, signals are ${[...new Set(D.heads.filter(h => h.k === "std").map(h => h.z))].sort().join(" m and ") || "3"} m up to the amber, and poles, signs and trees are not counted. A head counts as hidden once its lowest light, the green, cannot be seen. Check on site.</small></p>`; p.scrollTop = top;
+  $("cshut").onclick = () => checks(false); $("cprint").onclick = () => print();
+  $("cmph").onchange = e => { set.mph = +e.target.value; panel(); }; $("ckind").onchange = e => { set.kind = e.target.value; panel(); };
+  $("ceye").onchange = e => { const v = parseFloat(e.target.value); if (v > 0) RISE[set.kind][2] = clamp(v, .8, 3); again(); };
+  for (const q of p.querySelectorAll("[data-wall]")) q.onchange = e => { const v = parseFloat(e.target.value); walls[+q.dataset.wall].high = v > 0 ? Math.min(v, 60) : 0; raise(); buildWalls(); again(); };
+  for (const q of p.querySelectorAll("[data-way]")) q.onclick = () => showAt(+q.dataset.way, +q.dataset.back);
+}
+function again() { if (st.me) { along(); strip(); } panel(); }
+function checks(on = !st.checks) { st.checks = on; for (const k of ["checks", "strip", "seen"]) $(k).hidden = !on; B.checks.classList.toggle("on", on); if (on) { if (st.me) set.kind = st.me.kind; again(); } }
+function showAt(i, d) {                             // stop where the driver's eye is d metres before that stop line
+  const has = c => c.r.stops.find(s => s.i === i), back = c => has(c).x - d + RISE[c.kind][0], ok = c => has(c) && over(c) > 0 && c.born >= 0 && c.k[0] <= back(c) + .3;
+  const c = st.me && ok(st.me) && st.me.kind === set.kind ? st.me : cars.find(c => c.kind === set.kind && ok(c)) || cars.find(ok); if (!c) { st.said = $("seen").textContent = "No vehicle in this run starts that far back."; return; }
+  if (c !== st.me) ride(c); play(false); view("driver");
+  const x = back(c); for (let k = 0; k < c.k.length; k++) if (c.k[k] >= x - .3) { const a = k ? c.k[k - 1] : c.k[k], f = k && c.k[k] > a ? clamp((x - a) / (c.k[k] - a), 0, 1) : 1; st.t = clamp(c.born + (k - 1 + f) * D.dt, Math.max(c.born, 0), over(c)); return; }
+}
+let last = 0;
+function tick(now) {
+  const d = Math.min((now - last) / 1000, .1); last = now;
+  if (st.me && $("pick").hidden && !st.film) { if (st.play) { st.t += d * st.speed; const e = Math.min(over(st.me), D.T); if (st.t >= e) { st.t = e; play(false); } } frame(); }
+  requestAnimationFrame(tick);
+}
+
+// ---- the buttons ----
+const PIC = {
+  play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="4"/>', restart: '<path d="M4 12a8 8 0 1 0 3-6.200M7 2v4h4"/>',
+  next: '<path d="M3 15v-3l2-4h7l2 4h1v3zM18 8l4 4-4 4"/><circle cx="6" cy="16" r="1.500"/><circle cx="12" cy="16" r="1.500"/>',
+  driver: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>', behind: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v3M17 16v3"/>', above: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  checks: '<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/><path d="M2 8l3 2M2 16l3-2M22 8l-3 2M22 16l-3-2"/>',
+  save: '<path d="M4 4h12l4 4v12H4zM8 4v5h7V4M7 20v-7h10v7"/>', page: '<path d="M5 2h9l5 5v15H5zM14 2v5h5M9.500 12L7.500 14.500l2 2.500M14.500 12l2 2.500-2 2.500"/>', film: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 11l7-4v10l-7-4"/>',
+  houses: '<path d="M2 21h20M4 21V9l5-4 5 4v12M14 12h6v9M8 21v-4h2v4M7.500 11.500h3M17 15v.1M17 18v.1"/>', photo: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
+  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'};
+const svg = (k, turn) => `<svg viewBox="0 0 24 24"${turn == null ? "" : ` style="transform:rotate(${turn}deg)"`}>${PIC[k] || k}</svg>`, B = {};
+function button(k, html, word, tip, fn) { const b = document.createElement("button"); b.innerHTML = html + word; b.title = tip; b.onclick = () => { fn(); b.blur(); }; $("row").append(b); B[k] = b; }
+const gap = () => $("row").append(document.createElement("i"));
+button("map", svg("map"), "Choose", "Choose another movement (M)", choose); gap();
+button("restart", svg("restart"), "Again", "Drive it again from the start (R)", () => ride(st.me)); button("play", svg("pause"), "Pause", "Play or pause (Space)", () => play());
+button("next", svg("next"), "Next", "The next vehicle that makes this movement (N)", next); gap();
+for (const s of [1, 2, 4]) button("x" + s, `<b>${s}x</b>`, "speed", s === 1 ? "True speed" : s + " times true speed", () => speed(s)); gap();
+for (const [k, w, tip] of [["driver", "Driver", "From the driver's eye (V)"], ["behind", "Behind", "From behind the vehicle (V)"], ["above", "Above", "From above: turn the wheel to go nearer (V)"]]) button(k, svg(k), w, tip, () => view(k));
+gap(); button("checks", svg("checks"), "Checks", "Check that drivers can see the signals (C)", () => checks());
+button("houses", svg("houses"), "Buildings", houses.any ? "Show or hide the buildings (B). The checks still count them" : "Nothing in this drawing is on a layer with BUILD in its name", () => build());
+B.houses.disabled = !houses.any; B.houses.classList.toggle("on", houses.any && houses.on); gap();
+button("photo", svg("photo"), "Picture", "", () => savePicture());
+button("save", svg("save"), "Save", "Save this as a web page, a video or a picture (S)", () => saving());
+function build(on = !houses.on) { if (!houses.any) return; houses.on = on; B.houses.classList.toggle("on", on); buildWalls(); if (st.checks) panel(); }
+function play(on = !st.play) { B.photo.disabled = on; B.photo.title = on ? "Pause first, then save what you see as a picture (P)" : "Save what you see as a picture (P)"; if (on && st.me && st.t >= Math.min(over(st.me), D.T) - .05) st.t = st.me.start; st.play = on; B.play.innerHTML = svg(on ? "pause" : "play") + (on ? "Pause" : "Play"); B.play.classList.toggle("on", on); }
+function speed(s) { st.speed = s; for (const k of [1, 2, 4]) B["x" + k].classList.toggle("on", k === s); }
+function view(v) { st.view = v; st.yaw = st.pitch = 0; st.north = null; for (const k of ["driver", "behind", "above"]) B[k].classList.toggle("on", k === v); }
+function mine(a = st.from, b = st.to) { return cars.filter(c => c.r.n[0] === a && c.r.n[2] === b && c.born >= 0 && Math.min(over(c), D.T) - c.start > 5).sort((p, q) => p.born - q.born); }
+function ride(c) { st.me = c; st.t = c.start; st.yaw = st.pitch = 0; st.north = null; $("pick").hidden = true; $("move").textContent = `${c.r.n[1]} to ${c.r.n[3]}, in ${KINDNAME[c.kind]}`; const m = mine(c.r.n[0], c.r.n[2]); B.next.disabled = m.length < 2; if (st.checks) { set.kind = c.kind; again(); } play(true); }
+function next() { const m = mine(st.me.r.n[0], st.me.r.n[2]); ride(m[(m.indexOf(st.me) + 1) % m.length]); }
+function choose() { play(false); saving(false); $("pick").hidden = false; plan(); }
+$("seek").oninput = e => { if (st.me) { const a = st.me.start, b = Math.min(over(st.me), D.T); st.t = a + (b - a) * e.target.value / 1000; } };
+addEventListener("keydown", e => {
+  if (st.film) { if (e.key === "Escape") st.film = null; return; }
+  if (!$("save").hidden && e.key === "Escape") return saving(false);
+  if (/^(SELECT|INPUT)$/.test(e.target.tagName) && e.target !== $("seek")) return;
+  if (!$("pick").hidden) { if (e.key === "Escape" && st.me) $("pick").hidden = true; return; }
+  const go = {" ": () => play(), r: () => ride(st.me), n: next, m: choose, c: () => checks(), b: () => build(), p: () => { if (!st.play) savePicture(); }, s: () => saving(), v: () => view({driver: "behind", behind: "above", above: "driver"}[st.view]), ArrowLeft: () => st.t = Math.max(st.t - 5, st.me.start), ArrowRight: () => st.t = Math.min(st.t + 5, over(st.me), D.T)}[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (go && !e.ctrlKey && !e.metaKey && !(e.key === " " && e.target.tagName === "BUTTON")) { e.preventDefault(); $("seek").blur(); go(); }
+});
+let drag = null;
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; };
+cv.onpointermove = e => { if (!drag) return; const x = e.clientX - drag[0], y = e.clientY - drag[1]; drag = [e.clientX, e.clientY]; if (st.view === "above") { st.yaw -= x * .005; st.up = clamp(st.up + y * .005, .12, 1.5); } else { st.yaw += x * .003 * (st.view === "driver" ? 1 : -1); st.pitch = clamp(st.pitch + y * .003 * (st.view === "driver" ? 1 : -1), -1.1, 1.1); } };
+cv.onpointerup = cv.onpointercancel = () => { drag = null; cv.style.cursor = ""; };
+cv.ondblclick = () => { st.yaw = st.pitch = 0; };
+cv.onwheel = e => { e.preventDefault(); if (st.view === "above") st.far = clamp(st.far * Math.exp(e.deltaY * .001), 15, 600); };
+
+// ---- saving it ----
+const FILM = {w: 1920, h: 1080, fps: 30, rate: 8e6};
+const fileName = s => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Drive";
+const clock = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(Math.round(s) / 60)} min ${Math.round(s) % 60} s`;
+const span = () => [st.me.start, Math.min(over(st.me), D.T)];
+function saving(on = $("save").hidden, words = "") {
+  const p = $("save"); if (st.film) return; p.hidden = !on; B.save.classList.toggle("on", on); if (!on) return;
+  play(false); const [a, b] = span();
+  p.innerHTML = `<header><h1>Save</h1><button id="sshut">Close</button></header>` +
+    `<button class="kind" id="spage">${svg("page")}<span><b>Web page (HTML)</b><small>Every movement, to drive in any web browser. Keeps the heights and speed set in Checks.</small></span></button>` +
+    `<button class="kind" id="sfilm">${svg("film")}<span><b>Video (MP4)</b><small>This drive from start to end: ${esc(B[st.view].textContent)} view, ${st.speed}x speed${st.checks ? ", with the signal checks" : ""}. ${clock((b - a) / st.speed)} long.</small></span></button>` +
+    `<button class="kind" id="sphoto">${svg("photo")}<span><b>Picture (PNG)</b><small>What you see now, without the buttons.</small></span></button>` +
+    (words ? `<p role="status">${esc(words)}</p>` : KEPT ? "" : `<p><small>This page is a temporary copy, so save it if you want to keep it.</small></p>`);
+  $("sshut").onclick = () => saving(false); $("spage").onclick = savePage; $("sfilm").onclick = saveFilm; $("sphoto").onclick = savePicture;
+}
+async function place(name, type, words) {           // where to save: a chosen file if the browser can ask, or else its downloads. null if they changed their mind
+  if (window.showSaveFilePicker) try { return await showSaveFilePicker({suggestedName: name, types: [{description: words, accept: {[type]: [name.slice(name.lastIndexOf("."))]}}]}); } catch (e) { if (e.name === "AbortError") return null; }
+  return name;
+}
+async function store(where, parts, type) {
+  const blob = new Blob(parts, {type});
+  if (typeof where !== "string") { const w = await where.createWritable(); await w.write(blob); await w.close(); return `Saved as ${where.name}.`; }
+  const a = document.createElement("a"), url = URL.createObjectURL(blob); a.href = url; a.download = where; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return `Saved as ${where}. Look in your browser's downloads.`;
+}
+function pageNow() {                                // this page as a file, with what has been set in Checks
+  const kept = {walls: walls.map(w => w.high), eyes: Object.fromEntries(Object.keys(RISE).map(k => [k, RISE[k][2]])), mph: set.mph, houses: houses.on};
+  return "<!DOCTYPE html>\n" + SOURCE.replace(/^const KEPT = .*?;/m, () => `const KEPT = ${JSON.stringify(kept)};`);
+}
+async function savePage() {
+  try { const where = await place(fileName((D.title || "Junction") + ", drive") + ".html", "text/html", "Web page"); if (where) saving(true, await store(where, [pageNow()], "text/html")); }
+  catch (e) { saving(true, "The page could not be saved: " + e.message); }
+}
+async function savePicture() {                      // the view as it is on the screen, in the window's own shape and 1920 across, with the captions
+  if (!st.me || st.film) return; play(false);
+  const c = document.createElement("canvas"), w = c.width = 1920, h = c.height = clamp(Math.round(w * cv.clientHeight / Math.max(cv.clientWidth, 1)), 700, 3840);
+  st.film = {w, h}; try { frame(); const g = c.getContext("2d", {alpha: false}); g.drawImage(cv, 0, 0); captions(g, w, h); } finally { st.film = null; } frame();
+  try {
+    const at = clock(st.t - st.me.start), where = await place(fileName(`${D.title ? D.title + ", " : ""}${st.me.r.n[1]} to ${st.me.r.n[3]}, ${st.view} view at ${at}`) + ".png", "image/png", "PNG picture"); if (!where) return;
+    const b = await new Promise(ok => c.toBlob(ok, "image/png")); if (!b) throw Error("this browser could not make it"); saving(true, await store(where, [b], "image/png"));
+  } catch (e) { saving(true, "The picture could not be saved: " + e.message); }
+}
+async function packer(cv2) {                        // the first way of packing pictures that this browser really can do
+  if (window.VideoEncoder) for (const codec of ["avc1.640028", "avc1.4d0028", "avc1.42e028", "vp09.00.40.08"]) {
+    const conf = {codec, width: FILM.w, height: FILM.h, bitrate: FILM.rate, framerate: FILM.fps, ...(codec[0] === "a" ? {avc: {format: "avc"}} : {})};
+    let got = 0, setup = codec[0] !== "a", bad = false, e = null;
+    try {
+      if (!(await VideoEncoder.isConfigSupported(conf)).supported) continue;
+      e = new VideoEncoder({output: (c, m) => { got++; if (m?.decoderConfig?.description) setup = true; }, error: () => bad = true}); e.configure(conf);
+      for (let i = 0; i < 3; i++) { const f = new VideoFrame(cv2, {timestamp: i * 1e6 / FILM.fps}); e.encode(f, {keyFrame: !i}); f.close(); }
+      await e.flush(); if (got === 3 && setup && !bad) return conf;
+    } catch (x) {} finally { if (e && e.state !== "closed") e.close(); }
+  }
+  return null;
+}
+const turnOver = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });   // unlike a timer, not slowed in a hidden tab
+function captions(g, W = FILM.w, H = FILM.h) {                              // the words of the page, drawn on the picture
+  const say = (s, x, y, size, col, bold) => { g.font = `${bold ? 700 : 400} ${size}px system-ui,"Segoe UI",sans-serif`; g.fillStyle = col; g.fillText(s, x, y); return g.measureText(s).width; };
+  const seen = st.checks ? now : [], move = $("move").textContent, stage = $("stage").textContent; g.textBaseline = "alphabetic"; g.textAlign = "left";
+  g.font = '700 23px system-ui,"Segoe UI",sans-serif'; let w = g.measureText(move).width; g.font = '400 20px system-ui,"Segoe UI",sans-serif'; w = Math.max(w, g.measureText(stage).width, ...seen.map(q => 24 + g.measureText(`${q.name} ${q.h.ph}: ${STATE[q.state][1]}${q.by}`).width));
+  g.fillStyle = "#23272ee8"; g.beginPath(); g.roundRect(22, 22, w + 48, 136 + seen.length * 28, 16); g.fill();
+  const n = say($("mph").textContent, 46, 76, 48, "#fff", true); say("mph", 56 + n, 76, 22, "#aab3bf"); say(move, 46, 110, 23, "#e8ebef", true); say(stage, 46, 140, 20, "#aab3bf");
+  seen.forEach((q, i) => { g.fillStyle = STATE[q.state][0]; g.beginPath(); g.arc(55, 163 + i * 28, 8, 0, 7); g.fill(); say(`${q.name} ${q.h.ph}: ${STATE[q.state][1]}${q.by}`, 70, 170 + i * 28, 20, "#e8ebef"); });
+  g.fillStyle = "#23272ecc"; g.fillRect(0, H - 38, W, 38); g.textAlign = "center"; const words = $("note").textContent; g.font = '400 18px system-ui,"Segoe UI",sans-serif'; say(words, W / 2, H - 13, Math.min(18, 18 * (W - 40) / g.measureText(words).width), "#d6dbe2");
+}
+async function saveFilm() {
+  const where = await place(fileName(`${D.title ? D.title + ", " : ""}${st.me.r.n[1]} to ${st.me.r.n[3]}`) + ".mp4", "video/mp4", "MP4 video"); if (!where) return;
+  const [a, b] = span(), n = Math.max(Math.floor((b - a) / st.speed * FILM.fps), 1), was = st.t, me = {w: FILM.w, h: FILM.h}, p = $("save"), cv2 = document.createElement("canvas"), pics = [];
+  let words = "", enc = null, setup = null, colour = [1, 1, 1, false], failed = null;
+  cv2.width = FILM.w; cv2.height = FILM.h; const g = cv2.getContext("2d", {alpha: false});
+  p.innerHTML = `<header><h1>Making the video</h1><button id="stop">Stop</button></header><progress id="done" max="${n}" value="0"></progress><small id="left">Starting...</small>`;
+  $("stop").onclick = () => { st.film = null; }; st.film = me; document.body.classList.add("film");
+  try {
+    const conf = await packer(cv2); if (!conf) throw Error("this browser cannot make videos. Save the web page, and open it in Chrome, Edge or Brave");
+    enc = new VideoEncoder({error: e => failed = e, output: (c, m) => {
+      const data = new Uint8Array(c.byteLength); c.copyTo(data); pics.push({data: new Blob([data]), size: data.length, key: c.type === "key", at: Math.round(c.timestamp * FILM.fps / 1e6)});
+      const d = m && m.decoderConfig; if (d && !setup) {
+        setup = d.description ? new Uint8Array(ArrayBuffer.isView(d.description) ? d.description.buffer.slice(d.description.byteOffset, d.description.byteOffset + d.description.byteLength) : d.description.slice(0)) : new Uint8Array(0);
+        const s = d.colorSpace; if (s && s.matrix) colour = [{bt709: 1, bt470bg: 5, smpte170m: 6}[s.primaries] || 1, {bt709: 1, smpte170m: 6, "iec61966-2-1": 13}[s.transfer] || 1, {rgb: 0, bt709: 1, bt470bg: 5, smpte170m: 6}[s.matrix] ?? 1, !!s.fullRange];
+      } }});
+    enc.configure(conf); const began = performance.now();
+    for (let i = 0; i < n; i++) {
+      if (st.film !== me) throw null; if (failed) throw failed;
+      st.t = a + i * st.speed / FILM.fps; frame(); g.drawImage(cv, 0, 0, FILM.w, FILM.h); captions(g);
+      const f = new VideoFrame(cv2, {timestamp: Math.round(i * 1e6 / FILM.fps), duration: Math.round(1e6 / FILM.fps)}); enc.encode(f, {keyFrame: i % (2 * FILM.fps) === 0}); f.close();
+      do await turnOver(); while (enc.encodeQueueSize > 6 && !failed && st.film === me);
+      if (i % 10 === 9) { $("done").value = i + 1; $("left").textContent = `${Math.round(100 * (i + 1) / n)}% done, about ${clock((performance.now() - began) / 1000 * (n - i - 1) / (i + 1))} left. Keep this tab open.`; }
+    }
+    $("left").textContent = "Saving..."; await enc.flush(); if (failed) throw failed;
+    words = await store(where, mp4({...FILM, codec: conf.codec, setup, colour, pics}), "video/mp4");
+  } catch (e) {
+    words = e ? "The video could not be made: " + e.message + "." : "Stopped. No video was saved.";
+    if (typeof where !== "string") try { if (!(await where.getFile()).size) await where.remove(); } catch (x) {}      // the empty file the browser made when it was named
+  }
+  if (enc && enc.state !== "closed") enc.close();
+  st.film = null; st.t = was; document.body.classList.remove("film"); saving(true, words);
+}
+
+// ---- choosing a movement ----
+const arms = new Map(), outs = new Map();
+for (const r of D.routes) { const [a, an, b, bn] = r.n; if (!arms.has(a)) arms.set(a, {id: a, name: an, p: point(r, -Math.min(r.z, 45)), q: point(r, 0)}); if (!outs.has(b)) { const L = r.at[r.at.length - 1] - r.z; outs.set(b, {id: b, name: bn, p: point(r, Math.max(L - 5, L * .8))}); } }
+const TURN = '<path d="M12 21V4M6 10l6-6 6 6"/>', turnWord = d => Math.abs(d) < 30 ? "ahead" : Math.abs(d) > 150 ? "back" : d > 0 ? "left" : "right";
+function list() {
+  const put = (box, items) => { $(box).replaceChildren(...items); };
+  const make = (html, on, fn, off) => { const b = document.createElement("button"); b.className = "arm" + (on ? " on" : ""); b.innerHTML = html; b.disabled = !!off; b.onclick = fn; return b; };
+  put("from", [...arms.values()].map(a => make(svg('<path d="M3 12h13M11 7l5 5-5 5M21 4v16"/>') + esc(a.name), st.from === a.id, () => { st.from = a.id; st.to = null; list(); plan(); })));
+  const seen = new Map(); for (const r of D.routes) if (r.n[0] === st.from && !seen.has(r.n[2])) seen.set(r.n[2], r);
+  put("to", [...seen.values()].sort((p, q) => q.n[4] - p.n[4]).map(r => { const n = mine(st.from, r.n[2]).length; return make(svg(TURN, r.n[5] > 1 ? 0 : -r.n[4]) + esc(r.n[3]) + `<small>${r.n[5] > 1 ? "through " + r.n[5] + " junctions" : turnWord(r.n[4])}, ${n ? n + (n === 1 ? " vehicle" : " vehicles") : "no vehicles"}</small>`, st.to === r.n[2], () => { st.to = r.n[2]; list(); plan(); }, !n); }));
+  if (!st.from) $("to").textContent = "Choose where you come from first.";
+  $("go").disabled = !st.to || !mine().length;
+}
+$("go").onclick = () => { const m = mine(), warm = m.filter(c => c.born >= 60); const pool = warm.length ? warm : m; ride(pool.find(c => c.kind === "car") || pool[0]); };
+let to = null;
+function plan() {
+  const c = $("plan"), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; c.width = W * r; c.height = H * r;
+  const g = c.getContext("2d"); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const q of [...arms.values(), ...outs.values()]) { x0 = Math.min(x0, q.p[0]); x1 = Math.max(x1, q.p[0]); y0 = Math.min(y0, q.p[1]); y1 = Math.max(y1, q.p[1]); }
+  const k = Math.min((W - 170) / Math.max(x1 - x0, 20), (H - 90) / Math.max(y1 - y0, 20)); to = p => [W / 2 + (p[0] - (x0 + x1) / 2) * k, H / 2 - (p[1] - (y0 + y1) / 2) * k];
+  g.scale(r, r);
+  const path = (r, a, b) => { g.beginPath(); for (let x = a; x <= b; x += .5) g.lineTo(...to(point(r, x))); g.stroke(); };
+  g.lineCap = g.lineJoin = "round"; g.strokeStyle = "#5a6270"; g.lineWidth = 3.4 * k; for (const r of D.routes) path(r, -Math.min(r.z, 60), Math.min(r.at[r.at.length - 1] - r.z, 200));
+  const w = Math.max(3, k * .7);
+  for (const r of D.routes) if (r.n[0] === st.from) { const on = st.to === r.n[2]; if (st.to && !on) continue; g.strokeStyle = on ? "#4fd1d9" : "#8fb9bd"; g.lineWidth = on ? w * 1.6 : w; path(r, -Math.min(r.z, 45), r.at[r.at.length - 1] - r.z - 2); }
+  g.font = "600 13px system-ui,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  const put = [], tag = (q, col, ink) => {          // each name as near its road as it can be without covering another
+    const [x, y] = to(q.p), w = g.measureText(q.name).width + 18, bx = clamp(x, w / 2 + 2, W - w / 2 - 2), out = y < H / 2 ? -1 : 1; let by = y;
+    for (let i = 0; i < 16; i++) { by = clamp(y + Math.ceil(i / 2) * 14 * (i % 2 ? out : -out), 14, H - 14); if (!put.some(b => Math.abs(b[0] - bx) < (b[2] + w) / 2 + 3 && Math.abs(b[1] - by) < 28)) break; }
+    put.push(q.box = [bx, by, w]); g.fillStyle = col; g.beginPath(); g.roundRect(q.box[0] - w / 2, q.box[1] - 13, w, 26, 13); g.fill(); g.fillStyle = ink; g.fillText(q.name, q.box[0], q.box[1]); };
+  const can = new Set(D.routes.filter(r => r.n[0] === st.from && mine(st.from, r.n[2]).length).map(r => r.n[2]));
+  for (const q of arms.values()) tag(q, st.from === q.id ? "#ffe100" : "#1d6d75", st.from === q.id ? "#14171c" : "#fff");
+  for (const q of outs.values()) { q.box = null; if (can.has(q.id)) tag(q, st.to === q.id ? "#4fd1d9" : "#e8ebef", "#14171c"); }
+}
+$("plan").onclick = e => { const hit = q => q.box && Math.abs(e.offsetX - q.box[0]) < q.box[2] / 2 + 4 && Math.abs(e.offsetY - q.box[1]) < 17; const o = [...outs.values()].find(hit), a = [...arms.values()].find(hit); if (a) { st.from = a.id; st.to = null; } else if (o) st.to = o.id; else return; list(); plan(); };
+addEventListener("resize", () => { if (!$("pick").hidden) plan(); else if (st.checks && line) strip(); });
+$("name").textContent = D.title || "Drive";
+$("note").textContent = `An illustration, not proof of what can be seen: the ground is level, heights are the usual ones, and traffic arrives at random.${D.assumed.length ? " No signals are drawn at " + D.assumed.join(", ") + ", so theirs are where they usually go." : ""}${D.signs && D.signs.some(s => s.kind === "blank") ? " Grey plates are signs the drawing does not say more about." : ""} Vehicles: 3dcity.live, vinish.dev (CC BY 4.0, changed).`;
+speed(1); view("driver"); list(); plan(); requestAnimationFrame(tick);
+window.DRIVE = {st, ride, view, play, frame, mine, cars, light, list, plan, checks, check, showAt, walls, sees, set, saving, pageNow, FILM, houses, build, savePicture, walkers, person};
+</script></body></html>
