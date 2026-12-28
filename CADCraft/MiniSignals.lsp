@@ -125,6 +125,7 @@
 (defun ms-kerb-snaps () (setvar "osmode" (logand (getvar "osmode") (~ 4))))
 
 (defun ms-restore ()
+  (setq *MS-U64* nil)                                     ; only the command just run was from the Urban 64 tab
   (if oldsnap (setvar "osmode" oldsnap))
   (if (and oldlayer (tblsearch "LAYER" oldlayer)) (setvar "clayer" oldlayer))
   (if oldcolor (setvar "cecolor" oldcolor))
@@ -405,12 +406,12 @@
   ("HLouvers" "T_Signals" "H Red" "H Amber" "H Green" "H Red Amber" "H Amber Green" "H Red Green" "H Red Amber Green")
   ("Mast Arm" "T_Signals" "Mast Arm 4m" "Mast Arm 6m" "Mast Arm 8m" "Mast Arm 10m" "Mast Arm 12m" "Mast Arm 4m Rotating" "Mast Arm 6m Rotating" "Mast Arm 8m Rotating" "Mast Arm 10m Rotating" "Mast Arm 12m Rotating")
   ("Mcam" "T_Signals" "MVD1" "MVD2" "MVD3" "MVD4" "Kerb side")
-  ("Mcont" "T_Signals" "Generic Controller" "Generic Controller with BT Access" "telent Large 690x450mm" "telent Small 500x450mm" "Siemens Large 715x380mm" "Siemens Small 460x340mm" "Dyniq Large 740x380mm" "Dyniq Small 695x325mm")
+  ("Mcont" "T_Signals" "Generic Controller" "Generic Controller with BT Access" "telent Large 690x450mm" "telent Small 500x450mm" "Siemens Large 715x380mm" "Siemens Small 460x340mm" "Dyniq Large 740x380mm" "Dyniq Small 695x325mm" "Urban 64 Controller")
   ("MiniSigsBoxSignNew" "T_Signals" "TL" "BL" "TL BL" "TR" "TL TR" "BL TR" "TL BL TR" "BR" "TL BR" "BL BR" "TL BL BR" "TR BR" "TL TR BR" "BL TR BR" "TL BL TR BR")
   ("Mnorth" "T_Signals" "100%" "75%" "50%" "25%")
   ("Mpbu" "T_Signals" "Tactile Motor - NO" "Tactile Motor - YES (Left)" "Tactile Motor - YES (Right)")
   ("Mped" "T_Signals" "Far sided Ped" "Far sided Toucan (L)" "Far sided Toucan (R)" "Near Side + PBU" "Near Side (2) + PBU" "Near Side + PBU + Cycle" "Near Side (2) + PBU + Cycle" "Far sided Ped + Countdown (L)" "Far sided Ped + Countdown (R)" "Far sided Equestrian" "Near Side Equestrian" "Near Side Equestrian + PBU")
-  ("Mpole" "T_Signals" "Standard Pole" "Crank Pole" "Stub Pole" "Wide Base" "Wide Base + Low Level Access")
+  ("Mpole" "T_Signals" "Standard Pole" "Crank Pole" "Stub Pole" "Wide Base" "Wide Base + Low Level Access" "Urban 64 Block")
   ("Mpri" "T_Signals" "P- F Green" "P- RTA" "P- LTA" "P- Ahead (L)" "P- Ahead (R)" "P- RTIGA" "P- LT Filter" "P- Cycle" "P- Cycle Filter" "P- Tram" "P- Bus")
   ("Msec" "T_Signals" "S- F Green" "S- RTA" "S- LTA" "S- Ahead (L)" "S- Ahead (R)" "S- RTIGA" "S- LT Filter" "S- Cycle" "S- Cycle Filter" "S- Tram" "S- Bus")
   ("TunnelHood" "T_Signals" "General" "Red" "Amber" "Green" "Red Amber" "Amber Green" "Red Green" "Red Amber Green")
@@ -823,7 +824,7 @@
 (defun c:MSDrawOrder (/ ducts sigs n)
   (setq ducts (ms-ss-model (ssget "_X" (list (cons 8 (ReturnDuctLayer)))))
         sigs (ms-ss-model (ssget "_X" (list (cons 0 "INSERT")
-                               (cons -4 "<OR") (cons 8 (ReturnSignalLayer)) (cons 2 "MS-*") (cons -4 "OR>")))))
+                               (cons -4 "<OR") (cons 8 (ms-sig-layers)) (cons 2 "MS-*") (cons -4 "OR>")))))
   (if ducts (command "_.draworder" ducts "" "_B"))
   (if sigs (command "_.draworder" sigs "" "_F"))
   (princ (strcat "\nDraw order: " (itoa (if sigs (sslength sigs) 0)) " signal blocks to the front, "
@@ -888,23 +889,161 @@
   (oldback)
 )
 
-(defun c:Mpri () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mpri" T nil) (oldback))
-(defun c:Msec () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Msec" T nil) (oldback))
-(defun c:Mpole () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mpole" nil nil) (oldback))
-(defun c:Mped () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mped" T nil) (oldback))
-(defun c:Mpbu () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mpbu" T nil) (oldback))
-(defun c:Mcont () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mcont" nil nil) (oldback))
-(defun c:Mcam () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mcam" T nil) (oldback))
+(defun c:Mpri () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mpri" T nil) (oldback))
+(defun c:Msec () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Msec" T nil) (oldback))
+(defun c:Mpole () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mpole" nil nil) (oldback))
+(defun c:Mped () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mped" T nil) (oldback))
+(defun c:Mpbu () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mpbu" T nil) (oldback))
+(defun c:Mcont () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mcont" nil nil) (oldback))
+(defun c:Mcam () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mcam" T nil) (oldback))
 (defun c:Msc () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Msc" T nil) (oldback))
 (defun c:Mnorth () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mnorth" nil nil) (oldback))
-(defun c:Mbracket () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Extension Bracket" T nil) (oldback))
+(defun c:Mbracket () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Extension Bracket" T nil) (oldback))
 (defun c:MstArm () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mast Arm" nil nil) (oldback))
+
+;; ---- Urban 64: temporary signals on concrete blocks, joined by overhead cables ----
+;; A block with its pole is a kind of Mpole and the controller a kind of Mcont,
+;; so heads, pole numbers and schedules treat them as any other. A cable is one
+;; LINE from pole to pole on its type's layer, power on one side of the poles and
+;; data on the other. The 3D drive hangs it between the tops of the poles, and
+;; takes the controller's down its pole and along the ground.
+(defun c:U64Pole () (setq *MS-U64* T *MS-NEXT-STATES* '(("Mpole" . "Urban 64 Block"))) (c:Mpole))
+(defun c:U64Cont () (setq *MS-U64* T *MS-NEXT-STATES* '(("Mcont" . "Urban 64 Controller"))) (c:Mcont))
+(defun c:U64Pri () (setq *MS-U64* T *MS-NEXT-STATES* '(("Mpole" . "Urban 64 Block"))) (ms-pole-head "Mpri"))
+(defun c:U64Sec () (setq *MS-U64* T *MS-NEXT-STATES* '(("Mpole" . "Urban 64 Block"))) (ms-pole-head "Msec"))
+
+;; What is placed from the Urban 64 tab goes on layers of its own, grouped as those
+;; of the Signals tab are: one for all the signal equipment, and one each for phase
+;; letters, pole numbers and visibility, with one for each kind of cable. Settings
+;; has their names. The tab's buttons run the commands below, which are those of
+;; the Signals tab with *MS-U64* set; it is cleared when the command ends.
+(defun ms-u64-layer (k) (ms-getd (strcat "Urban64" k "Layer") (strcat "MS_Urban64_" k)))
+(defun ms-u64-set (k) (ms-layer (ms-u64-layer k) (ms-colour (strcat "Urban64" k "Colour") (cond ((= k "Power") 30) ((= k "Data") 150) (T 6)))))
+;; the layer for signal equipment made current: the Urban 64 one on its tab, or the signals layer
+(defun ms-sig () (if *MS-U64* (ms-u64-set "Signals") (T_Signals)))
+;; both layers signal equipment can be on, for ssget
+(defun ms-sig-layers () (strcat (ReturnSignalLayer) "," (ms-u64-layer "Signals")))
+(foreach c '("Mpri" "Msec" "MHighLevel" "Mped" "Mllcs" "VLouver" "HLouver" "BoxSign" "Mpbu" "Mcam" "Mbracket" "MSPoleNumber" "MSPhaseletter" "MSVisibility")
+  (eval (read (strcat "(defun c:U64" c " () (setq *MS-U64* T) (c:" c "))"))))
+(defun ms-u64-line (k a b / e lt)
+  (setq lt (strcat "Overhead_" k))
+  (ms-u64-set k)
+  (ms-load-ltype lt)
+  (command "_.line" (ms-2d a) (ms-2d b) "")
+  (setq e (entlast))
+  (command "_.chprop" e "" "_LT" lt "_LW" "0.50" "_S" (if (and L_Scale (> L_Scale 0)) (ms-scale) 1.0) "")
+  e)
+;; the poles: ((name point) ...), the controllers first
+(defun ms-u64-poles (/ c p)
+  (foreach b (ms-inv-all)
+    (cond ((wcmatch (strcase (car b)) "MCONT-URBAN 64*") (setq c (cons (list "Controller" (ms-2d (cadr b))) c)))
+          ((wcmatch (strcase (car b)) "MPOLE-URBAN 64*") (setq p (cons (list "Pole" (ms-2d (cadr b))) p)))))
+  (append (reverse c) (reverse p)))
+;; the cables of a type: ((entity pole pole) ...), a pole nil at a loose end
+(defun ms-u64-cables (k poles / ss i d out)
+  (if (setq ss (ms-ss-model (ssget "_X" (list '(0 . "LINE") (cons 8 (ms-u64-layer k))))))
+    (progn (setq i 0)
+      (repeat (sslength ss)
+        (setq d (entget (ssname ss i))
+              out (cons (list (ssname ss i) (ms-nearest (ms-2d (cdr (assoc 10 d))) poles (* 0.5 (ms-scale)))
+                              (ms-nearest (ms-2d (cdr (assoc 11 d))) poles (* 0.5 (ms-scale)))) out)
+              i (1+ i)))))
+  out)
+(defun ms-u64-joined (a b cables)
+  (vl-some '(lambda (c) (or (and (equal (cadr c) a) (equal (caddr c) b)) (and (equal (cadr c) b) (equal (caddr c) a)))) cables))
+;; hang a cable between two poles, unless there is one: T if it was drawn
+(defun ms-u64-hang (k a b cables / p q g o)
+  (if (not (ms-u64-joined a b cables))
+    (progn
+      (setq p (cadr a) q (cadr b))
+      (if (or (> (car p) (+ (car q) 1e-6)) (and (equal (car p) (car q) 1e-6) (> (cadr p) (cadr q))))
+        (setq g p p q q g))                               ; always drawn the same way, so the types keep to their sides
+      (setq g (+ (angle p q) (* (if (= k "Power") 0.5 -0.5) pi)) o (* 0.12 (ms-scale)))
+      (ms-u64-line k (polar p g o) (polar q g o))
+      T)))
+
+;; pick the poles one after another
+(defun ms-u64-link (kinds / poles a b p n lbl)
+  (oldstuff)
+  (setq poles (ms-u64-poles) n 0 lbl (if (cdr kinds) "power and data cables" (strcat (strcase (car kinds) T) " cable")))
+  (if (< (length poles) 2)
+    (princ "\nThere are not two Urban 64 poles on the drawing to join.")
+    (progn
+      (setvar "osmode" 0)
+      (while (setq p (if a (getpoint (cadr a) (strcat "\nNext pole for the " lbl " <Enter to finish>: "))
+                         (getpoint (strcat "\nFirst pole or controller for the " lbl ": "))))
+        (setq b (ms-nearest (ms-2d p) poles (* 3.0 (ms-scale))))
+        (cond ((null b) (princ "\nNo Urban 64 pole or controller there."))
+              ((null a) (setq a b))
+              ((equal a b) (princ "\nThat is the same pole."))
+              (T (foreach k kinds
+                   (if (ms-u64-hang k a b (ms-u64-cables k poles)) (setq n (1+ n))
+                     (princ (strcat "\nThose two already have a " (strcase k T) " cable."))))
+                 (setq a b))))
+      (princ (strcat "\n" (itoa n) " cable(s) drawn."))))
+  (oldback))
+(defun c:U64Power () (ms-u64-link '("Power")))
+(defun c:U64Data () (ms-u64-link '("Data")))
+(defun c:U64Link () (ms-u64-link '("Power" "Data")))
+
+;; everything joined to a pole by the cables, with the pole
+(defun ms-u64-reached (a cables / todo done x)
+  (setq todo (list a))
+  (while todo
+    (setq x (car todo) todo (cdr todo))
+    (if (not (member x done))
+      (progn
+        (setq done (cons x done))
+        (foreach c cables
+          (cond ((equal (cadr c) x) (if (caddr c) (setq todo (cons (caddr c) todo))))
+                ((equal (caddr c) x) (if (cadr c) (setq todo (cons (cadr c) todo)))))))))
+  done)
+;; join every pole to the controller, by the shortest cables that will do it.
+;; Cables already there are kept, but for those left behind by a moved pole.
+(defun c:U64LinkAll (/ far poles cables in out best d n gone tot ctl)
+  (oldstuff)
+  (setq poles (ms-u64-poles) n 0 gone 0 tot 0.0 ctl (and poles (= (car (car poles)) "Controller")))
+  (if (< (length poles) 2)
+    (princ "\nThere are not two Urban 64 poles on the drawing to join.")
+    (progn
+      (setvar "osmode" 0)
+      (foreach k '("Power" "Data")
+        (setq cables nil)
+        (foreach c (ms-u64-cables k poles)
+          (if (and (cadr c) (caddr c) (not (equal (cadr c) (caddr c)))) (setq cables (cons c cables))
+            (progn (entdel (car c)) (setq gone (1+ gone)))))
+        (setq best nil)                                   ; the controller to the pole nearest to it
+        (if (and ctl (not (cdr (ms-u64-reached (car poles) cables))))
+          (progn
+            (foreach b poles
+              (if (= (car b) "Pole")
+                (progn (setq d (distance (cadr (car poles)) (cadr b)))
+                       (if (or (null best) (< d (car best))) (setq best (list d (car poles) b))))))
+            (if best
+              (progn (ms-u64-hang k (cadr best) (caddr best) nil)
+                     (setq n (1+ n) tot (+ tot (car best)) far (car best)
+                           cables (cons (list nil (cadr best) (caddr best)) cables))))))
+        (setq in (ms-u64-reached (car poles) cables) out (vl-remove-if '(lambda (x) (member x in)) poles))
+        (while out
+          (setq best nil)
+          (foreach a (if (cdr in) (vl-remove-if '(lambda (x) (= (car x) "Controller")) in) in) (foreach b out
+            (setq d (distance (cadr a) (cadr b)))
+            (if (or (null best) (< d (car best))) (setq best (list d a b)))))
+          (ms-u64-hang k (cadr best) (caddr best) nil)
+          (setq n (1+ n) tot (+ tot (car best)) in (append (ms-u64-reached (caddr best) cables) in)
+                out (vl-remove-if '(lambda (x) (member x in)) out))))
+      (if (> gone 0) (princ (strcat "\n" (itoa gone) " cable(s) with an end at no pole taken away.")))
+      (princ (strcat "\n" (itoa n) " cable(s) drawn, " (rtos (/ tot (ms-scale)) 2 1) " m, to join " (itoa (length poles)) " poles and controllers."))
+      (if (and far (> far (* 5.0 (ms-scale))))
+        (princ (strcat "\nCHECK: the controller is " (rtos (/ far (ms-scale)) 2 1) " m from its nearest pole. Its cables run along the ground to it.")))
+      (if (not ctl) (princ "\nCHECK: there is no Urban 64 controller, so the poles are only joined to each other."))))
+  (oldback))
 
 ;; pole + head
 ;; pole + head at the same point, each rotated from 0
 (defun ms-pole-head (head / spt1 st hst f)
   (oldstuff)
-  (T_Signals)
+  (ms-sig)
   (setq f (ms-scale))
   (setq st (ms-state "Mpole"))
   (setq hst (ms-state head))
@@ -931,7 +1070,7 @@
   (if (and (/= s "") (= n 0))
     (alert "Please enter a valid number")
     (progn
-      (ms-layer (ReturnPoleNumberLayer) (ReturnPoleNumberColour))
+      (if *MS-U64* (ms-u64-set "PoleNumbers") (ms-layer (ReturnPoleNumberLayer) (ReturnPoleNumberColour)))
       (ms-refresh-block "Generated" "Pole_Number" nil)   ; older copies had the number set high
       (setq sc (* (ms-scale) (/ (ms-num "PoleNumberScale" 100.0) 100.0)))
       (while (setq pt (getpoint "\nSelect Position Of Pole Number <Enter to finish>: "))
@@ -957,7 +1096,7 @@
     (T (setq n nil) (alert "Please enter a valid letter")))
   (if n
     (progn
-      (ms-layer (ms-getd "PhaseLetterLayer" "MS_PhaseLetter") (ms-colour "PhaseLetterColour" 4))
+      (if *MS-U64* (ms-u64-set "PhaseLetters") (ms-layer (ms-getd "PhaseLetterLayer" "MS_PhaseLetter") (ms-colour "PhaseLetterColour" 4)))
       (ms-refresh-block "Generated" "Phase_Letter" nil)  ; older copies had the letter set high
       (setq sc (* (ms-scale) (/ (ms-num "PhaseLetterScale" 75.0) 100.0)))
       (while (and (<= n 97) (setq pt (getpoint "\nSelect Position Of Phase Letter <Enter to finish>: ")))
@@ -4856,6 +4995,7 @@
      ("T_Signals" "Mpole" ("Stub Pole") "Stub Pole (2m)" 1.0 0 "Stub Pole")
      ("T_Signals" "Mpole" ("Wide Base") "Wide Base" 1.0 0 "Wide Base")
      ("T_Signals" "Mpole" ("Wide Base + Low Level Access") "Wide Base, Low Level Access" 1.0 0 "Wide Base + Low Level Access")
+     ("T_Signals" "Mpole" ("Urban 64 Block") "Urban 64 Block and Pole" 1.0 0 "Urban 64 Block")
      ("T_Signals" "Mast Arm" ("Mast Arm 4m" "Mast Arm 6m" "Mast Arm 8m" "Mast Arm 10m" "Mast Arm 12m") "Mast Arm" 1.0 0 "Mast Arm 4m")
      ("T_Signals" "Mast Arm" ("Mast Arm 4m Rotating" "Mast Arm 6m Rotating" "Mast Arm 8m Rotating" "Mast Arm 10m Rotating" "Mast Arm 12m Rotating") "Rotating Mast Arm" 1.0 0 "Mast Arm 4m Rotating")))
    ("KeyHeadingPrimarySigs" "HeadingEnablePrimarySigs" ReturnSignalLayer
@@ -4903,6 +5043,8 @@
      ("T_Signals" "Mpbu" ("Tactile Motor - YES (Left)" "Tactile Motor - YES (Right)") "Push Button With Tactile" 1.0 0 "Tactile Motor - YES (Left)")
      ("T_Signals" "Mcont" ("Generic Controller" "telent Large 690x450mm" "telent Small 500x450mm" "Siemens Large 715x380mm" "Siemens Small 460x340mm" "Dyniq Large 740x380mm" "Dyniq Small 695x325mm") "Controller" 1.0 0 "Generic Controller")
      ("T_Signals" "Mcont" ("Generic Controller with BT Access") "Controller with BT Access" 0.8 0 "Generic Controller with BT Access")
+     ("T_Signals" "Mcont" ("Urban 64 Controller") "Urban 64 Controller" 1.0 0 "Urban 64 Controller")
+     (CABLE "Power") (CABLE "Data")
      ("T_Signals" "Msc" nil "Solar Cell" 1.0 0 nil)
      ("T_Signals" "HLouvers" nil "Horizontal Louvre" 1.5 180 "H Green")
      ("T_Signals" "VLouvers" nil "Vertical Louvre" 1.5 180 "V Red")
@@ -4954,6 +5096,7 @@
   ("Mpole-Stub Pole" 0.000 0.000 0.480 0.480)
   ("Mpole-Wide Base" 0.000 0.000 0.800 0.800)
   ("Mpole-Wide Base + Low Level Access" 0.000 0.070 0.800 0.940)
+  ("Mpole-Urban 64 Block" 0.000 0.000 1.000 1.000)
   ("Mast Arm-Mast Arm 4m" 0.000 1.905 0.480 4.290)
   ("Mast Arm-Mast Arm 4m Rotating" 0.017 1.681 1.408 4.737)
   ("Mpri-P- F Green" 0.000 2.000 0.800 4.000)
@@ -4997,6 +5140,7 @@
   ("Mpbu-Tactile Motor - YES (Left)" 0.189 0.842 1.777 1.204)
   ("Mcont-Generic Controller" 0.000 0.827 1.500 1.654)
   ("Mcont-Generic Controller with BT Access" 0.167 0.827 1.834 1.654)
+  ("Mcont-Urban 64 Controller" 0.000 0.571 0.800 1.143)
   ("Msc" 0.697 1.750 1.393 3.500)
   ("HLouvers-H Green" -0.000 4.475 0.800 0.750)
   ("VLouvers-V Red" -0.000 4.475 0.800 0.750)
@@ -5052,6 +5196,7 @@
     ((equal item '(TACTILE)) (ms-key-tactile names))
     ((eq (car item) 'DUCT)
      (ssget "_X" (list '(0 . "LWPOLYLINE,LINE") (cons 8 (ReturnDuctLayer)) (cons 6 (strcat "Duct" (cadr item))))))
+    ((eq (car item) 'CABLE) (ssget "_X" (list '(0 . "LINE") (cons 8 (ms-u64-layer (cadr item))))))
     (T
      (setq base (nth 1 item) trig (nth 2 item))
      (if trig
@@ -5085,6 +5230,7 @@
 (defun ms-key-label (it)
   (cond ((equal it '(LOOP)) "Loop Detector") ((equal it '(TACTILE)) "Tactile Paving")
         ((eq (car it) 'DUCT) (if (wcmatch (cadr it) "#") (strcat (cadr it) " Way Duct") (strcat "Duct " (cadr it))))
+        ((eq (car it) 'CABLE) (strcat "Overhead " (cadr it) " Cable"))
         (T (nth 3 it))))
 
 ;; Each symbol is put in a block of its own, MSKey-..., based at its centre, so
@@ -5112,8 +5258,12 @@
      (ms-pline (list (list 0.0 0.0) (list w 0.0)) 0.0 nil)
      (setq e (entlast))
      (command "_.chprop" e "" "_LT" (strcat "Duct" (cadr it)) "_LW" *ms-duct-lw* "_S" (if (> L_Scale 0) (ms-scale) 1.0) ""))
+    ((eq (car it) 'CABLE)
+     (setq name (strcat "MSKey-Overhead" (cadr it)) f 1.0 a 0.0 w (* 4.7 (ms-scale)) h (* 0.7 (ms-scale)) cx (* 0.5 w) cy 0.0)
+     (setq e (ms-u64-line (cadr it) (list 0.0 0.0) (list w 0.0))))
     (T
-     (setq lay (cond ((= (nth 7 it) 'PHASE) (ms-getd "PhaseLetterLayer" "MS_PhaseLetter"))
+     (setq lay (cond ((ms-u64-key it))
+                     ((= (nth 7 it) 'PHASE) (ms-getd "PhaseLetterLayer" "MS_PhaseLetter"))
                      ((nth 7 it) (eval (list (nth 7 it))))
                      (T (eval (list layfn)))))
      (if (not (tblsearch "LAYER" lay)) (command "-layer" "make" lay ""))
@@ -5131,6 +5281,17 @@
         (* f (+ (* w (abs (cos a))) (* h (abs (sin a)))))
         (* f (+ (* w (abs (sin a))) (* h (abs (cos a)))))
         f (ms-deg a)))
+;; the layer of an Urban 64 symbol: its own, or, for one the Signals tab has too, the
+;; Urban 64 tab's when nothing of the kind was drawn from the Signals tab
+(defun ms-u64-key (it / b k l)
+  (setq b (nth 1 it)
+        k (cond ((= b "Pole_Number") "PoleNumbers") ((= b "Phase_Letter") "PhaseLetters") ((= (car it) "T_Signals") "Signals")))
+  (if (and k (setq l (ms-u64-layer k)) (ssget "_X" (list '(0 . "INSERT") (cons 8 l)))
+           (or (wcmatch (if (= 'STR (type (nth 6 it))) (nth 6 it) "") "Urban 64*")
+               (not (ssget "_X" (list '(0 . "INSERT") (cons 8 (cond ((= k "PoleNumbers") (ReturnPoleNumberLayer))
+                                                                    ((= k "PhaseLetters") (ms-getd "PhaseLetterLayer" "MS_PhaseLetter"))
+                                                                    (T (ReturnSignalLayer)))))))))
+    (progn (ms-u64-set k) l)))
 ;; make a block of ss, or make it again
 (defun ms-key-block (name pt ss)
   (if (tblsearch "BLOCK" name)
@@ -5402,6 +5563,29 @@
     (if (and (> dx 0) (> dy 0) (< dx (* 10.0 (ms-scale))) (< (abs (- dx (* 2.0 dy))) (* 0.01 dx))) (setq k T)))
   k)
 
+;; The tables are of the Urban 64 equipment only, or of everything but it: the
+;; Urban 64 row's buttons and the others. *ms-u64-scope* is "ONLY" or "NOT" and the
+;; Urban 64 layers, set by the commands; nil (the key, checks, 3D drive) is everything.
+(setq *ms-u64-scope* nil)
+(defun ms-u64-scope (s / out l)
+  (foreach k '("Signals" "PhaseLetters" "PoleNumbers" "Visibility")
+    ;; one given a usual layer's name in Settings can't tell them apart
+    (setq l (strcase (ms-u64-layer k)))
+    (if (not (member l (mapcar 'strcase (list (ReturnSignalLayer) (ReturnPoleNumberLayer) (ms-getd "PhaseLetterLayer" "MS_PhaseLetter")))))
+      (setq out (cons l out))))
+  (cons s out))
+(defun ms-u64-only () (= (car *ms-u64-scope*) "ONLY"))
+;; is this block reference Urban 64 equipment: on one of its layers, or its block or controller?
+(defun ms-u64-is (d / l)
+  (setq l (strcase (cdr (assoc 8 d))))
+  (or (member l (cdr *ms-u64-scope*)) (wcmatch l "MS_URBAN64_*")
+      (wcmatch (strcase (cdr (assoc 2 d))) "MPOLE-URBAN 64*,MCONT-URBAN 64*")))
+;; the block references a table leaves out: a key's symbols, and those out of its scope
+(defun ms-tab-skip (d keys)
+  (or (ms-key-skip d keys)
+      (if *ms-u64-scope* (if (ms-u64-only) (not (ms-u64-is d)) (ms-u64-is d)))))
+(defun ms-u64-none () (if (ms-u64-only) "Urban 64" "Mini Signals"))
+
 ;; a block reference that is only a key's symbol: one of the key's own blocks,
 ;; or, on a key made by an older version, one placed beside its text
 (defun ms-key-skip (d keys)
@@ -5415,7 +5599,7 @@
     (progn (setq i 0)
       (repeat (sslength ss)
         (setq d (entget (ssname ss i)))
-        (if (not (ms-key-skip d keys)) (ms-sched-add (cdr (assoc 2 d)) 0))
+        (if (not (ms-tab-skip d keys)) (ms-sched-add (cdr (assoc 2 d)) 0))
         (setq i (1+ i)))))
   *ms-sched-n*)
 
@@ -5479,8 +5663,9 @@
       ((setq it (ms-sched-signcat n))
        (setq rows (cons (list (cadr it) 50 (car bs) (if (cadr bs) (cadr bs) "") (cdr nc) "No.") rows)))))
   ;; ducts, in metres by duct type
-  (if (setq ss (ssget "_X" (list '(-4 . "<OR") '(0 . "LWPOLYLINE") '(0 . "LINE") '(-4 . "OR>")
-                                 (cons 8 (ReturnDuctLayer)))))
+  (if (and (not (ms-u64-only))
+           (setq ss (ssget "_X" (list '(-4 . "<OR") '(0 . "LWPOLYLINE") '(0 . "LINE") '(-4 . "OR>")
+                                      (cons 8 (ReturnDuctLayer))))))
     (progn (setq i 0)
       (repeat (sslength ss)
         (setq e (ssname ss i) d (entget e) i (1+ i))
@@ -5502,8 +5687,14 @@
                            (cdr dc) "m") rows)))
   (if (> tot 0)
     (setq rows (cons (list "Ducting" 21 "Total duct (each way counted)" "" tot "m") rows)))
+  ;; overhead cables, in metres along the ground
+  (foreach k '("Power" "Data")
+    (if (and (/= (car *ms-u64-scope*) "NOT") (setq ss (ssget "_X" (list '(0 . "LINE") (cons 8 (ms-u64-layer k))))))
+      (progn (setq i 0 len 0.0)
+        (repeat (sslength ss) (setq len (+ len (/ (ms-curve-length (ssname ss i)) sc)) i (1+ i)))
+        (setq rows (cons (list "Signal equipment" 51 "Overhead cable" k len "m") rows)))))
   ;; loops, by shape; their tails are not loops
-  (if (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE") (cons 8 (ReturnLoopLayer)))))
+  (if (and (not (ms-u64-only)) (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE") (cons 8 (ReturnLoopLayer))))))
     (progn (setq i 0)
       (repeat (sslength ss)
         (setq pts (ms-loop-pts (ssname ss i)) i (1+ i))
@@ -5598,6 +5789,8 @@
   (if *ms-tab-into* (car *ms-tab-into*)
     (progn (setq e (entlast)) (if (and e (not (equal e e0))) e))))
 
+(defun ms-sched-layer () (if (ms-u64-only) (ms-u64-layer "Schedule") (ms-getd "ScheduleLayer" "MS_Schedule")))
+(defun ms-sched-title () (if (ms-u64-only) "URBAN 64 EQUIPMENT SCHEDULE" "EQUIPMENT SCHEDULE"))
 (defun ms-sched-cadtable (rows pt h / bold plain cw cwb ind w1 w2 w3 n e0 tbl hd lines r i sec
                           oldts st cells)
   (setq plain (if (tblsearch "STYLE" "Mini_Signals_Arial") "Mini_Signals_Arial" "Standard")
@@ -5611,7 +5804,7 @@
           w2 (max w2 (* cw (strlen (cadddr r))))
           w3 (max w3 (* cw (strlen (ms-sched-qty r))))))
   (setq w1 (+ w1 h) w2 (+ w2 h) w3 (+ w3 (* 2 h)))
-  (setq w1 (max w1 (- (+ (* cwb 1.3 18) (* 2 h)) w2 w3)))   ; room for the title
+  (setq w1 (max w1 (- (+ (* cwb 1.3 (strlen (ms-sched-title))) (* 2 h)) w2 w3)))   ; room for the title
   ;; the data rows: a heading row for each section, then its items
   (foreach r rows
     (if (/= sec (car r))
@@ -5635,8 +5828,8 @@
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Item\",\"textStyle\":"
               (ms-json plain) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"ML\",\"marginH\":"
               (ms-jnum ind) "}"))
-      (ms-tab-start pt w1 h "EQUIPMENT SCHEDULE" '("Item") (mapcar '(lambda (c) (list (car c))) cells)
-                    (ms-getd "ScheduleLayer" "MS_Schedule"))))
+      (ms-tab-start pt w1 h (if *ms-tab-into* (cadddr *ms-tab-into*) (ms-sched-title)) '("Item") (mapcar '(lambda (c) (list (car c))) cells)
+                    (ms-sched-layer))))
   (setq tbl (ms-tab-done e0))
   (if tbl
     (progn
@@ -5671,7 +5864,7 @@
 ;; settings (ScheduleLayer, ScheduleColour); headings in bold when the drawing
 ;; has the ribbon's bold style, items indented under their section heading.
 (defun ms-sched-table (rows pt h / lay x0 y w1 w2 w3 wt sec cw cwb ln tx tb bold plain ind)
-  (setq lay (ms-getd "ScheduleLayer" "MS_Schedule"))
+  (setq lay (ms-sched-layer))
   (ms-layer lay (ms-colour "ScheduleColour" 7))
   (ms-textstyle)
   (setq plain (getvar "textstyle")
@@ -5683,7 +5876,7 @@
           w2 (max w2 (* cw (strlen (cadddr r))))
           w3 (max w3 (* cw (strlen (ms-sched-qty r))))))
   (setq w1 (+ w1 (* 2 h)) w2 (+ w2 (* 2 h)) w3 (+ w3 (* 2 h)) wt (+ w1 w2 w3))
-  (setq w1 (max w1 (- (* cwb 1.3 18) w2 w3 (- (* 2 h)))))  ; room for the title
+  (setq w1 (max w1 (- (* cwb 1.3 (strlen (ms-sched-title))) w2 w3 (- (* 2 h)))))  ; room for the title
   (setq wt (+ w1 w2 w3))
   (setq x0 (car pt) y (cadr pt))
   (defun ln (a b) (entmake (list '(0 . "LINE") (cons 8 lay) (cons 10 a) (cons 11 b))))
@@ -5691,7 +5884,7 @@
     (entmake (list '(0 . "TEXT") (cons 8 lay) (cons 10 (list x yy 0.0)) (cons 40 ht) (cons 1 s)
                    (cons 7 st))))
   (ln (list x0 y) (list (+ x0 wt) y))
-  (tx (+ x0 h) (- y (* 1.7 h)) "EQUIPMENT SCHEDULE" (* 1.3 h) bold)
+  (tx (+ x0 h) (- y (* 1.7 h)) (ms-sched-title) (* 1.3 h) bold)
   (setq y (- y (* 2.6 h)))
   (ln (list x0 y) (list (+ x0 wt) y))
   (tx (+ x0 h) (- y (* 1.4 h)) "Item" h bold)
@@ -5727,7 +5920,7 @@
 (defun ms-sched-csv (rows / path f)
   (if (/= (getvar "dwgprefix") "")
     (progn
-      (setq path (strcat (getvar "dwgprefix") (vl-filename-base (getvar "dwgname")) " - Equipment Schedule.csv"))
+      (setq path (strcat (getvar "dwgprefix") (vl-filename-base (getvar "dwgname")) (if (ms-u64-only) " - Urban 64" " -") " Equipment Schedule.csv"))
       (if (setq f (open path "w"))
         (progn
           (write-line "Section,Item,Type,Quantity,Unit" f)
@@ -5740,7 +5933,7 @@
 ;; the schedule's table, message and CSV; pt is nil when the old one is refilled
 (defun ms-sched-place (rows pt / h path)
   (setq h (* (/ (ms-num "ScheduleTextHeight" 500.0) 1000.0) (ms-scale)))  ; text height, mm
-  (ms-layer (ms-getd "ScheduleLayer" "MS_Schedule") (ms-colour "ScheduleColour" 7))
+  (ms-layer (ms-sched-layer) (ms-colour (if (ms-u64-only) "Urban64ScheduleColour" "ScheduleColour") 7))
   (if (and (not (ms-sched-cadtable rows pt h)) pt)
     (ms-sched-table rows pt h))           ; no table made: TEXT and LINEs
   (princ (strcat "\nEquipment schedule: " (itoa (length rows)) " lines."))
@@ -5748,11 +5941,14 @@
     (princ (strcat "\nCSV saved as " path))
     (princ "\nSave the drawing to have a CSV copy of the schedule saved beside it.")))
 
-(defun c:MSSchedule (/ rows pt)
+(defun c:MSSchedule () (ms-sched-cmd "NOT"))
+(defun c:U64MSSchedule () (ms-sched-cmd "ONLY"))
+(defun ms-sched-cmd (scope / *ms-u64-scope* rows pt)
   (oldstuff)
-  (setq rows (ms-sched-rows))
+  (setq *ms-u64-scope* (ms-u64-scope scope) rows (ms-sched-rows))
   (if (null rows)
-    (princ "\nNo Mini Signals equipment found on the drawing.")
+    (princ (strcat "\nNo " (ms-u64-none) " equipment found on the drawing."
+                   (if (ms-u64-only) "" " (Urban 64 equipment has its own schedule.)")))
     (progn
       (setvar "osmode" 0)
       (if (setq pt (getpoint "\nTop left corner of the schedule: "))
@@ -6153,7 +6349,7 @@
            (setq q (getpoint P "\nDirection of travel: ")))
     (progn
       (setq P (ms-2d P) a (angle P (ms-2d q)))
-      (ms-layer (ms-vis-layer) (ms-colour "VisibilityColour" 3))
+      (if *MS-U64* (ms-u64-set "Visibility") (ms-layer (ms-vis-layer) (ms-colour "VisibilityColour" 3)))
       ;; local metres (x forward from the stop line, y to the left) to the drawing, unrotated:
       ;; the block is rotated as a whole afterwards
       (defun loc (x y) (list (+ (car P) (* x sc)) (+ (cadr P) (* y sc))))
@@ -6195,7 +6391,7 @@
       (setvar "angbase" ab) (setvar "angdir" ad)
       ;; the check: signal equipment ahead of the stop line, and whether it's in the cone
       (setq n 0 out nil)
-      (if (setq ss (ssget "_X" (list '(0 . "INSERT") (cons 8 (ReturnSignalLayer)))))
+      (if (setq ss (ssget "_X" (list '(0 . "INSERT") (cons 8 (ms-sig-layers)))))
         (progn (setq i 0)
           (repeat (sslength ss)
             (setq e (ssname ss i) i (1+ i)
@@ -6230,7 +6426,7 @@
 ;;;  the paragraph or figure is given beside each.
 ;;; ==========================================================================
 
-(defun c:Mllcs () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mllcs" T nil) (oldback))
+(defun c:Mllcs () (oldstuff) (ms-sig) (ms-insert "T_Signals" "Mllcs" T nil) (oldback))
 ;; diagram 3014, with the symbol from TSM 6, A.2
 (defun c:Mwigwag () (oldstuff) (T_Signals) (ms-insert "T_Signals" "Mwigwag" T nil) (oldback))
 
@@ -7492,7 +7688,7 @@
     (progn (setq i 0)
       (repeat (sslength ss)
         (setq d (entget (ssname ss i)) i (1+ i) p (cdr (assoc 10 d)))
-        (if (not (ms-key-skip d keys))
+        (if (not (ms-tab-skip d keys))
           (ms-inv-walk (cdr (assoc 2 d)) p (cdr (assoc 50 d)) (cdr (assoc 41 d)) (cdr (assoc -1 d)) 0)))))
   (setq *ms-inv* (reverse *ms-inv*)))
 
@@ -7604,6 +7800,8 @@
         ((setq x (vl-some '(lambda (a) (if (<= (ms-seg-dist p (car a) (cadr a)) reach) a)) arms))
          (ms-nearest (car x) poles reach))))
 
+;; every phase letter on the drawing, whichever table it goes in
+(defun ms-ph-letters (/ *ms-u64-scope*) (mapcar 'car (ms-inv-tags (ms-inv-all) "Phase_Letter")))
 ;; rows: (letter type heads poles), and the notes to print
 (defun ms-ph-rows (/ arms inv letters nums poles heads k f reach g best hp tops own l1 l2 near tags alloc rows
                      c kinds items ps ty notes x x2)
@@ -7663,25 +7861,29 @@
                            (ms-tab-join (mapcar '(lambda (c) (strcat (itoa (cdr c)) " x " (car c))) items) ", ")
                            (ms-tab-join (vl-sort ps 'ms-tag<) ", ")) rows)))
   ;; phases with intergreens but no letter on the drawing
+  (if *ms-u64-scope* (setq tags (append tags (ms-ph-letters))))
   (foreach r (ms-ig-results)
     (foreach q (list (car r) (cadr r))
       (if (and (not (member q tags)) (not (member q x2))) (setq x2 (cons q x2)))))
   (if x2 (setq notes (cons (strcat "Phases with intergreens but no letter on the drawing: " (ms-tab-join (vl-sort x2 'ms-tag<) ", ") ".") notes)))
   (list (reverse rows) (reverse notes) (length heads)))
 
-(defun ms-ph-layer () (ms-getd "PhaseTableLayer" "MS_Phase_Table"))
+(defun ms-ph-layer () (if (ms-u64-only) (ms-u64-layer "PhaseTable") (ms-getd "PhaseTableLayer" "MS_Phase_Table")))
 (defun ms-ph-place (r pt)
-  (ms-tab-make pt (ms-tab-height) (ms-ph-layer) (ms-colour "PhaseTableColour" 7)
-               "PHASE AND HEAD ALLOCATION" '("Phase" "Type" "Signal heads" "Poles")
+  (ms-tab-make pt (ms-tab-height) (ms-ph-layer) (ms-colour (if (ms-u64-only) "Urban64PhaseTableColour" "PhaseTableColour") 7)
+               (if (ms-u64-only) "URBAN 64 PHASE AND HEAD ALLOCATION" "PHASE AND HEAD ALLOCATION") '("Phase" "Type" "Signal heads" "Poles")
                (mapcar '(lambda (x) (cons "Item" x)) (car r)) "Mini_Signals_Phases")
   (princ (strcat "\nPhase table: " (itoa (length (vl-remove-if '(lambda (x) (= (car x) "-")) (car r)))) " phases, " (itoa (caddr r)) " heads."))
   (foreach n (cadr r) (princ (strcat "\nCHECK: " n)))
-  (ms-tab-csv "Phase Table" (cons '("Phase" "Type" "Signal heads" "Poles") (car r))))
-(defun c:MSPhaseTable (/ r pt)
+  (ms-tab-csv (if (ms-u64-only) "Urban 64 Phase Table" "Phase Table") (cons '("Phase" "Type" "Signal heads" "Poles") (car r))))
+(defun c:MSPhaseTable () (ms-ph-cmd "NOT"))
+(defun c:U64MSPhaseTable () (ms-ph-cmd "ONLY"))
+(defun ms-ph-cmd (scope / *ms-u64-scope* r pt)
   (oldstuff) (ms-textstyle)
-  (setq r (ms-ph-rows))
+  (setq *ms-u64-scope* (ms-u64-scope scope) r (ms-ph-rows))
   (if (null (car r))
-    (princ "\nNo phase letters or signal heads on the drawing. Put a phase letter beside each head with Phase Letter first.")
+    (princ (strcat "\nNo " (ms-u64-none) " phase letters or signal heads on the drawing. Put a phase letter beside each head with Phase Letter first."
+                   (if (ms-u64-only) "" " (Urban 64 heads have their own table.)")))
     (progn
       (setvar "osmode" 0)
       (if (setq pt (getpoint "\nTop left corner of the phase table (it replaces the old one): "))
@@ -7799,11 +8001,14 @@
 (defun ms-cs-nodes (inv chs labs / out poles n b k i)
   (foreach c chs (setq n (assoc c labs) out (cons (list (if n (cadr n) "?") (cadr c) "Chamber" c) out)))
   (setq poles (ms-poles inv (ms-inv-tags inv "Pole_Number")) i 0)
+  (foreach b inv                                          ; Urban 64 has overhead cables, not ducts
+    (if (wcmatch (strcase (car b)) "MPOLE-URBAN 64*") (setq poles (vl-remove-if '(lambda (p) (equal (cadr p) (cadr b) 1e-6)) poles))))
   (foreach p poles
     (setq out (cons (list (if (= (car p) "?") (strcat "Unnumbered pole " (itoa (setq i (1+ i)))) (strcat "Pole " (car p))) (cadr p) "Pole" nil) out)))
   (setq i 0 k 0)
   (foreach b inv
     (cond
+      ((wcmatch (strcase (car b)) "MCONT-URBAN 64*"))
       ((wcmatch (strcase (car b)) "MCONT*")
        (setq k (1+ k) out (cons (list (if (= k 1) "Controller" (strcat "Controller " (itoa k)))
                                       (polar (cadr b) (+ (caddr b) (/ pi 2)) (* 0.4 (cadddr b))) "Controller" b) out)))
@@ -8395,6 +8600,8 @@
         (setq e (entnext e))))))
 
 (setq *ms-qty-signs* "MS-FLAG-*,MS-STACK-*,MS-ROUTE-*,MS-LANE-*,MS-MAP-*,MS-GANTRY-*,MS-DIVERSION-*,MS-SIGN-*")
+;; "NOT": everything but the Urban 64 equipment; "ONLY": nothing but it
+(defun ms-qty-for (scope / *ms-u64-scope*) (setq *ms-u64-scope* (ms-u64-scope scope)) (ms-qty-run))
 (defun ms-qty-run (/ sc ss i d n b x signs notes f cab r)
   (setq sc (ms-scale) *ms-qty* nil *ms-qty-thin* 0)
   ;; the equipment schedule's rows; its total of the ducts is a second measure
@@ -8408,12 +8615,13 @@
       ((setq x (assoc (car b) *ms-qty-lines*))
        (ms-qty-add "Road markings" (cadr x) (caddr x) (if (cadr b) (cadr b) "") (cdr nc) "No." ""))))
   ;; lines, paving and kerbs, in model space
-  (if (setq ss (ms-ss-model (ssget "_X" (list '(-4 . "<OR") (cons 8 (ReturnLiningLayer)) (cons 8 (ReturnLoopLayer))
-                                              (cons 8 (ms-getd "TactileLayer" "MS_TactilePaving"))
-                                              (cons 8 (ms-getd "DroppedKerbLayer" "MS_DroppedKerb")) '(-4 . "OR>")))))
+  (if (and (not (ms-u64-only))
+           (setq ss (ms-ss-model (ssget "_X" (list '(-4 . "<OR") (cons 8 (ReturnLiningLayer)) (cons 8 (ReturnLoopLayer))
+                                                   (cons 8 (ms-getd "TactileLayer" "MS_TactilePaving"))
+                                                   (cons 8 (ms-getd "DroppedKerbLayer" "MS_DroppedKerb")) '(-4 . "OR>"))))))
     (progn (setq i 0)
       (repeat (sslength ss) (ms-qty-ent (ssname ss i) (/ 1.0 sc)) (setq i (1+ i)))))
-  (if (setq ss (ms-ss-model (ssget "_X" '((0 . "INSERT") (2 . "MS-*")))))
+  (if (and (not (ms-u64-only)) (setq ss (ms-ss-model (ssget "_X" '((0 . "INSERT") (2 . "MS-*"))))))
     (progn (setq i 0)
       (repeat (sslength ss)
         (setq d (entget (ssname ss i)) i (1+ i) n (cdr (assoc 2 d)))
@@ -8423,7 +8631,7 @@
   (if (> *ms-qty-thin* 0)
     (setq notes (list (strcat (itoa *ms-qty-thin*) " line(s) with no width on the lining layer are not counted (kerbs, for example)."))))
   ;; cables, by the duct route, from the cable schedule's rows
-  (setq x (ms-cs-rows) cab nil)
+  (setq x (if (not (ms-u64-only)) (ms-cs-rows)) cab nil)
   (foreach r (car x)
     (cond ((= (car r) "Head") (setq cab (= (cadr r) "CABLE TO")))
           (cab (ms-qty-add "Ducting" 30 "Cable from the controller" (if (wcmatch (strcase (cadr r)) "*POLE*") "To poles" "To loop boxes")
@@ -8443,9 +8651,10 @@
       (foreach n notes (write-line (strcat "Note," (ms-csv-field n)) f))
       (close f)))
   (length *ms-qty*))
-(defun c:MSQuantities (/ n)
-  (setq n (ms-qty-run))
-  (princ (strcat "\nQuantities: " (itoa n) " line(s) measured; press Quantities and Cost in Mini Signals to see them with your rates."))
+(defun c:MSQuantities () (ms-qty-cmd "NOT" ""))
+(defun c:U64MSQuantities () (ms-qty-cmd "ONLY" "Urban 64 "))
+(defun ms-qty-cmd (scope what)
+  (princ (strcat "\n" what "Quantities: " (itoa (ms-qty-for scope)) " line(s) measured; press " what "Quantities and Cost in Mini Signals to see them with your rates."))
   (princ))
 
 ;;; ==========================================================================
@@ -8476,18 +8685,23 @@
   (while (<= i (strlen s)) (if (= (substr s i 1) "\"") (setq n (1+ n))) (setq i (1+ i)))
   n)
 
-(defun ms-up-one (e / *ms-tab-into* d r chs)
-  (setq d (ms-up-read e))
+(defun ms-up-one (e / *ms-tab-into* *ms-u64-scope* d r chs lay)
+  (setq d (ms-up-read e) lay (cdr (assoc 8 (entget e))) lay (if lay (strcase lay) ""))
+  ;; an Urban 64 schedule or phase table is known by its layer, or its title if it has been moved off it
+  (if (and d (member (nth 4 d) '("Phase" "Equipment")))
+    (setq *ms-u64-scope*
+      (ms-u64-scope (if (or (= lay (strcase (ms-u64-layer (if (= (nth 4 d) "Phase") "PhaseTable" "Schedule"))))
+                            (wcmatch (strcase (cadddr d)) "*URBAN 64*")) "ONLY" "NOT"))))
   (cond
     ((null d) (princ "\nThat is not a Mini Signals table (or its heading row has been changed), so it was left alone."))
     ((= (nth 4 d) "Phase")
      (setq r (ms-ph-rows))
      (if (car r) (progn (setq *ms-tab-into* d) (ms-ph-place r nil) T)
-       (princ "\nNo phase letters or signal heads on the drawing now, so the table was left alone.")))
+       (princ (strcat "\nNo " (ms-u64-none) " phase letters or signal heads on the drawing now, so the table was left alone."))))
     ((= (nth 4 d) "Equipment")
      (setq r (ms-sched-rows))
      (if r (progn (setq *ms-tab-into* d) (ms-sched-place r nil) T)
-       (princ "\nNo Mini Signals equipment on the drawing now, so the table was left alone.")))
+       (princ (strcat "\nNo " (ms-u64-none) " equipment on the drawing now, so the table was left alone."))))
     ((= (nth 4 d) "Cable")
      (setq chs (ms-ch-list (ms-inv)))
      (if (or chs (ms-cs-runs nil)) (progn (setq *ms-tab-into* d) (ms-cs-place chs nil) T)

@@ -25,7 +25,7 @@ NOT_SIGNS = re.compile(r"Cone|Traffic Barrier|Railing|ESP-|Temporary Base|Yellow
 BUILT = re.compile(r"MS-(Flag|Stack|Route|Lane|Map|Gantry|Diversion|Sign)-[0-9A-F]{8}$", re.I)      # as SignBuilder.sign_name
 BOX = "minisigsboxsignnew"
 LAYER = re.compile(r"(?<!DE)SIGN(?!AL|ED)", re.I)
-NOT_LAYER = re.compile(r"_ID$|TEXT|LABEL|NAME|KEY|TABLE", re.I)
+NOT_LAYER = re.compile(r"_ID$|URBAN64|TEXT|LABEL|NAME|KEY|TABLE", re.I)
 BLANK = {"b": [-0.3, 0, 0.3, 0.6], "o": [["f", "#8d9399", [[round(v, 3) for i in range(24) for v in (0.3 * math.cos(i * math.pi / 12), 0.3 + 0.3 * math.sin(i * math.pi / 12))]]]]}
 REACH = 30.0                       # metres from a lane: further off it is a key, or another road's
 CLEAR, LOW, GROUND = 2.1, 0.3, 0.9      # metres to the bottom of a sign: over a footway, a temporary one, and one on two posts in a verge
@@ -341,7 +341,7 @@ def boxes(signs, heads, S, faces):
                 faces.append(plate(code))
             side = 1 if at[1] == "R" else -1                     # plus is to the right of someone looking at it
             low, lens = at[0] == "B", h["x"] == ("right" if side > 0 else "left")
-            off, up = side * (0.23 if h["k"] == "cycle" else 0.73 if low and lens else 0.43), -0.3 if low else 0.04      # a low one goes outside a green arrow
+            off, up = side * (0.23 if h["k"] == "cycle" else 0.66 if low and lens else 0.35), -0.3 if low else 0.04      # a low one goes outside a green arrow
             fore = 0.17 if h["on"] else 0.07
             h.setdefault("plates", []).append([off, up])
             c, n = math.cos(h["a"]), math.sin(h["a"])

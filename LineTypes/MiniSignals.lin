@@ -86,3 +86,9 @@ A,3.5,-0.6,["O",Mini_Signals_Arial,S=0.7,R=90.0,x=0.3,y=-0.3],-0.6
 
 *DuctX, Duct X -- X -- X -- X -- X -- X --
 A,3.5,-0.6,["X",Mini_Signals_Arial,S=0.7,R=90.0,x=0.3,y=-0.3],-0.6
+
+*Overhead_Data,Overhead Data -- D -- D -- D --
+A,3.5,-0.6,["D",Mini_Signals_Arial,S=0.7,R=90.0,x=0.3,y=-0.3],-0.6
+
+*Overhead_Power,Overhead Power -- P -- P -- P --
+A,3.5,-0.6,["P",Mini_Signals_Arial,S=0.7,R=90.0,x=0.3,y=-0.3],-0.6

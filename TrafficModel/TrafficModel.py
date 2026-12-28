@@ -193,7 +193,8 @@ class App:
               ("refresh", "Refresh", "Turns amber when model items were moved, copied or erased with CADCraft's own commands. Press it to redraw what joins on to them."), None,
               ("signals", "Signals", "Stages, intergreens, timings and results of a junction, in their own window"),
               ("results", "Results", "Draw the queues on the lanes at their real length, with each lane's degree of saturation. Press again to clear them."),
-              ("animate", "Animate", "Watch traffic drive through the junction, at your flows and timings, and save it as a video"), None,
+              ("animate", "Animate", "Watch traffic drive through the junction, at your flows and timings, and save it as a video"),
+              ("control", "Control", "Detectors, and signals that respond to them, compared with fixed times on the same traffic"), None,
               ("fit", "Fit View", "Show the whole model in CADCraft"),
               ("check", "Check", "Look for missing connectors, phases, zones and flows"),
               ("report", "Report", "A PDF to print: the plan to scale, stages, timings and results of every period")]]
@@ -207,7 +208,7 @@ class App:
         self.jobs, self.posts = queue.Queue(), queue.Queue()
         self.pick = None                          # (tool, what to do with the points) while picking
         self.pick_mode, self.prompt = None, ""
-        self.tool, self.online, self.checks, self.signals, self.flows, self.anim = None, None, None, None, None, None
+        self.tool, self.online, self.checks, self.signals, self.flows, self.anim, self.control = None, None, None, None, None, None, None
         self.count, self.width, self.way, self.flare, self.route = 2, 3.25, "in", 30.0, "auto"
         self.rows, self.reported = [], None                      # the model as it was when its report was last saved
         self.waiting, self.built, self.choices = set(), None, None    # numbers being stepped; what the panel and choices show
@@ -232,7 +233,7 @@ class App:
                     tk.Frame(f, bg="#4a515c", width=1).pack(side="left", fill="y", padx=5, pady=6)
                     continue
                 k = t[0]
-                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62 if row is self.TOOLS[0] else 54)
+                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62 if row is self.TOOLS[0] else 48 if row is self.TOOLS[2] else 54)
                 self.tiles[k].pack(side="left", padx=2, pady=2)
         # set heights, so that no button moves while it is being used
         self.strip = tk.Frame(self.root, bg=BG, height=84)
@@ -838,6 +839,8 @@ class App:
             return self.open_flows()
         if k == "animate":
             return self.open_animate()
+        if k == "control":
+            return self.open_control()
         if k == "report":
             return self.report()
         if k in PERIODS:
@@ -1100,6 +1103,16 @@ class App:
         else:
             self.anim = anim_window.Animate(self, jid)
 
+    def open_control(self, jid=None):
+        import control_window
+        if not jid:
+            i = self.view.get((self.selection or "").split(".")[0])
+            jid = i and (i["id"] if i["k"] == "junc" else i.get("j"))
+        if self.control and self.control.alive():
+            self.control.raise_(jid)
+        else:
+            self.control = control_window.Control(self, jid)
+
     def open_flows(self):
         import flows_window
         if self.flows and self.flows.alive():
@@ -1220,6 +1233,8 @@ class App:
             self.flows.fresh()
         if self.anim and self.anim.alive():
             self.anim.fresh()
+        if self.control and self.control.alive():
+            self.control.fresh()
         if self.waiting or self.root.focus_get() and isinstance(self.root.focus_get(), tk.Entry) and old[0] == view.items:
             return                                # a number is being changed: its own edit will bring this round again
         self.show()

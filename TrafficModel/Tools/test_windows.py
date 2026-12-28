@@ -47,7 +47,22 @@ def main():
     app.open_animate(); a, end = app.anim, time.time() + 20
     while not a.got and time.time() < end: wait(0.1)
     assert a.got and len(a.got["cars"]) > 50; wait(1)
-    a.top.destroy(); wait(0.2); root.destroy()
+    app.open_control(); w = app.control; wait(0.5)
+    w.set_det(TM.sys.modules["control"].usual("radar")); w.choose("A1.1"); w.swap(0); wait(0.3)
+    assert m.get("J1")["anim"]["det"]["A1.1"][0]["k"] == "video" and m.get("J1")["anim"]["det"]["*"][0]["k"] == "radar"
+    w.drop_det(); w.compare(); end = time.time() + 300; wait(0.2); assert w.run      # a slow computer takes minutes
+    while w.run and time.time() < end: wait(0.1)
+    assert w.got and w.got_for == w.key and len(w.res.find_all()) > 40; w.hover(type("E", (), {"x": w.spots[0][0], "y": w.spots[0][1]})()); assert w.res.find_withtag("tip")
+    w.compare(); wait(0.1); w.stop(); wait(0.3); assert not w.run and w.got
+    assert {k for k, _ in w.got} == {"fixed", "va", "plan"}
+    edit(lambda q: q.get("J1")["anim"].update(ctrl="plan"), ""); w.fresh(); wait(0.5); assert w.mode == "plan"
+    w.set_det(TM.sys.modules["control"].usual("video", "plan")); wait(0.3); an = m.get("J1")["anim"]
+    assert an["look"]["det"]["A1.1"][1]["at"] == 100 and an["det"]["*"][0]["k"] == "radar", "each kind of control keeps its own detectors"
+    edit(lambda q: q.get("J1")["anim"].update(ctrl="va"), ""); w.fresh(); wait(0.3); assert w.mode == "va"
+    edit(lambda q: q.get("J1")["anim"].pop("look"), ""); end = time.time() + 20
+    while not a.got and time.time() < end: wait(0.1)
+    assert "live" in a.got["J"]["J1"] and a.loops; wait(1)
+    w.top.destroy(); a.top.destroy(); wait(0.2); root.destroy()
     print("window checks passed")
 
 

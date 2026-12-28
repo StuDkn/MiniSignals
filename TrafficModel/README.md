@@ -147,11 +147,13 @@ one by one:
 - **Flows start at, Full flow after**: begin with a percentage of the flows and build up evenly to all of them over so many minutes.
 - **Crossing: 1 in N cycles**: how often a crossing's stage comes up. In the other cycles it is left out and its time goes to the stage
   before it, so the cycle time stays the same. If traffic shares the stage, the traffic still runs. This changes the animation only: the
-  calculated results and the report still have the crossing in every cycle.
+  calculated results and the report still have the crossing in every cycle. It is not shown for actuated signals, where walkers ask for their stage.
 
 **People** walk over each crossing, at the flow typed in for it, or 60 an hour where there is none (marked * in the window). They wait at the
 kerb, step out while their green lasts, and never walk in front of a vehicle. A crossing with no phase letter has people crossing in the gaps
 in the traffic; vehicles do not stop for them. When the traffic builds up from a percentage, so do the people.
+
+**Control** opens the Signal Control window, where you choose between fixed times and signals that respond to traffic. See below.
 
 **Layers** shows layers of your own drawing over the road, such as kerbs or lining. Tick them in the list, or select something in CADCraft and
 press **From selection**. They follow the drawing when it changes, and appear in videos. Curves, line types, polyline widths, hatches and
@@ -189,8 +191,15 @@ Some browsers ask where to save. The others put the file in your downloads.
 - **Signals, poles, mast arms and the controller** are the Mini Signals blocks in the drawing, each facing the way it is drawn. A head
   shows the phase of the letter beside it, or of the lane it faces if there is none. A junction with no signals drawn gets them where they
   usually go, and the page says so.
-- The ground is level, and heights are the usual ones, not measured: 3 m to the middle of a head on a pole, 6.1 m on a mast arm, and a car
-  driver's eye at 1.05 m. To change them, edit `HIGH` in `drive.py` and `RISE` in `drive.html`.
+- The ground is level, and heights are the usual ones, not measured: 3 m to the middle of a head on a pole, 5.2 m for a high level head,
+  6.1 m on a mast arm, and a car driver's eye at 1.05 m. A far side pedestrian signal's green is level with a vehicle's. To change them, edit `HIGH` in `drive.py` and `RISE` in `drive.html`.
+
+- **Push button units** stand where they are drawn, with the button 1.1 m above the ground. A pole with a pedestrian signal and none drawn gets one too, facing whoever waits there.
+- **Urban 64** blocks, 7 m poles, controller and overhead cables are shown as drawn with the Urban 64 tab: power orange, data blue. The cables hang
+  from pole to pole with a small sag, 6.5 m up at the lowest, and go down the nearest pole and along the ground to the controller. These colours
+  are the 3D drive's own, whatever the layers' are. That is a picture, not a check of the clearance.
+
+![Urban 64 poles joined by overhead cables](docs/urban64.png)
 
 **Signs** in the drawing stand beside the road with their own faces, so what you see is what you drew.
 
@@ -242,6 +251,45 @@ It is an illustration, and the report's figures are the ones to use:
   a long vehicle can make a turn.
 - Vehicles choose their way at each junction from its own turning flows, so a single vehicle is not following one route from the matrix.
 - Now and then two vehicles brush past each other where paths cross; it is not a safety check.
+
+### Signal control
+
+**Control** compares fixed times with signals that respond to traffic, at one junction. It opens from the palette or from Animate. It is for trying
+ideas: a test in this program's own simulation, not proof for a design or settings for a real controller. The calculated results and the report
+always use the fixed times.
+
+![The Signal Control window](docs/control.png)
+
+- **Fixed time**, **Actuated** or **Look-ahead** chooses what Animate, videos and the 3D drive show for this junction. It is kept in the drawing.
+- **Actuated** is vehicle actuation. A green is held while vehicles keep coming, and ends at a gap or at its longest green. Stages nobody asks for
+  are missed out, and with nobody waiting the signals stay as they are. A phase cut off by its longest green asks to come back. Walkers press a
+  button when they reach the kerb. Least greens, intergreens and phase delays are always those set in Signals.
+- **Look-ahead** plans. It keeps a list of the vehicles on their way in each lane, and twice a second plays forward what would happen if this stage
+  ended now, or after each vehicle it has seen, with the other stages in every order. It takes the one with the least delay, stops and waiting on
+  foot. Stages may run in any order. Least greens, intergreens and phase delays are kept here too.
+- **Detectors** for actuated signals start as three loops in each lane, 12, 25 and 39 m from the stop line. Choose loops, magnetometers, radar or video, move them, add
+  more, or give one lane its own. Click a detector's small picture to change its kind. **Holds green** is how long a vehicle keeps the green after
+  leaving the detector. Loops, magnetometers and video see vehicles that are moving or standing; radar sees only moving ones. A short lane's
+  detectors go no further back than the short lane.
+- **Detectors for look-ahead** are its own: one 100 m back that sees vehicles coming, and one at the stop line that sees them leave. In a shorter lane
+  the far one goes at the start of the lane.
+- **Longest wait** and **A walker counts as** are what look-ahead aims for. Once somebody has waited that long, their stage is next. A walker's wait counts
+  for more the longer it has been; raise the number to put walkers first, at some cost to vehicles.
+- **Longest greens**, for actuated signals, are counted from when another stage is wanted. **Best limits** tries shorter and longer ones, and keeps those with the least delay.
+- **Compare** runs the same vehicles and people through all three, 8 times at each of 50, 75, 100 and 125% of the flows. Click a level for more about it.
+  The figure after ± is how far out the difference could be, from how much the runs vary. Where that is too much to tell, it says **not
+  clear**. Actuated is set against fixed, and look-ahead against actuated.
+
+For a fair test set the fixed times with **Best cycle** in Signals, and press **Best limits**, before comparing. All linked junctions are compared
+together, and lose their offsets when actuated or looking ahead: each junction then works on its own. In Animate, detectors light up when something is on them.
+
+If a vehicle waits at a red for 60 seconds with no detector having seen it, it is let go all the same, and the window says how many there were. A
+real controller might leave it there.
+
+Look-ahead was tried on five sample layouts at 50, 100 and 125% of their flows, 9 runs of 20 minutes each, against actuated signals with the better of
+two sets of longest greens. Delay was 7 to 22% less in nine of the fifteen cases and about the same in the other six. It gains most where stages compete
+for time, and least in light traffic or where walkers cross with the traffic. In heavy traffic it can cost more stops (up to 19%) and, on the crossroads with
+a crossing, longer waits on foot (up to 21%). It has not been tried with detectors that miss vehicles or fail.
 
 ### How it is worked out
 
@@ -316,6 +364,7 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `flows.py`, `flows_window.py` | Flows between zones and putting them on the connectors; the Flows window |
 | `search.py` | Looks for the best timings in separate processes, so that the window stays free |
 | `sim.py`, `anim_window.py` | Traffic driving through one junction or several linked ones, worked out in a separate process; the Animate window that plays it |
+| `control.py`, `trials.py`, `control_window.py` | Detectors and signals that respond to them; comparing them with fixed times; the Signal Control window |
 | `backdrop.py` | Reads layers of the drawing to show with the animation |
 | `signs.py` | Reads the signs in the drawing and their faces, and stands them up in the 3D drive |
 | `drive.py`, `drive.html` | The 3D drive: gathers the road, lining, signals and traffic; the web page that shows them, and checks what drivers can see |
@@ -323,4 +372,4 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
 | `Tools/make_icons.py`, `Tools/make_letters.py`, `Tools/make_gif.py` | Draw the button pictures, the letters for videos, and the moving picture on this page (need Pillow) |
-| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_video.py`, `Tools/test_windows.py`, `Tools/test_backdrop.py`, `Tools/test_drive.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |
+| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_control.py`, `Tools/test_video.py`, `Tools/test_windows.py`, `Tools/test_backdrop.py`, `Tools/test_drive.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |

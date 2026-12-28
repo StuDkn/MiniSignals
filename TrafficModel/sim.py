@@ -18,6 +18,7 @@ A junction's settings for it are kept in its item as "anim"; linked ones share t
   ramp   [60, 10] start at 60% of the flows and build up evenly to all of them over 10 minutes
   layers ["KERBS"] layers of the drawing shown with it
   every  {"D": 3} the stage that lets crossing phase D run comes up in one cycle out of 3
+  ctrl, det, max, look: signals that respond to the traffic, as in control.py
 """
 import bisect
 import itertools
@@ -28,6 +29,7 @@ import random
 import subprocess
 import sys
 
+import control
 import model as M
 import signals as G
 
@@ -97,7 +99,7 @@ class Route:
 class Car:
     """A vehicle of any kind."""
     __slots__ = ("kind", "len", "space", "pcu", "acc", "n", "r", "x", "v", "past", "go", "held", "aside", "late", "born", "first", "kept", "stopped",
-                 "nx", "end", "off", "jump", "top", "at", "trip", "tails", "part")
+                 "nx", "end", "off", "jump", "top", "at", "trip", "tails", "part", "still")
 
     def __init__(self, n, r, x, v, born, kind="car"):
         self.kind, (self.len, _, self.pcu, self.acc) = kind, KINDS[kind]
@@ -105,7 +107,7 @@ class Car:
         self.n, self.r, self.x, self.v, self.born = n, r, x, v, born
         self.past, self.kept, self.first = [x], [], v
         self.go = not r.gives                                    # free to cross the traffic it gives way to
-        self.held = self.aside = self.stopped = False            # waiting for a gap; out of the others' way; stuck behind one
+        self.held = self.aside = self.stopped = self.still = False            # waiting for a gap; out of the others' way; stuck behind one
         self.late, self.at, self.trip, self.tails = 0.0, 0.0, [r.id], []       # at: where this leg's stop line is along the trip
         self.nx, self.end, self.off, self.jump, self.top, self.part = None, 1e9, 1e9, 1e9, r.fast, 1e9
 
@@ -157,8 +159,9 @@ def reach(d, v, top, acc=ACC):
 
 
 class Sim:
-    def __init__(self, m, jid, minutes=15, seed=1, flows=None, anim=None):
-        """flows: {connector: PCU/hr} to use in place of the model's own; anim: the same for the junction's settings."""
+    def __init__(self, m, jid, minutes=15, seed=1, flows=None, anim=None, ctrl=None, level=1.0):
+        """flows: {connector: PCU/hr} to use in place of the model's own; anim: the same for the junction's settings;
+        ctrl: how all the junctions are controlled, "fixed", "va" or "plan", whatever is set; level: the share of the flows to use."""
         net = self.net = G.Net(m)
         self.m, self.T, self.seed = m, int(minutes * 60), seed
         self.js = js = group(net, jid)
@@ -175,7 +178,10 @@ class Sim:
         for j, plan in plans.items():
             d = self.J[j] = {"no": m.get(j)["no"], "base": plan["cycle"] if plan else 60, "C": plan["cycle"] if plan else 60, "periods": {}, "stages": []}
             if plan:
-                every = own.get("every", {}) if anim is not None and j == js[0] else m.get(j).get("anim", {}).get("every", {})
+                mine = own if anim is not None and j == js[0] else m.get(j).get("anim", {})
+                if (ctrl or mine.get("ctrl", "fixed")) != "fixed":
+                    d["live"] = ctrl or mine["ctrl"]             # the plan's own times stand in until it has run
+                every = {} if "live" in d else own.get("every", {}) if anim is not None and j == js[0] else m.get(j).get("anim", {}).get("every", {})
                 q = skipping(net, j, plan, every, -(-(self.warm + self.T) // d["base"]) + 1)
                 C, late = q["cycle"], net.plan(j)["off"] - zero
                 d["C"] = C
@@ -185,6 +191,8 @@ class Sim:
         R = self.routes
         for i, q in (flows or {}).items():
             R[i].q = q
+        for r in R.values():
+            r.q *= level
         if not any(r.q for r in R.values()):
             raise ValueError("There is no traffic to show. Press Flows and type some in.")
         for r in R.values():
@@ -242,6 +250,19 @@ class Sim:
             self.lag[ref] = {k: max(h * pcu - (long + SPARE) / v, DT) / DT for k, (long, _, pcu, _) in KINDS.items()}
             self.react[ref] = min(max(G.START + h / 2 - v / (2 * ACC), 0.0), 2.0)
         self.link_up(net)
+        self.live, self.arrive, self.own = {}, {}, {}                          # junction: its controllers; crossing: when people come to it
+        for w in m.kind("ped"):
+            if "live" in self.J.get(w["j"], ()):                 # known beforehand, as they press the button
+                self.arrive[w["id"]] = self.walkers(w, self.warm, random.Random("%d %s" % (seed, w["id"])))
+        for j in js:
+            if "live" in self.J[j]:
+                item = {**m.get(j), "anim": own} if j == js[0] else m.get(j)
+                det = [control.Detector(r, d, control.reach(net, r, min(-x.start for x in R.values() if x.ref == r))) for r in self.lanes
+                       if net.lanes[r]["j"] == j and self.on[r] is not None for d in control.detectors(item, r, self.J[j]["live"])]
+                press = {w["id"]: (w["ph"], [t + ASIDE / WALK for t in self.arrive[w["id"]]], self.abreast(w)) for w in m.kind("ped") if w["j"] == j and w["ph"]}
+                self.own[j] = item.get("anim", {})
+                self.live[j] = [control.RUNS[self.J[j]["live"]](self, j, i, det, press) for i, s in enumerate(G.streams(net.plan(j))) if s["stages"]]
+        self.lit = {ref: (self.net.lanes[ref]["l"]["ph"], self.net.lanes[ref]["l"].get("ar")) for ref in self.lanes if self.net.lanes[ref]["j"] in self.live and self.on[ref] is not None}
         rnd = random.Random(seed)
         share = {k: self.mix.get(k, 0) for k in ("van", "bus", "hgv")}
         share["car"] = max(100 - sum(share.values()), 0)
@@ -417,6 +438,8 @@ class Sim:
 
     def light(self, ref, t):
         """(state, seconds in it): G, A or R."""
+        if ref in self.lit:
+            return self.light_now(ref, t)
         ws, C = self.on[ref], self.cyc[ref]
         if ws is None:
             return "G", 1e9
@@ -430,6 +453,20 @@ class Sim:
             if k - (b - a) < AMBER:
                 ended = k - (b - a)
         return ("R", 0.0) if ended is None else ("A", ended)
+
+    def light_now(self, ref, t):
+        """light() for signals that respond to traffic."""
+        q = [(c, x) for c in self.live[self.net.lanes[ref]["j"]] for x in self.lit[ref] if x in c.on]
+        on = [c.green[x] for c, x in q if x in c.green]
+        if on:
+            return "G", t - min(on)
+        ended = min([t - c.ended[x] for c, x in q if x in c.ended], default=AMBER)
+        return ("A", ended) if ended < AMBER else ("R", 0.0)
+
+    def on_lane(self, ref):
+        """[(front, back, speed)] of the vehicles on a lane, short lanes from where they leave the long one."""
+        feed = self.net.lanes[ref].get("feeder") or ref
+        return [(c.x, c.x - c.len, c.v) for c in self.lines[feed] if c.x - c.len < 0 and (c.r.ref == ref or ref == feed and c.x < c.r.join)]
 
     # -- one step ----------------------------------------------------------------
     def leader(self, c, line):
@@ -520,6 +557,9 @@ class Sim:
         return room < c.len + 0.5
 
     def step(self, t):
+        for q in self.live.values():
+            for c in q:
+                c.tick(t)
         new = []
         merge, joins = {}, {}
         for c in self.cars:
@@ -563,10 +603,10 @@ class Sim:
                         stop = p if stop is None else min(p, stop)
                         c.held = c.x > stop - 8 and state != "R" or c.x > 0
                         c.aside = k < r.free and c.x > max(min(3.0, r.wait - back - 1.0), 0.0) and (c.kind == "car" or c.x - c.len > -3.5)
-                if c.go and stop is None and -30 < c.x < r.len and (c.x >= 0 or c.v * c.v < -c.x * 2 * HARD):
+                if c.go and stop is None and -30 < c.x < r.len:
                     p = self.across(c)
-                    if p is not None:
-                        stop = p if c.x >= 0 else 0.0
+                    if p is not None:                            # at the stop line, if it still can
+                        stop = 0.0 if c.x < 0 and c.v * c.v < -c.x * 2 * HARD else p
                 if stop is not None:
                     d = max(stop - 0.3 - c.x - c.v * DT / 2, 0.0)
                     v = min(v, max(min(math.sqrt(2 * BRAKE * d), d / DT), c.v - HARD * DT))
@@ -608,6 +648,9 @@ class Sim:
         for c, x, room in new:
             c.v = (x - c.x) / DT
             c.late += DT * max(1 - c.v / room, 0.0)
+            if c.v < 0.5 and not c.still and t >= 0:
+                self.halts += 1
+            c.still = c.v < 0.5 or c.still and c.v < 3.0         # creeping forward in a queue is all one stop
             r = c.r
             if t >= 0 and c.x < r.wait + 0.01 <= x:              # a turner has gone when it leaves its waiting place
                 self.passed[r.ref].append(round(t + DT, 2))
@@ -645,6 +688,16 @@ class Sim:
                         out.append((c.born + (i - 1) * DT * KEEP, c.born + j * DT * KEEP, y))
         return sorted(out)
 
+    def abreast(self, w): return max(1, int((w["w"] / 2 - 0.2) / COLUMN))
+
+    def walkers(self, w, lead, rnd):
+        """When people come to a crossing, from lead seconds before the start."""
+        come = []
+        for s, e in ((-lead, 0), (0, self.T)):
+            n = (w.get("flow", 0) or FEW) * self.level_sum(s, e) / G.HOUR
+            come += [self.moment(s, e, rnd.random()) for _ in range(int(n) + (rnd.random() < n - int(n)))]
+        return sorted(come)
+
     def people(self, shown, seed):
         """Who walks over each crossing: ({crossing: about it}, [[crossing, number, when they come, when they step onto the
         road, [[from when, metres they stand back from it, metres to the left of its middle]], whether they start from its far end]])."""
@@ -658,15 +711,12 @@ class Sim:
             about[w["id"]] = {"j": w["j"], "pts": [a, b], "flow": q, "typed": bool(w.get("flow", 0))}
             C, periods = self.J[w["j"]]["C"], self.J[w["j"]]["periods"]
             green = periods.get(w["ph"], []) if w["ph"] and periods else None
-            busy, columns = self.busy(a, b, shown), max(1, int((w["w"] / 2 - 0.2) / COLUMN))
+            busy, columns = self.busy(a, b, shown), self.abreast(w)
             longest = max([e - s for s, e, _ in busy], default=0)
             lead = min(C, 360) if periods else 60      # so that some are waiting when it starts
-            come = []
-            for s, e in ((-lead, 0), (0, self.T)):
-                n = q * self.level_sum(s, e) / G.HOUR
-                come += [self.moment(s, e, rnd.random()) for _ in range(int(n) + (rnd.random() < n - int(n)))]
+            come = self.arrive[w["id"]] if w["id"] in self.arrive else self.walkers(w, lead, rnd)
             stand, last = [], {}                                 # who holds each place, until when; steps already taken in each column
-            for born in sorted(come):
+            for born in come:
                 far, now, spots = rnd.random() < 0.5, born, []
                 while True:
                     held, place = {p for p, side, off in stand if side == far and off > now}, 0
@@ -722,10 +772,27 @@ class Sim:
                 return k, None
         return never, None
 
+    def record(self):
+        """Write down what signals that respond to traffic did, as one cycle as long as the whole run."""
+        end = self.T + DT
+        for j, q in self.live.items():
+            C, d = self.warm + self.T + 200, self.J[j]           # with some time over, so that its end does not meet its start
+            d["C"], d["periods"], d["stages"], d["base"] = C, {}, [], round(max(c.cycle(self.T) for c in q))
+            d["maxed"] = sum(c.maxed for c in q)
+            for c in q:
+                c.finish(end)
+                for x, ws in c.on.items():
+                    d["periods"][x] = [(a % C, a % C + b - a) for a, b in ws]
+            if len(q) == 1:
+                d["stages"] = [(a % C, b - a, k + 1) for a, b, k in q[0].ran]
+        for ref in self.lit:
+            self.on[ref], self.cyc[ref] = self.lights(ref), self.J[self.net.lanes[ref]["j"]]["C"]
+
     def run(self):
         """Work it all out. Returns what the window needs to play it."""
         self.cars, self.lines, self.moving = [], {r.feed: [] for r in self.routes.values()}, {i: [] for i in self.routes}
         self.passed, self.delays, self.went = {x: [] for x in self.lanes}, {j: [] for j in self.js}, {}
+        self.halts = 0
         outside = {f: [] for f in self.lines}
         shown, queues, i, n = [], {x: [] for x in self.lanes}, 0, 0
         steps = int((self.warm + self.T) / DT)
@@ -778,12 +845,17 @@ class Sim:
                 for rid, k in self.moving.items():
                     if any(c.__class__ is Tail for c in k):
                         self.moving[rid] = [c for c in k if c.__class__ is Car or c.x - c.len < self.routes[rid].len + 5]
+        self.record()
         self.ways, by = self.trips(shown), {}
         for c in shown:
             by.setdefault(">".join(c.trip), []).append(c)
         walks, people = self.people(by, self.seed)
         mean = lambda q: sum(q) / len(q) if q else 0.0
-        return {"walks": walks, "people": people, "T": self.T, "ramp": [self.low, self.rise], "dt": DT * KEEP,
+        waits = [max(q[3] - q[2] - ASIDE / WALK, 0.0) for q in people if q[2] >= 0 and q[3] < self.T + 60]
+        gone = sum(map(len, self.delays.values()))
+        return {"stops": self.halts / gone if gone else 0.0, "walk_wait": mean(waits), "walked": len(waits), "lost": sum(c.lost for q in self.live.values() for c in q),
+                "det": [[d.ref, d.kind, d.near, d.far, [(round(a, 2), round(b, 2)) for a, b in d.log if b > 0]] for q in self.live.values() for c in q for d in c.det],
+                "walks": walks, "people": people, "T": self.T, "ramp": [self.low, self.rise], "dt": DT * KEEP,
                 "J": {j: {**d, "delay": mean(self.delays[j]), "lanes": [x for x in self.lanes if self.net.lanes[x]["j"] == j]} for j, d in self.J.items()},
                 "delay": mean([x for q in self.delays.values() for x in q]), "lanes": self.lanes, "queues": queues, "passed": self.passed,
                 "on": self.on, "cyc": self.cyc, "extra": [f for f, k in self.extra.items() if k],
@@ -909,15 +981,22 @@ class Track:
 def passed_by(times, t): return bisect.bisect_right(times, t)
 
 
-def run(m, jid, minutes, seed=1):
-    """As Sim(...).run(), in a process of its own."""
+def brief(r):
+    """Only the totals of a run, for comparing one with another."""
+    return {"delay": r["delay"], "stops": r["stops"], "queue": max((max(q) for q in r["queues"].values()), default=0), "through": sum(map(len, r["passed"].values())),
+            "wait": r["walk_wait"], "walked": r["walked"], "lost": r["lost"], "cycle": {j: d["base"] for j, d in r["J"].items()}}
+
+
+def run(m, jid, minutes, seed=1, ctrl=None, level=1.0, short=False):
+    """As Sim(...).run(), in a process of its own. short: only the totals."""
     try:
         p = subprocess.run([sys.executable, os.path.abspath(__file__)], capture_output=True, text=True, encoding="utf-8",
-                           input=json.dumps({"scale": m.S, "items": m.items, "jid": jid, "minutes": minutes, "seed": seed}),
+                           input=json.dumps({"scale": m.S, "items": m.items, "jid": jid, "minutes": minutes, "seed": seed, "ctrl": ctrl, "level": level, "short": short}),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         d = json.loads(p.stdout)
     except (OSError, ValueError):                                # no helper to be had: here instead
-        return Sim(m, jid, minutes, seed).run()
+        r = Sim(m, jid, minutes, seed, ctrl=ctrl, level=level).run()
+        return brief(r) if short else r
     if "error" in d:
         raise ValueError(d["error"])
     return d
@@ -928,6 +1007,7 @@ if __name__ == "__main__":
     m_ = M.Model(d_["scale"])
     m_.items = d_["items"]
     try:
-        print(json.dumps(Sim(m_, d_["jid"], d_["minutes"], d_["seed"]).run()))
+        r_ = Sim(m_, d_["jid"], d_["minutes"], d_["seed"], ctrl=d_["ctrl"], level=d_["level"]).run()
+        print(json.dumps(brief(r_) if d_["short"] else r_))
     except ValueError as e_:
         print(json.dumps({"error": str(e_)}))

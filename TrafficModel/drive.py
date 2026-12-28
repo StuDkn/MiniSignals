@@ -35,13 +35,16 @@ BLOCKS = [("BUILD", 6.0, "#b39c8a"), ("HEDGE", 2.0, "#4f6b3a"), ("HOARD", 2.4, "
 NOT_BLOCKS = re.compile(r"TEXT|LABEL|HATCH|_ID$|NAME|LEVEL", re.I)
 GRASS, PAVING, ROAD, WHITE, YELLOW = "#6f8a58", "#a9a79f", "#4b4e52", "#eef0ee", "#e8bd2e"
 RED, BUFF = "#b0463c", "#d0b98a"     # tactile slabs
-HIGH = {"post": 3.0, "arm": 6.1, "ped": 2.25, "near": 1.15, "cycle": 1.7}      # metres up to the middle of the lamps
+HIGH = {"post": 3.0, "high": 5.2, "arm": 6.1, "ped": 2.85, "near": 1.45, "cycle": 1.7, "push": 1.1}     # metres up to the middle of the lamps, and to the button of a push button unit. ped: its green is level with a vehicle's
+URBAN = re.compile(r"(Mpole|Mcont)-Urban 64", re.I)
 PHASE_REACH = 5.0                  # metres from a head to its phase letter, as in Mini Signals
 CELL, SPREAD = 0.25, 5.0           # metres: the grid that finds the road between kerbs, and how far it looks from a lane
 
 HEADS = r'''(progn (setq drv-o "") (foreach b (ms-inv-all) (setq drv-k (ms-ph-kind (car b)))
- (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4)
+ (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*,MPBU*")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4)
  (if drv-k (strcat "|" (car drv-k) "|" (cadr drv-k) "|" (caddr drv-k) "|" (if (cadddr drv-k) (cadddr drv-k) "")) "") "\n")))) drv-o)'''
+CABLES = r'''(progn (setq drv-o "") (foreach k (list "Power" "Data") (if (setq drv-s (ms-ss-model (ssget "_X" (list (cons 0 "LINE") (cons 8 (ms-u64-layer k)))))) (progn (setq drv-i 0) (repeat (sslength drv-s)
+ (setq drv-d (entget (ssname drv-s drv-i)) drv-i (1+ drv-i)) (foreach q (list 10 11) (setq drv-o (strcat drv-o k "|" (rtos (cadr (assoc q drv-d)) 2 4) "|" (rtos (caddr (assoc q drv-d)) 2 4) "\n"))))))) drv-o)'''
 
 
 # ---- the drawing ----------------------------------------------------------------
@@ -53,7 +56,7 @@ def read(cad, chosen, box, S):
     got = backdrop.read(cad, kerbs, box, S, False, False)[0] if kerbs else []
     if kerbs and not got:                                        # a kerb drawing brought in as a block
         got = backdrop.read(cad, kerbs, box, S, True, False)[0]
-    out = {"kerbs": [s[1] for s in got if s[0] == "line"], "paint": backdrop.read(cad, paint, box, S)[0] if paint else [], "blocks": [], "letters": [], "signs": signs.read(cad, box)}
+    out = {"kerbs": [s[1] for s in got if s[0] == "line"], "paint": backdrop.read(cad, paint, box, S)[0] if paint else [], "blocks": [], "cables": [], "letters": [], "signs": signs.read(cad, box)}
     slabs = [n for n in names if SLABS.search(n)]
     out["slabs"] = backdrop.read(cad, slabs, box, S)[0] if slabs else []
     out["walls"] = []
@@ -64,30 +67,38 @@ def read(cad, chosen, box, S):
             if got:
                 out["walls"].append((n, kind[1], kind[2], got))
     lsp = os.path.join(os.path.dirname(HERE), "CADCraft", "MiniSignals.lsp")
-    if cad.lisp('(if ms-ph-kind "Y" "N")') != "Y":
+    if cad.lisp('(if (and ms-ph-kind ms-u64-layer) "Y" "N")') != "Y":
         if not os.path.exists(lsp):
             return out
-        cad.lisp("(load %s)" % backdrop.q(lsp.replace("\\", "/")))
+        # its folder first: the layers' names in Settings are read from there
+        root = os.path.dirname(HERE).replace("\\", "/") + "/"
+        cad.lisp("(progn (setq *MS-ROOT* %s) (load %s))" % (backdrop.q(root), backdrop.q(lsp.replace("\\", "/"))))
     for ln in cad.lisp(HEADS).split("\n"):
         f = ln.split("|")
         if len(f) >= 5:
             out["blocks"].append({"name": f[0], "p": (float(f[1]), float(f[2])), "a": float(f[3]), "k": float(f[4]),
                                   **({"base": f[5], "state": f[6], "kind": f[7], "arrow": f[8]} if len(f) >= 9 else {})})
-    at = 0
-    while True:
-        r = cad.tool("query_entities", type="Block Reference", window=[[box[0], box[1]], [box[2], box[3]]], layer=letter_layer(names), offset=at, limit=500) if letter_layer(names) else {"entities": [], "count": 0, "returned": 0}
-        for e in r["entities"]:
-            if e["geometry"].get("block") == "Phase_Letter":
-                s = next((tag_text(a) for a in e["geometry"].get("attribs") or () if str(a.get("tag", "")).upper().startswith("PHASE")), "")
-                if s:
-                    out["letters"].append((s, backdrop.xy(e["geometry"]["insert"])))
-        at += r["returned"]
-        if at >= r["count"] or not r["returned"]:
-            return out
+    f = [ln.split("|") for ln in cad.lisp(CABLES).split("\n") if ln.count("|") == 2]
+    out["cables"] = [(a[0], (float(a[1]), float(a[2])), (float(b[1]), float(b[2]))) for a, b in zip(f[::2], f[1::2])]
+    for layer in letter_layers(names, cad.lisp('(strcat (ms-getd "PhaseLetterLayer" "MS_PhaseLetter") "|" (ms-u64-layer "PhaseLetters"))').split("|")):
+        at = 0
+        while True:
+            r = cad.tool("query_entities", type="Block Reference", window=[[box[0], box[1]], [box[2], box[3]]], layer=layer, offset=at, limit=500)
+            for e in r["entities"]:
+                if e["geometry"].get("block") == "Phase_Letter":
+                    s = next((tag_text(a) for a in e["geometry"].get("attribs") or () if str(a.get("tag", "")).upper().startswith("PHASE")), "")
+                    if s:
+                        out["letters"].append((s, backdrop.xy(e["geometry"]["insert"])))
+            at += r["returned"]
+            if at >= r["count"] or not r["returned"]:
+                break
+    return out
 
 
-def letter_layer(names):
-    return next((n for n in names if n.lower() == "ms_phaseletter"), None) or next((n for n in names if "PHASE" in n.upper() and "LETTER" in n.upper()), None)
+def letter_layers(names, usual=()):
+    """The layers phase letters are on: those in Settings, and any named for them."""
+    usual = {n.lower() for n in usual}
+    return [n for n in names if n.lower() in usual or "PHASE" in n.upper() and "LETTER" in n.upper()]
 
 
 def tag_text(a):
@@ -367,7 +378,7 @@ def signals(net, js, drawn, clear):
         n = re.match(r"MAST ARM-.*?([\d.]+)M", b["name"].upper())
         if n:
             arms.append((b["p"], M.add(b["p"], (-math.sin(b["a"]), math.cos(b["a"])), float(n[1]) * b["k"])))
-    cabs = [(b["p"], b["a"]) for b in blocks if b["name"].upper().startswith("MCONT")]
+    cabs = [(b["p"], b["a"]) for b in blocks if b["name"].upper().startswith("MCONT") and not URBAN.match(b["name"])]
     own = letters_for(hs, drawn["letters"], PHASE_REACH * S)
     out, assumed = [], []
     for i, h in enumerate(hs):
@@ -398,6 +409,14 @@ def signals(net, js, drawn, clear):
                     "b": {"Primary": "P", "Secondary": "S"}.get(h["base"], ""),
                     "g": "left" if "LTA" in st else "right" if "RTA" in st else "ahead" if "AHEAD" in st else "full",
                     "x": "right" if "RTIGA" in st else "left" if h["arrow"] else ""})
+    for h in out:                                                # a high level head is drawn in front of the one it is above
+        if h["k"] == "std" and h["on"]:
+            for q in out:
+                d = M.sub(h["p"], q["p"])
+                f, s = d[0] * math.cos(q["a"]) + d[1] * math.sin(q["a"]), abs(d[1] * math.cos(q["a"]) - d[0] * math.sin(q["a"]))
+                if q["k"] == "std" and q["on"] and q["z"] == HIGH["post"] and turn_of(q["a"], h["a"]) < 0.02 and 0.8 * S < f < 1.4 * S and s < 0.1 * S:
+                    h["p"], h["on"], h["z"] = q["p"], q["on"], HIGH["high"]
+                    break
     for j in js:
         if any(h["j"] == j and h["k"] == "std" for h in out) or not any(v["type"] == "veh" for v in phases[j].values()):
             continue
@@ -426,6 +445,29 @@ def signals(net, js, drawn, clear):
                     poles.append(p)
                     out.append({"k": "ped", "p": p, "a": math.atan2(u[1], u[0]), "z": HIGH["ped"], "j": j, "ph": w["ph"], "ar": "", "on": p, "g": "full", "x": "", "b": ""})
     return out, poles, arms, cabs, assumed
+
+
+def urban(drawn, near, S):
+    """The Urban 64 signals: ([(place, angle, whether it is the controller)], [(power or data, from, to, whether it ends at the controller)]),
+    in drawing units. A controller has no pole, so its cable is turned to end there."""
+    blocks = [(b["p"], b["a"], b["name"].upper().startswith("MCONT")) for b in drawn["blocks"] if URBAN.match(b["name"]) and near(b["p"])]
+    at = lambda p: any(c and M.dist(p, q) < 0.3 * S for q, _, c in blocks)
+    return blocks, [(k, b, a, True) if at(a) and not at(b) else (k, a, b, at(b)) for k, a, b in drawn.get("cables", ()) if near(a) or near(b)]
+
+
+def buttons(heads, poles, drawn, near, S):
+    """The push button units: [(place, the way it faces, whether it needs a post of its own)]. Those drawn, and one on each pole with a
+    pedestrian signal, for whoever waits there: with their back to a far side signal's own way of facing, and under a near side one."""
+    out = []
+    for b in drawn["blocks"]:
+        if b["name"].upper().startswith("MPBU") and near(b["p"]):
+            p = min(poles, key=lambda p: M.dist(p, b["p"]), default=None)
+            on = p is not None and M.dist(p, b["p"]) < 1.5 * S
+            out.append((p if on else b["p"], b["a"] + math.pi / 2, not on))
+    for h in heads:
+        if h["k"] in ("ped", "near") and h["on"] and all(M.dist(h["on"], q[0]) > 0.3 * S for q in out):
+            out.append((h["on"], h["a"] + (math.pi if h["k"] == "ped" else 0), False))
+    return out
 
 
 def across(net, j, w, u):
@@ -524,6 +566,10 @@ def scene(net, js, g, drawn, title=""):
         return None
     heads, poles, arms, cabs, assumed = signals(net, js, drawn, clear)
 
+    near = lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
+    blocks, cables = urban(drawn, near, S)
+    pushes = buttons(heads, poles, drawn, near, S)
+
     faces, stood = signs.place(drawn.get("signs", ()), [g["routes"][t]["pts"] for t in g["routes"]], S, poles + [h["p"] for h in heads if not h["on"]], clear)
     stood += signs.boxes(drawn.get("signs", ()), heads, S, faces)
 
@@ -567,6 +613,8 @@ def scene(net, js, g, drawn, title=""):
         "J": [{"no": g["J"][j]["no"], "C": g["J"][j]["C"], "on": g["J"][j]["periods"], "stages": g["J"][j]["stages"]} for j in J],
         "heads": [{**h, "p": r2(at(h["p"])), "a": round(h["a"], 4), "on": h["on"] and r2(at(h["on"])), "j": J.index(h["j"]) if h["j"] in J else 0} for h in heads],
         "poles": [r2(at(p)) for p in poles], "arms": [[r2(at(a)), r2(at(b)), HIGH["arm"]] for a, b in arms], "cabs": [[r2(at(p)), round(a, 3)] for p, a in cabs],
+        "urban": [[r2(at(p)), round(a, 3), int(c)] for p, a, c in blocks], "cables": [[k, r2(at(a)), r2(at(b)), int(end)] for k, a, b, end in cables],
+        "pushes": [[r2(at(p)), round(a, 3), HIGH["push"], int(own)] for p, a, own in pushes],
         "faces": faces, "signs": [{**s, "p": r2(at(s["p"])), "a": round(s["a"], 4)} for s in stood],
         "ways": ways, "walls": [[n, high, colour, [[r2(at(p)) for p in q] for q in qs]] for n, high, colour, qs in drawn.get("walls", ())],
         "walks": {w: [r2(at(p)) for p in a["pts"]] for w, a in g["walks"].items()}, "people": g["people"], "walk": sim.WALK, "aside": sim.ASIDE,

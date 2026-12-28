@@ -3,10 +3,12 @@ video both draw from this, so they show the same thing."""
 import bisect
 import math
 
+import control
 import model as M
 import sim
 
 GRASS, ROAD, EDGE, MARK, NAME = "#1c231d", "#3d434c", "#59616d", "#aab1bb", "#8f9aa6"
+LOOP, HIT = "#6f8f94", "#4fe3ec"                                 # a detector, and one with something on it
 LAMP = {"G": "#3cdc64", "A": "#ffb000", "R": "#ff4030", "RA": "#ff7a1a"}
 GLASS = "#0f1318"
 PAINT = {"car": ("#e9ecef", "#b9c0c8", "#14171c", "#7d8792", "#b3262a", "#1f4e9c", "#3f7fbf", "#e9ecef", "#5b6470", "#2f5d46", "#c9a227"),
@@ -69,6 +71,28 @@ def scene(net, js):
             n = M.left(M.unit(M.sub(b, a)))
             out["walks"].append(((p["j"], p["ph"]), [[M.add(a, n, z * p["w"] / 2 * S), M.add(b, n, z * p["w"] / 2 * S)] for z in (-1, 1)]))
     return out
+
+
+def detectors(net, det):
+    """[(outline, when it was on, whether it covers a length of road)] of the detectors in a run, in the drawing."""
+    m, out = net.m, []
+    for ref, kind, near, far, log in det:
+        arm, l, i = m.lane(ref)
+        ax, sd, (o0, o1) = M.clean(arm["pts"]), m.side(arm), m.band(arm, i)
+        L, back = M.length(ax), l["back"] * m.S
+        zone = kind in ("radar", "video")
+        part = M.cut(ax, min(back + near * m.S, L), min(back + far * m.S, L))
+        if M.length(part) < 1e-6:
+            continue
+        edge = 0.35 if zone else 0.7
+        out.append((M.offset(part, (o0 + edge) * sd) + M.offset(part, (o1 - edge) * sd)[::-1], [list(q) for q in log], zone))
+    return out
+
+
+def seen(log, t):
+    """Whether a detector is on at t."""
+    i = bisect.bisect_right(log, [t, 1e9]) - 1
+    return i >= 0 and t < log[i][1]
 
 
 def walking(g, which, t):
@@ -162,7 +186,8 @@ def stage_words(g, t, only=None):
         if only:
             if not d["periods"]:
                 return "No signals"
-            return ("Stage %d   " % now if now else "Changing to stage %d   " % then if then else "") + "%d s cycle" % d["base"]
+            return ("Stage %d   " % now if now else "Changing to stage %d   " % then if then else "") + (
+                "%s, %d s cycle on average" % (control.NAMES[d["live"]], d["base"]) if "live" in d else "%d s cycle" % d["base"])
         out.append("J%d %s" % (d["no"], "stage %d" % now if now else "to stage %d" % then if then else "no signals" if not d["periods"] else "%d s cycle" % d["base"]))
     return "   ".join(out[:6])
 

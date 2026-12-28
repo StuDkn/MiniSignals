@@ -322,6 +322,40 @@ def _(p):
     p.poly([(20, 5), (28, 5), (45, 30), (3, 30)], ROAD, D); p.line([(24, 8), (24, 12)], W, 1.6); p.line([(24, 16), (24, 23)], W, 2.6)
     p.rect(36, 3, 44, 21, D, W); p.dot(40, 7, 2.2, R); p.dot(40, 12, 2.2, "#6b5a1e"); p.dot(40, 17, 2.2, G)
     p.line([(7, 47), (10, 36), (17, 29), (24, 27), (31, 29), (38, 36), (41, 47)], W, 5); p.line([(9, 42), (39, 42)], W, 4); p.dot(24, 42, 6, T, D)
+def road(p, y=48): p.poly([(12, 4), (36, 4), (36, y), (12, y)], ROAD); p.line([(12, 4), (12, y)], W, 1.2); p.line([(36, 4), (36, y)], W, 1.2)
+def signal(p, x, y, lit=2):
+    p.rect(x, y, x + 12, y + 30, D, W)
+    for i, (on, off) in enumerate(((R, "#5a2a24"), (Y, "#5a4f1e"), (G, "#1f4a2a"))): p.dot(x + 6, y + 6 + 9 * i, 3.4, on if i == lit else off)
+@icon("control")                                               # a signal, wired to a loop in the road
+def _(p):
+    p.rect(2, 30, 46, 46, ROAD, D); p.line([(8, 34), (22, 34), (22, 42), (8, 42), (8, 34)], "#4fe3ec", 2); p.line([(22, 38), (38, 38), (38, 32)], "#4fe3ec", 1.6); signal(p, 32, 2)
+@icon("fixed")
+def _(p): signal(p, 3, 8, 0); p.dot(32, 24, 14, W, D); p.dot(32, 24, 11.5, "#cfe8f5"); p.line([(32, 24), (32, 15)], D, 2.4); p.line([(32, 24), (38, 27)], D, 2.4)
+@icon("va")
+def _(p): signal(p, 3, 8, 2); p.rect(19, 16, 45, 30, T, D); p.rect(35, 18, 40, 28, D); p.line([(22, 38), (43, 38)], "#4fe3ec", 2.4); p.line([(27, 43), (38, 43)], "#4fe3ec", 2.4)
+@icon("ahead")                                                 # a signal that looks up the road at each vehicle on its way
+def _(p):
+    signal(p, 3, 8, 2); p.poly([(16, 34), (46, 8), (46, 44)], "#2b7f86")
+    for x, y, r in ((24, 34, 3), (32, 31, 4), (41, 27, 5)): p.dot(x, y, r, W, D)
+@icon("loop")
+def _(p): road(p); p.line([(17, 15), (31, 15), (31, 33), (17, 33), (17, 15)], "#4fe3ec", 2.6); p.line([(31, 33), (44, 41)], "#4fe3ec", 1.8)
+@icon("mag")
+def _(p):
+    road(p); p.dot(24, 24, 5, "#4fe3ec", D)
+    for r in (9, 13): p.line([(24 + r * math.cos(k / 10), 24 + r * math.sin(k / 10) * .7) for k in range(-7, 8)], "#4fe3ec", 1.6); p.line([(24 - r * math.cos(k / 10), 24 + r * math.sin(k / 10) * .7) for k in range(-7, 8)], "#4fe3ec", 1.6)
+@icon("radar")
+def _(p):
+    road(p); p.poly([(41, 44), (15, 8), (33, 6)], "#2b7f86"); p.rect(36, 38, 46, 47, "#d5dae0", D)
+    for k in (.35, .6, .85): p.line([(41 - 26 * k, 44 - 36 * k), (41 - 8 * k, 44 - 38 * k)], "#4fe3ec", 1.8)
+@icon("video")
+def _(p):
+    road(p); p.line([(16, 10), (32, 10), (32, 28), (16, 28), (16, 10)], "#4fe3ec", 1.6); p.rect(6, 32, 28, 44, "#d5dae0", D); p.poly([(28, 36), (36, 32), (36, 44), (28, 40)], "#aab1bb", D); p.dot(13, 38, 3, R)
+@icon("compare")
+def _(p):
+    p.line([(4, 4), (4, 44), (45, 44)], W, 2); p.line([(8, 32), (20, 26), (32, 17), (43, 6)], O, 3.4); p.line([(8, 38), (20, 35), (32, 29), (43, 21)], T, 3.4)
+@icon("longest")
+def _(p):
+    p.rect(4, 14, 34, 24, G, D); p.rect(4, 30, 20, 40, G, D); p.dash([(20, 35), (42, 35)], G, 2, 3, 4); p.line([(42, 8), (42, 44)], R, 2.6)
 @icon("layers")
 def _(p):
     for y, c in ((32, D), (24, T), (16, W)): p.poly([(24, y - 10), (44, y), (24, y + 10), (4, y)], c, D)

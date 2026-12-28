@@ -39,6 +39,28 @@ CADCraft's Lisp cannot tell where a loaded file lives, so `*MS-ROOT*` must be se
 Without the ribbon, type the two lines above in CADCraft's command line without spaces
 (a space ends command line input), for example `(setq*MS-ROOT*"D:/Mini_Signals/")`.
 
+## Urban 64
+
+The Urban 64 tab, next to Signals, is for portable signals that stand on concrete blocks and are joined by overhead cables.
+
+| Button | Command | What it does |
+|---|---|---|
+| Urban 64 Pole | `U64Pole` | A yellow concrete block, 1 m x 1 m, with a 7 m pole in its middle |
+| Pole with Primary / Secondary Head | `U64Pri`, `U64Sec` | The block and pole with a signal head, placed together |
+| Urban 64 Controller | `U64Cont` | The controller's cabinet, with its door open at the front. It has no block or pole: stand it by the first pole |
+| Link All Poles | `U64LinkAll` | Joins the controller to the pole nearest to it, and every pole to the others, with a power and a data cable, by the shortest cables that will do it. It says so if the controller is more than 5 m from that pole, as its cables run along the ground. Cables already there are kept. After adding or moving poles press it again: cables left with an end at no pole are taken away and the gaps filled |
+| Power and Data Cables | `U64Link` | Pick poles one after another to join them with both cables; Enter finishes |
+| Power Cable, Data Cable | `U64Power`, `U64Data` | The same with one kind of cable |
+
+The second row has the heads, louvres, box sign, push button, detector, bracket, numbers, letters and visibility of the Signals tab. They work
+the same, but from this tab they go on Urban 64 layers, grouped like those of the Signals tab: `MS_Urban64_Signals` for all the signal equipment (poles,
+controller, heads, push buttons, detectors and the rest), then `MS_Urban64_PhaseLetters`, `MS_Urban64_PoleNumbers`, `MS_Urban64_Visibility`,
+`MS_Urban64_Power` and `MS_Urban64_Data`. (Their commands are the usual ones with `U64` in front, such as `U64Mpri`.) A louvre, box sign or second head
+goes on the layer of the head it is fixed to. **Settings, Urban 64** has the name and colour of every layer; all start as magenta (6), but for the
+cables: orange (30) for power and blue (150) for data. What was drawn before a change there stays on its old layer. The poles, controller and metres of each cable are in the Urban 64 tables (see Tables and schedules) and the key. The cable and chamber schedule leaves these poles out, as they have no ducts. Cable lengths are measured flat on
+the plan, with nothing added for sag or for the drop down the poles. The controller's cabinet is drawn 0.8 m x 0.45 m, which is not a
+maker's size: check it, and the cable runs, with the supplier. `Tools/make_urban64.py` draws the blocks and the buttons.
+
 ## Crossings
 
 The Crossings tab, with dimensions and limits from the Traffic Signs Manual chapter 6:
@@ -471,6 +493,19 @@ The Tables and Schedules tab has the key (below), the equipment schedule, the in
 | Quantities and Cost | `MSQuantities` | Measures the drawing and prices it with your own rates, in its own window; nothing is drawn. It lists the equipment schedule's items, ducts and loops, the cable from the controller to the poles and to the loop boxes (duct route plus the spare at each end), road markings by line type, width and colour, arrows, symbols and road text, tactile paving, coloured surfacing, lowered and dropper kerbs, signs, Sign Builder signs with their sizes, and cones and barriers. Double-click a line to type its rate; Enter goes on to the next. No prices come with Mini Signals: a line with no rate says so and is left out of the total. Rates are kept for every drawing, and can be saved to and loaded from a CSV file (Section, Item, Type, Unit, Rate). Add item puts in something the drawing does not hold (traffic management, civils, a day's work), kept for that drawing once it is saved. Preliminaries are a percentage of the items, and contingency a percentage of both; VAT is not included. Lines marked * measure again what other lines count (the painted area of the lines, the length of loop slot, the total duct, the sign face area): price one or the other. The box beside each line takes it out of the CSV, the PDF and the total when it is unticked; the one beside a heading does all of its lines, and the one at the top everything. Each drawing keeps its own ticks. **Hide lines with no rate** leaves out every line that has no rate, until it is pressed again. Not measured: the paint in arrows, symbols and text (they are counted), thin lines with no width on the lining layer, and anything on a layout tab. The command alone measures and writes `ms-quantities.csv` for the window |
 | Drawing Check | (window) | Lists what Mini Signals finds wrong, in its own window only; nothing is drawn. Errors: heads with no pole or mast arm within 1.5 m (a head anywhere along a mast arm is on its pole, in the phase table too), a pole number used twice, no duct route from the controller. Warnings: poles with no number, numbers with no pole, heads with no phase letter, unlabelled chambers, chambers with no duct, loose duct ends, loops with no label (their tails are left out), phases of mixed head kinds. Notes: phase letters with no head (dummy phases), phases with no intergreens. Double-click an issue to zoom to it. `MSDrawingCheck` runs it from the command line |
 | Traffic Model | (window) | Opens the Traffic Model in its own window, with its own buttons, linked to the same CADCraft; press it again to bring the window to the front. It builds a junction model on the drawing, to scale, and gives capacity, queues, delay and timings. The model is kept in the drawing, on layers starting `MS_Model_`. [TrafficModel/README.md](../TrafficModel/README.md) says how to use it and how far to trust it. It is separate from the phases and intergreens drawn with the Staging tab: it measures its own |
+
+The second row is for Urban 64 equipment only:
+
+| Button | Command | What it counts |
+|---|---|---|
+| Urban 64 Equipment Schedule | `U64MSSchedule` | The blocks and poles, controllers, heads and other signal equipment, and the metres of each overhead cable |
+| Urban 64 Phase and Head Table | `U64MSPhaseTable` | The phases, heads and poles of the Urban 64 signals |
+| Urban 64 Quantities and Cost | `U64MSQuantities` | The same equipment and cables, priced. Your rates are shared with the other list; the ticks and added items are its own |
+
+The Equipment Schedule, Phase and Head Table, and Quantities and Cost buttons of the first row leave all of that out, so nothing is counted twice. What counts as
+Urban 64 is what is on an Urban 64 layer (whatever was placed from the Urban 64 tab), and the Urban 64 block and controller on any layer. A head placed from the
+Signals tab counts with the usual equipment, even on an Urban 64 pole: change its layer to move it. The two kinds of table have layers of their own, so both can be
+on a drawing, and Update Table keeps each to its own kind. The key, Drawing Check, Controller Forms and 3D drive still take in everything.
 
 Running a table again replaces the old one. Each also saves a CSV beside a saved drawing.
 `ms-tags.csv`, `ms-table.csv`, `ms-schedule.scr` and `ms-check.csv` are working files the

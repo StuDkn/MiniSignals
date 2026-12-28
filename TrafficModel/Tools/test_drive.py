@@ -76,6 +76,28 @@ def heads():
     assert sum(h["k"] == "ped" for h in hs) == 2 * sum(bool(w["ph"]) for w in m.kind("ped"))
 
 
+def urban():
+    """Urban 64 poles and cables, push buttons, and a high level head."""
+    m = sample(); net = G.Net(m); j = "J1"; S = m.S; clear = lambda p, way: p; every = lambda p: True
+    a = next(a for a in m.kind("arm") if a["dir"] == "in"); at = M.add(tuple(a["pts"][0]), (0, 1), 6 * S)
+    b = lambda n, p, r=0.0, **k: {"name": n, "p": p, "a": r, "k": S, **k}
+    far = lambda x, y: M.add(M.add(at, (1, 0), x * S), (0, 1), y * S)
+    head = lambda p: b("Msec-S- F Green", p, base="Secondary", state="S- F Green", kind="Traffic", arrow="")
+    ped = b("Mped-Far sided Ped", far(4, 0), base="Pedestrian", state="Far sided Ped", kind="Pedestrian", arrow="")
+    d = {**NONE, "blocks": [b("Mpole-Urban 64 Block", at), b("Mcont-Urban 64 Controller", far(-8, 0)), b("Mpole-Standard Pole", far(4, 0)), b("Mcont-Generic Controller", far(-12, 0)),
+                            head(at), head(far(0, 1.1)), ped, b("Mpbu-Tactile Motor - NO", far(-3, 0), math.pi)], "cables": [("Power", at, far(-8, 0))]}
+    hs, poles, _, cabs, _ = drive.signals(net, [j], d, clear)
+    assert [(h["z"], h["p"], h["on"]) for h in hs[:2]] == [(drive.HIGH["post"], at, at), (drive.HIGH["high"], at, at)], ("the one drawn in front is above it", hs)
+    assert len(poles) == 2 and [c[0] for c in cabs] == [far(-12, 0)], "the Urban 64 controller has no pole, and a cabinet of its own"
+    assert drive.urban(d, every, S) == ([(at, 0.0, False), (far(-8, 0), 0.0, True)], [("Power", at, far(-8, 0), True)]) and drive.urban(d, lambda p: False, S) == ([], []) and drive.urban(NONE, every, S) == ([], [])
+    assert drive.urban({**d, "cables": [("Data", far(-8, 0), at), ("Data", at, far(4, 0))]}, every, S)[1] == [("Data", at, far(-8, 0), True), ("Data", at, far(4, 0), False)], "turned to end at the controller"
+    assert drive.letter_layers(["0", "MS_PhaseLetter", "MS_Urban64_PhaseLetters", "Letters", "MS_Phase_Table"], ["letters"]) == ["MS_PhaseLetter", "MS_Urban64_PhaseLetters", "Letters"]
+    got = drive.buttons(hs, poles, d, every, S)
+    assert [(p, own) for p, _, own in got] == [(far(-3, 0), True), (far(4, 0), False)] and drive.turn_of(got[1][1], hs[2]["a"]) > 3.14, ("one drawn on its own, and one for the pedestrian signal, facing the other way", got)
+    assert len(drive.buttons(hs, poles, {**d, "blocks": [b("Mpbu-Tactile Motor - NO", far(4.3, 0))]}, every, S)) == 1, "not two on a pole"
+    assert abs(drive.HIGH["ped"] - .15 - (drive.HIGH["post"] - .3)) < 1e-9, "the greens are level"
+
+
 def vehicles():
     with open(os.path.join(os.path.dirname(HERE), "vehicles.json"), encoding="utf-8") as f:
         d = json.load(f)
@@ -164,8 +186,8 @@ def boards():
     sign = {"name": "MiniSigsBoxSignNew-BL TR", "tab": "box", "p": (0, 0), "a": math.pi / 2, "k": 1.0, "face": None, "words": {"BL": "NRT", "TR": "EXCEPT TAXIS"}}
     faces = []; low, top = signs.boxes([sign, {**sign, "p": (9, 9)}, {**sign, "a": 0.0}], [head], 1.0, faces)
     assert len(faces) == 2 and low["p"][1] > 0 > top["p"][1] and abs(top["p"][1] + low["p"][1]) < 1e-9, ("the driver goes east: left is north", low, top)
-    assert abs(signs.boxes([{**sign, "words": {"BR": "BO"}}], [{**head, "plates": []}], 1.0, [])[0]["p"][1] + .73) < 1e-9, "a low one is outside the green arrow"
-    assert low["f"][0][1] == 2.7 and top["f"][0][1] == 3.04 and low["a"] == math.pi and head["plates"] == [[-.43, -.3], [.43, .04]] and signs.place([sign], lanes, 1.0, [], lambda p, u: p) == ([], [])
+    assert abs(signs.boxes([{**sign, "words": {"BR": "BO"}}], [{**head, "plates": []}], 1.0, [])[0]["p"][1] + .66) < 1e-9, "a low one is outside the green arrow"
+    assert low["f"][0][1] == 2.7 and top["f"][0][1] == 3.04 and low["a"] == math.pi and head["plates"] == [[-.35, -.3], [.35, .04]] and signs.place([sign], lanes, 1.0, [], lambda p, u: p) == ([], [])
     for c in ("NUT", "NLT", "NRT", "BO", "AHO", "TL", "TR", "EXB", "BUSES ONLY", "6-9AM"):
         assert signs.plate(c)["b"] == [-1, -1, 1, 1] and all(o[0] in "flt" for o in signs.plate(c)["o"])
     assert [o[5] for o in signs.plate("EXB")["o"] if o[0] == "t"] == ["Except", "buses"]
@@ -334,5 +356,5 @@ def pages():
 
 
 if __name__ == "__main__":
-    ground(); heads(); vehicles(); smooth(); boards(); opened(); pages()
+    ground(); heads(); urban(); vehicles(); smooth(); boards(); opened(); pages()
     print("3D drive checks passed")

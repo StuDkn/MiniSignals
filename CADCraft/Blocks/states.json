@@ -192,7 +192,8 @@
    "Siemens Large 715x380mm",
    "Siemens Small 460x340mm",
    "Dyniq Large 740x380mm",
-   "Dyniq Small 695x325mm"
+   "Dyniq Small 695x325mm",
+   "Urban 64 Controller"
   ]
  },
  "MiniSigsBoxSignNew": {
@@ -256,7 +257,8 @@
    "Crank Pole",
    "Stub Pole",
    "Wide Base",
-   "Wide Base + Low Level Access"
+   "Wide Base + Low Level Access",
+   "Urban 64 Block"
   ]
  },
  "Mpri": {

@@ -215,6 +215,183 @@
   "lines": true
  },
  {
+  "name": "Urban 64",
+  "rows": [
+   [
+    {
+     "text": "Urban 64 Pole",
+     "cmd": "^C^C_U64Pole",
+     "help": "Yellow concrete block, 1 m x 1 m, with a 7 m pole",
+     "icon": "U64POLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Urban 64 Pole with Primary Head",
+     "cmd": "^C^C_U64Pri",
+     "help": "Concrete block, 7 m pole and primary signal head, placed together",
+     "icon": "U64PRI.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Urban 64 Pole with Secondary Head",
+     "cmd": "^C^C_U64Sec",
+     "help": "Concrete block, 7 m pole and secondary signal head, placed together",
+     "icon": "U64SEC.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Urban 64 Controller",
+     "cmd": "^C^C_U64Cont",
+     "help": "Urban 64 controller cabinet, with its door. Its cables go to the pole nearest to it",
+     "icon": "U64CONT.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Link All Poles",
+     "cmd": "^C^C_U64LinkAll",
+     "help": "Join every Urban 64 pole to the controller with overhead power and data cables, the shortest way. Press it again after adding or moving poles",
+     "icon": "U64LINKALL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Power and Data Cables",
+     "cmd": "^C^C_U64Link",
+     "help": "Pick Urban 64 poles one after another to join them with both cables",
+     "icon": "U64LINK.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Power Cable",
+     "cmd": "^C^C_U64Power",
+     "help": "Pick Urban 64 poles one after another to join them with an overhead power cable",
+     "icon": "U64POWER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Data Cable",
+     "cmd": "^C^C_U64Data",
+     "help": "Pick Urban 64 poles one after another to join them with an overhead data cable",
+     "icon": "U64DATA.png",
+     "size": "LargeWithoutText"
+    }
+   ],
+   [
+    {
+     "text": "Primary Signal Head",
+     "cmd": "^C^C_U64Mpri",
+     "help": "Primary head: vehicle, arrow, cycle, tram or bus",
+     "icon": "MPRI.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Secondary Signal Head",
+     "cmd": "^C^C_U64Msec",
+     "help": "Secondary head: vehicle, arrow, cycle, tram or bus",
+     "icon": "MSEC.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "High Level Signal",
+     "cmd": "^C^C_U64MHighLevel",
+     "help": "Pick a signal head to add a matching one 1.1 m further out, joined to it as one block",
+     "icon": "MHIGHLEVEL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Pedestrian Signal",
+     "cmd": "^C^C_U64Mped",
+     "help": "Far side or near side signal: pedestrian, Toucan or equestrian",
+     "icon": "MPED.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Low Level Cycle Signal",
+     "cmd": "^C^C_U64Mllcs",
+     "help": "Low level cycle signal (diagram 3000.2A)",
+     "icon": "MLLCS.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Vertical Louvre",
+     "cmd": "^C^C_U64VLouver",
+     "help": "Pick a signal head to add vertical louvres to it",
+     "icon": "VLOUVER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Horizontal Louvre",
+     "cmd": "^C^C_U64HLouver",
+     "help": "Pick a signal head to add horizontal louvres to it",
+     "icon": "HLOUVER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Box Sign",
+     "cmd": "^C^C_U64BoxSign",
+     "help": "Pick a signal head to add up to four box signs to it, such as No Left Turn",
+     "icon": "BOXSIGN.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Push Button Unit",
+     "cmd": "^C^C_U64Mpbu",
+     "help": "Push button unit, with or without a tactile motor",
+     "icon": "MPBU.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Detector",
+     "cmd": "^C^C_U64Mcam",
+     "help": "Above ground, stop line, on-crossing or kerbside detector",
+     "icon": "MCAM.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Extension Bracket",
+     "cmd": "^C^C_U64Mbracket",
+     "help": "Bracket, 250 mm to 1 m long, to set a signal head out from its pole",
+     "icon": "MBRACKET.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "sep": true
+    },
+    {
+     "text": "Pole Number",
+     "cmd": "^C^C_U64MSPoleNumber",
+     "help": "Number the poles one after another",
+     "icon": "MSPOLENUMBER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Phase Letter",
+     "cmd": "^C^C_U64MSPhaseletter",
+     "help": "Letter the phases one after another",
+     "icon": "MSPHASELETTER.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Signal Visibility",
+     "cmd": "^C^C_U64MSVisibility",
+     "help": "Driver's cone of vision from the stop line, with the signals ahead checked against it",
+     "icon": "MSVISIBILITY.png",
+     "size": "LargeWithoutText"
+    }
+   ]
+  ],
+  "icon_size": 40,
+  "lines": true
+ },
+ {
   "name": "Lining",
   "icon_size": 40,
   "lines": true,
@@ -1093,14 +1270,14 @@
     {
      "text": "Equipment Schedule",
      "cmd": "^C^C_MSSchedule",
-     "help": "Table counting the equipment, chambers, loops, furniture and signs, with duct lengths",
+     "help": "Table counting the equipment, chambers, loops, furniture and signs, with duct lengths (not Urban 64, which has its own button below)",
      "icon": "MSSCHEDULE.png",
      "size": "LargeWithoutText"
     },
     {
      "text": "Phase and Head Table",
      "cmd": "^C^C_MSPhaseTable",
-     "help": "Table of the phases, their types, and the signal heads and poles of each",
+     "help": "Table of the phases, their types, and the signal heads and poles of each (not Urban 64, which has its own button below)",
      "icon": "MSPHASETABLE.png",
      "size": "LargeWithoutText"
     },
@@ -1142,7 +1319,7 @@
     {
      "text": "Quantities and Cost",
      "cmd": "^C^C_MSQuantities",
-     "help": "Measure the equipment, ducts, cables, road markings, kerbs and signs on the drawing, and price them with your own rates",
+     "help": "Measure the equipment, ducts, cables, road markings, kerbs and signs on the drawing, and price them with your own rates (not Urban 64, which has its own button below)",
      "icon": "MSQUANTITIES.png",
      "size": "LargeWithoutText"
     },
@@ -1174,10 +1351,34 @@
      "icon": "MSCONTROLLERFORMS.png",
      "size": "LargeWithoutText"
     }
+   ],
+   [
+    {
+     "text": "Urban 64 Equipment Schedule",
+     "cmd": "^C^C_U64MSSchedule",
+     "help": "Table counting only the Urban 64 equipment, with its overhead cable lengths",
+     "icon": "U64SCHEDULE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Urban 64 Phase and Head Table",
+     "cmd": "^C^C_U64MSPhaseTable",
+     "help": "Table of the phases, heads and poles of only the Urban 64 signals",
+     "icon": "U64PHASETABLE.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Urban 64 Quantities and Cost",
+     "cmd": "^C^C_U64MSQuantities",
+     "help": "Count only the Urban 64 equipment and its cables, and price them with your own rates",
+     "icon": "U64QUANTITIES.png",
+     "size": "LargeWithoutText"
+    }
    ]
   ],
   "icon_size": 40,
-  "per_row": 16
+  "per_row": 16,
+  "lines": true
  },
  {
   "name": "Traffic Management",

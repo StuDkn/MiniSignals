@@ -26,7 +26,7 @@ class Animate:
         self.minutes, self.speed, self.playing, self.t = 15, 5, True, 0.0
         self.got = self.run = self.key = None                 # what is being played; the search for it; what it was made from
         self.zoom, self.pan, self.hold, self.last = 1.0, (0.0, 0.0), None, None
-        self.pool, self.lamps, self.walks = [], {}, []
+        self.pool, self.lamps, self.walks, self.loops = [], {}, [], []
         t = self.top = tk.Toplevel(app.root, bg=BG)
         t.title("Animate")
         t.geometry("1180x880+30+20")
@@ -98,6 +98,7 @@ class Animate:
         add(Tile(self.bar, "fit", "Fit", "See the whole junction again. Turn the wheel to zoom and drag to move.", lambda: self.look(None)))
         add(Tile(self.bar, "layers", "Layers", "Show layers of your drawing with it, such as kerbs or lining", self.layers))
         add(Tile(self.bar, "film", "Video", "Save the animation as an MP4 video, as it is seen in this window", self.film_strip))
+        add(Tile(self.bar, "control", "Control", "Fixed times, or signals that respond to detectors, and which is better here", lambda: self.app.open_control((self.seen() or [self.jid])[0])))
         add(Tile(self.bar, "drive", "Drive", "Drive through it in 3D, from the driver's eye. It is saved as one web page that you can send to anyone.", self.drive))
         js = self.app.view.kind("junc")
         if len(js) > 1:
@@ -162,6 +163,8 @@ class Animate:
         m = self.app.view
         walks = {}
         for j in self.seen():
+            if m.get(j).get("anim", {}).get("ctrl", "fixed") != "fixed":
+                continue                                         # there the walkers' stage runs when they ask for it
             for _, k, w, mixed in sim.crossings_in(self.net, j):
                 walks.setdefault((j, w), []).append((k + 1, mixed))
         an = m.get(self.js[0]).get("anim", {})
@@ -383,6 +386,7 @@ class Animate:
         self.got, self.t, self.last = r, 0.0, None
         S = self.net.m.S
         self.tracks = {i: sim.Track(x["pts"], x["zero"], S) for i, x in r["routes"].items()}
+        self.look_at["det"] = V.detectors(self.net, r["det"])
         self.count()
         if r["extra"]:
             self.note.configure(fg="#ffe98a", text="Some of the flow in %s does not come from the junction before it, so those vehicles appear where the lane starts." %
@@ -448,6 +452,7 @@ class Animate:
                 c.create_polygon(*flat(pts), fill=how[0] if what == "fill" else V.ROAD, outline="")
         for ph, sides in look["walks"]:
             self.walks.append((ph, [c.create_line(*flat(q), fill=V.MARK, dash=(2, 4), width=2) for q in sides]))
+        self.loops = [(log, c.create_polygon(*flat(q), fill="", outline=V.LOOP, width=1.5, **({"dash": (5, 3)} if zone else {}))) for q, log, zone in look.get("det", ())]
         for r, q in look["lamps"].items():
             self.lamps[r] = c.create_polygon(*flat(q), fill=V.MARK, outline="")
         for p, a, w, _ in look["names"]:
@@ -521,6 +526,8 @@ class Animate:
         for r, i in self.lamps.items():
             if g["on"].get(r) is not None:
                 c.itemconfigure(i, fill=V.LAMP[state[r]])
+        for log, i in self.loops:
+            c.itemconfigure(i, outline=V.HIT if V.seen(log, t) else V.LOOP)
         for ph, ids in self.walks:
             for i in ids:
                 c.itemconfigure(i, fill=V.walking(g, ph, t))

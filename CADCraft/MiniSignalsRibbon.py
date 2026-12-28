@@ -286,7 +286,7 @@ STATE_BLOCKS = {
     "TSWAITHERE": "Wait Here",
     "TSJUNCTIONWAIT": "Junction Control Wait Here",
     "TSNEWLEVELCROSSING": "New Level Crossing Ahead",
-    "MPRI": "Mpri", "MSEC": "Msec", "MPED": "Mped", "MPBU": "Mpbu", "MCONT": "Mcont",
+    "MPRI": "Mpri", "MSEC": "Msec", "U64PRI": "Mpri", "U64SEC": "Msec", "MPED": "Mped", "MPBU": "Mpbu", "MCONT": "Mcont",
     "MCAM": "Mcam", "MNORTH": "Mnorth", "MPOLE": "Mpole", "MBRACKET": "Extension Bracket",
     "MSTARM": "Mast Arm", "HLOUVER": "HLouvers", "VLOUVER": "VLouvers", "MSTUNNEL": "TunnelHood",
     "MBOX": "Mbox", "MLBX": "Mlbx", "MPBX": "Mpbx", "MBOL": "Bollard", "MRAL": "Railing",
@@ -441,15 +441,17 @@ class Bridge:
 class QuantitiesWindow(tk.Toplevel):
     """Quantities measured from the drawing (MSQuantities), priced with your own
     rates. The rates are kept for every drawing, the added items for this one.
-    The sums are in Quantities.py; nothing is drawn."""
+    The sums are in Quantities.py; nothing is drawn. urban: only the Urban 64
+    equipment, with its own ticks and added items; otherwise everything but it."""
 
     COLS = ("Item", "Type", "Quantity", "Unit", "Rate (\u00a3)", "Cost (\u00a3)")
     WIDTHS = (270, 230, 80, 50, 90, 110)
 
-    def __init__(self, master):
+    def __init__(self, master, urban=False):
         super().__init__(master)
-        self.app = master
-        self.title("Quantities and Cost")
+        self.app, self.urban = master, urban
+        self.what = "Urban 64 Quantities and Cost" if urban else "Quantities and Cost"
+        self.title(self.what)
         self.transient(master)
         self.measured, self.rows, self.at, self.heads = [], [], {}, {}
         self.off = set()                                       # the headings and lines unticked, for this drawing
@@ -533,7 +535,7 @@ class QuantitiesWindow(tk.Toplevel):
                     os.remove(path)
                 except OSError:
                     pass
-                r = runner.bridge.lisp("(ms-qty-run)")
+                r = runner.bridge.lisp('(ms-qty-for "%s")' % ("ONLY" if self.urban else "NOT"))
                 if isinstance(r, dict) and r.get("error"):
                     raise RuntimeError("Quantities: " + r["error"])
                 got = QT.read(path, SB.OUT_DIR, SB.layout, SB.describe)
@@ -562,6 +564,8 @@ class QuantitiesWindow(tk.Toplevel):
                 "for every drawing; added items belong to this drawing.",
                 "Untick a line, or a heading for all of its lines, to leave it out of the report and the total. The box at "
                 "the top is for everything."]
+        hint.append("Only the Urban 64 equipment is counted here." if self.urban else
+                    "Urban 64 equipment is left out: it has its own button.")
         if not folder:
             hint.append("This drawing is not saved yet: items you add are lost when this window closes.")
         if any(r.info for r in rows):
@@ -569,20 +573,24 @@ class QuantitiesWindow(tk.Toplevel):
         self.notes.configure(text="\n".join(hint + notes))
         self.fill()
 
+    def where(self):
+        """What this list's ticks and added items are kept under: the drawing, and which of its two lists."""
+        return os.path.join(self.folder, self.dwg) + ("|Urban 64" if self.urban else "")
+
     # --- the added items, kept for each drawing -------------------------------
     def extras(self):
         """This drawing's added items, for reading. Those of a drawing not saved yet are
         in self.unsaved: its name (Drawing1) will be another drawing's tomorrow."""
         if not self.folder:
             return self.unsaved
-        return self.set.get("extras", {}).get(os.path.join(self.folder, self.dwg), [])
+        return self.set.get("extras", {}).get(self.where(), [])
 
     def set_extras(self, items):
         if self.folder:
             every = self.set.setdefault("extras", {})
-            every.pop(os.path.join(self.folder, self.dwg), None)
+            every.pop(self.where(), None)
             if items:
-                every[os.path.join(self.folder, self.dwg)] = items
+                every[self.where()] = items
             save_ribbon_settings(self.app.settings)
         else:
             self.unsaved = items
@@ -594,7 +602,7 @@ class QuantitiesWindow(tk.Toplevel):
 
     def keep_ticks(self):
         if self.folder:
-            every, k = self.set.setdefault("left_out", {}), os.path.join(self.folder, self.dwg)
+            every, k = self.set.setdefault("left_out", {}), self.where()
             every.pop(k, None)
             if self.off:
                 every[k] = sorted(self.off)
@@ -723,7 +731,7 @@ class QuantitiesWindow(tk.Toplevel):
         iid = iid or (self.tv.selection() or ("",))[0]
         if iid not in self.at:
             if self.rows:
-                messagebox.showinfo("Quantities and Cost", "Choose a line in the list first.", parent=self)
+                messagebox.showinfo(self.what, "Choose a line in the list first.", parent=self)
             return
         r = self.at[iid]
         if r.extra is not None:
@@ -809,11 +817,11 @@ class QuantitiesWindow(tk.Toplevel):
             try:
                 q, rate = QT.number(vals["qty"].get()), QT.rate(vals["rate"].get())
             except ValueError as err:
-                messagebox.showwarning("Quantities and Cost", "%s is not a number." % err, parent=w)
+                messagebox.showwarning(self.what, "%s is not a number." % err, parent=w)
                 return
             name = vals["item"].get().strip()
             if not name or not q:
-                messagebox.showwarning("Quantities and Cost", "Give the item a name and a quantity.", parent=w)
+                messagebox.showwarning(self.what, "Give the item a name and a quantity.", parent=w)
                 return
             new = {"item": name, "qty": q, "unit": vals["unit"].get().strip() or "No.", "rate": rate}
             if old and old.get("out"):
@@ -833,7 +841,7 @@ class QuantitiesWindow(tk.Toplevel):
     def remove(self):
         r = self.at.get((self.tv.selection() or ("",))[0])
         if r is None or r.extra is None:
-            messagebox.showinfo("Quantities and Cost", "Choose an item you added (under %s). A measured line goes when "
+            messagebox.showinfo(self.what, "Choose an item you added (under %s). A measured line goes when "
                                 "it is no longer on the drawing." % QT.EXTRA, parent=self)
             return
         self.set_extras([x for x in self.extras() if x is not r.extra])
@@ -877,26 +885,26 @@ class QuantitiesWindow(tk.Toplevel):
         """Whether there is anything for the report; says so if it has all been left out."""
         self.close_entry(True)
         if self.rows and not self.report_rows():
-            messagebox.showinfo("Quantities and Cost", "Every line is left out of the report. Tick the ones you want in it%s."
+            messagebox.showinfo(self.what, "Every line is left out of the report. Tick the ones you want in it%s."
                                 % (", or press Show lines with no rate" if self.set.get("priced") else ""), parent=self)
         return bool(self.report_rows())
 
     def export(self):
         if self.something():
             p, c, _bad = self.percents()
-            self.saved(save_csv(self, "Save the quantities", self.name("Quantities and Cost"),
+            self.saved(save_csv(self, "Save the quantities", self.name(self.what),
                                 QT.table(self.report_rows(), self.rates, p, c), self.folder))
 
     def pdf(self):
         if not self.something():
             return
-        path = filebox.save_file(self, "Save the quantities", filebox.PDF, self.name("Quantities and Cost"), self.folder)
+        path = filebox.save_file(self, "Save the quantities", filebox.PDF, self.name(self.what), self.folder)
         if not path:
             return
         try:
             self.report(path)
         except OSError as e:
-            messagebox.showwarning("Quantities and Cost", "Could not write %s:\n%s\n\nIs it open in another program?"
+            messagebox.showwarning(self.what, "Could not write %s:\n%s\n\nIs it open in another program?"
                                    % (path, e), parent=self)
             return
         self.saved(path)
@@ -905,8 +913,8 @@ class QuantitiesWindow(tk.Toplevel):
         p, c, _bad = self.percents()
         shown = self.report_rows()
         t = QT.totals(shown, self.rates, p, c)
-        rep = PdfReport("Quantities and Cost", os.path.splitext(self.dwg)[0] if self.dwg else "Unsaved drawing")
-        rep.heading("Quantities and Cost", 18)
+        rep = PdfReport(self.what, os.path.splitext(self.dwg)[0] if self.dwg else "Unsaved drawing")
+        rep.heading(self.what, 18)
         rep.para("Drawing: %s.   Date: %s." % (self.dwg or "not saved", time.strftime("%d/%m/%Y")))
         rep.para("Measured from the drawing by Mini Signals. The rates are the user's own. An estimate only: check the "
                  "quantities before they are used for ordering or in a contract.", 9)
@@ -4921,6 +4929,15 @@ SETTINGS_TABS = [
         ("Furniture", 1, [("FurnitureLayer", "Layer", "text", ""), ("FurnitureColour", "Colour", "colour", "")]),
         ("Phase and Head Table", 1, [("PhaseTableLayer", "Layer", "text", ""), ("PhaseTableColour", "Colour", "colour", ""),
                                      ("PhaseReach", "Letter to Head, at Most (m)", "text", "")])]),
+    ("Urban 64", [
+        ("Signals", 0, [("Urban64SignalsLayer", "Layer", "text", ""), ("Urban64SignalsColour", "Colour", "colour", "")]),
+        ("Phase Letter", 0, [("Urban64PhaseLettersLayer", "Layer", "text", ""), ("Urban64PhaseLettersColour", "Colour", "colour", "")]),
+        ("Pole Numbers", 0, [("Urban64PoleNumbersLayer", "Layer", "text", ""), ("Urban64PoleNumbersColour", "Colour", "colour", "")]),
+        ("Signal Visibility", 1, [("Urban64VisibilityLayer", "Layer", "text", ""), ("Urban64VisibilityColour", "Colour", "colour", "")]),
+        ("Overhead Power Cable", 1, [("Urban64PowerLayer", "Layer", "text", ""), ("Urban64PowerColour", "Colour", "colour", "")]),
+        ("Overhead Data Cable", 1, [("Urban64DataLayer", "Layer", "text", ""), ("Urban64DataColour", "Colour", "colour", "")]),
+        ("Urban 64 Equipment Schedule", 0, [("Urban64ScheduleLayer", "Layer", "text", ""), ("Urban64ScheduleColour", "Colour", "colour", "")]),
+        ("Urban 64 Phase and Head Table", 1, [("Urban64PhaseTableLayer", "Layer", "text", ""), ("Urban64PhaseTableColour", "Colour", "colour", "")])]),
     ("Cables", [
         ("Chamber Labels", 0, [("ChamberLabelLayer", "Layer", "text", ""), ("ChamberLabelColour", "Colour", "colour", ""),
                                ("ChamberTextHeight", "Text Height (mm)", "text", ""),
@@ -5048,6 +5065,8 @@ SETTINGS_DEFAULTS = {"SignsScale": "100", "TempSignsScale": "100", "AdvisorySign
                      "SweptPathBlock": "No", "LoopLaneWidth": "3.0", "LoopSpeedDepth": "1.8", "LoopSpeedSpacing": "3.66", "LoopsSystemD": "X 39, Y 25, Z 12",
                      "LoopsSA": "SA 151, X 39, Y 25, Z 12",
                      "LoopsSDE2": "SD 79, X 39, Y 25, Z 12", "LoopsSDE3": "SD2 159, SD1 91, X 39, Y 25, Z 12", "LoopsMOVA": "IN 100, X 40", "LoopsCustom": "A 40"}
+SETTINGS_DEFAULTS.update({k: "(6) Magenta" if kind == "colour" else "MS_Urban64_" + k[7:-5] for t, gs in SETTINGS_TABS if t == "Urban 64" for _g, _c, fs in gs for k, _l, kind, _h in fs})
+SETTINGS_DEFAULTS.update({"Urban64PowerColour": "(30) Orange", "Urban64DataColour": "(150)", "Urban64ScheduleColour": "(7) White", "Urban64PhaseTableColour": "(7) White"})
 SETTINGS_DEFAULTS.update({"SP%s%s" % (n, k): "%g" % v for n, _t, d in SP_VEHICLES for (k, _l), v in zip(SP_SIZES + SP_TRAILER, d)})
 
 ORIGINAL_COLOURS = [colour_text(n) for n in range(1, 8)]
@@ -5826,14 +5845,18 @@ class Ribbon(tk.Tk):
             return
         self.set_status("Opened the user manual", False)
 
+    U64_SAME = {"MPRI", "MSEC", "MHIGHLEVEL", "MPED", "MLLCS", "VLOUVER", "HLOUVER", "BOXSIGN", "MPBU", "MCAM", "MBRACKET"}
+
     def click(self, cmd):
         u = cmd.upper()
+        if u.startswith("U64") and u[3:] in self.U64_SAME:      # the Signals tab's own window, then the Urban 64 command
+            u = u[3:]
         if u == "MSSTANDARDS":
             StandardsDialog(self, lambda path: self.runner.run_command(
                 "MSstandards", "(setq *MS-STD-FILE* %s)" % lisp_str(path)))
         elif u == "BOXSIGN":
             BoxSignDialog(self, lambda plates: self.runner.run_command(
-                "BoxSign", "(setq *MS-BOXSIGN* (list %s))" %
+                cmd, "(setq *MS-BOXSIGN* (list %s))" %
                 " ".join(lisp_str(p) if p else "nil" for p in plates)))
         elif u in ("MSLAYOUT", "OPN"):
             tb = self.settings.get("titleblock", {})
@@ -5915,8 +5938,8 @@ class Ribbon(tk.Tk):
             self.traffic_model()
         elif u == "MSCONTROLLERFORMS":
             self.controller_forms()
-        elif u == "MSQUANTITIES":
-            QuantitiesWindow(self)
+        elif u in ("MSQUANTITIES", "U64MSQUANTITIES"):
+            QuantitiesWindow(self, u.startswith("U64"))
         elif u == "MSTABLECSV":
             TableExportWindow(self)
         elif u == "MSAUTOLOOPS":

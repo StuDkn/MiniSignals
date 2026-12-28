@@ -309,6 +309,9 @@ class Film:
         for ph, sides in self.s["walks"]:
             for q in sides:
                 p.line([P(x) for x in q], self.colour(scene.walking(g, ph, t)), 2.2, (3, 4))
+        for q, log, _ in self.s.get("det", ()):
+            q = [P(x) for x in q]
+            p.line(q + q[:1], self.colour(scene.HIT if scene.seen(log, t) else scene.LOOP), 1.6)
         for car in g["cars"]:
             x = scene.where(g, car, t)
             if x is None:
