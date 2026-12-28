@@ -18,7 +18,7 @@ A junction's settings for it are kept in its item as "anim"; linked ones share t
   ramp   [60, 10] start at 60% of the flows and build up evenly to all of them over 10 minutes
   layers ["KERBS"] layers of the drawing shown with it
   every  {"D": 3} the stage that lets crossing phase D run comes up in one cycle out of 3
-  ctrl, det, max, look: signals that respond to the traffic, as in control.py
+  ctrl, det, max, look, fault, watch: signals that respond to the traffic, as in control.py
 """
 import bisect
 import itertools
@@ -257,8 +257,9 @@ class Sim:
         for j in js:
             if "live" in self.J[j]:
                 item = {**m.get(j), "anim": own} if j == js[0] else m.get(j)
-                det = [control.Detector(r, d, control.reach(net, r, min(-x.start for x in R.values() if x.ref == r))) for r in self.lanes
-                       if net.lanes[r]["j"] == j and self.on[r] is not None for d in control.detectors(item, r, self.J[j]["live"])]
+                det = [d for r in self.lanes if net.lanes[r]["j"] == j and self.on[r] is not None for d in control.fit(
+                    [control.Detector(r, d, control.reach(net, r, min(-x.start for x in R.values() if x.ref == r))) for d in control.detectors(item, r, self.J[j]["live"])],
+                    item.get("anim", {}), seed)]
                 press = {w["id"]: (w["ph"], [t + ASIDE / WALK for t in self.arrive[w["id"]]], self.abreast(w)) for w in m.kind("ped") if w["j"] == j and w["ph"]}
                 self.own[j] = item.get("anim", {})
                 self.live[j] = [control.RUNS[self.J[j]["live"]](self, j, i, det, press) for i, s in enumerate(G.streams(net.plan(j))) if s["stages"]]
@@ -467,6 +468,11 @@ class Sim:
         """[(front, back, speed)] of the vehicles on a lane, short lanes from where they leave the long one."""
         feed = self.net.lanes[ref].get("feeder") or ref
         return [(c.x, c.x - c.len, c.v) for c in self.lines[feed] if c.x - c.len < 0 and (c.r.ref == ref or ref == feed and c.x < c.r.join)]
+
+    def names(self, ref):
+        """Which vehicle each of on_lane()'s is."""
+        feed = self.net.lanes[ref].get("feeder") or ref
+        return [c.n for c in self.lines[feed] if c.x - c.len < 0 and (c.r.ref == ref or ref == feed and c.x < c.r.join)]
 
     # -- one step ----------------------------------------------------------------
     def leader(self, c, line):
@@ -854,6 +860,7 @@ class Sim:
         waits = [max(q[3] - q[2] - ASIDE / WALK, 0.0) for q in people if q[2] >= 0 and q[3] < self.T + 60]
         gone = sum(map(len, self.delays.values()))
         return {"stops": self.halts / gone if gone else 0.0, "walk_wait": mean(waits), "walked": len(waits), "lost": sum(c.lost for q in self.live.values() for c in q),
+                "found": [[round(t, 1), *q] for v in self.live.values() for c in v for t, *q in c.found if t >= 0],
                 "det": [[d.ref, d.kind, d.near, d.far, [(round(a, 2), round(b, 2)) for a, b in d.log if b > 0]] for q in self.live.values() for c in q for d in c.det],
                 "walks": walks, "people": people, "T": self.T, "ramp": [self.low, self.rise], "dt": DT * KEEP,
                 "J": {j: {**d, "delay": mean(self.delays[j]), "lanes": [x for x in self.lanes if self.net.lanes[x]["j"] == j]} for j, d in self.J.items()},
@@ -984,7 +991,7 @@ def passed_by(times, t): return bisect.bisect_right(times, t)
 def brief(r):
     """Only the totals of a run, for comparing one with another."""
     return {"delay": r["delay"], "stops": r["stops"], "queue": max((max(q) for q in r["queues"].values()), default=0), "through": sum(map(len, r["passed"].values())),
-            "wait": r["walk_wait"], "walked": r["walked"], "lost": r["lost"], "cycle": {j: d["base"] for j, d in r["J"].items()}}
+            "wait": r["walk_wait"], "walked": r["walked"], "lost": r["lost"], "found": r["found"], "cycle": {j: d["base"] for j, d in r["J"].items()}}
 
 
 def run(m, jid, minutes, seed=1, ctrl=None, level=1.0, short=False):

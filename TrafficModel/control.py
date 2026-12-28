@@ -12,26 +12,38 @@ A junction's settings for it are kept in its item, inside "anim":
   max   {"0": [30, 20, 6]} the longest green of each stage in a stream, counted from when another stage is wanted
   look  {"det": {...}, "wait": 90, "walk": 1} for signals that look ahead: their own detectors, kept as in det; the longest wait in
         seconds for anyone who has asked; and how many vehicles one waiting walker counts for
+  fault {"*": {"k": "on", "w": "far"}, "A1.1": {...}} detectors that go wrong when the animation starts: stuck on, off (dead), or
+        miss (some vehicles); of the nearest (near), the furthest (far) or all in the lane. The controllers are not told.
+  watch 0 for controllers that do not check their detectors; left out, they do
 """
 import itertools
 import math
+import random
 
 import signals as G
 
 KINDS = {"loop": ("Loop", 2.0, 1.5), "mag": ("Magnetometer", 0.5, 1.5),      # name, how far it reaches in metres, seconds of green
-         "radar": ("Radar", 39.0, 0.5), "video": ("Video", 39.0, 0.5)}
+         "radar": ("Radar", 39.0, 0.5), "video": ("Video", 39.0, 0.5), "track": ("Tracking", 39.0, 0.5)}
+ZONES = ("radar", "video", "track")                              # those that cover a length of road
+FAULTS = {"on": "Stuck on", "off": "Dead", "miss": "Misses some"}
+WHICH = {"near": "Nearest", "far": "Furthest", "all": "All"}
+MISSED = 0.3                       # the share of vehicles that a detector that misses some does not see
+TRACK = 149                        # metres that tracking radar looks up the road for signals that look ahead
 MOVING = 4 / 3.6                   # m/s below which radar does not see a vehicle
 SETS = {"loop": [("loop", 12), ("loop", 25), ("loop", 39)], "mag": [("mag", 12), ("mag", 25), ("mag", 39)],      # the usual places at 30 mph
-        "radar": [("radar", 1)], "video": [("video", 1)]}
+        "radar": [("radar", 1)], "video": [("video", 1)], "track": [("track", 1)]}
 AHEAD = 100                        # metres back that signals which look ahead have their first detector; the other is at the stop line
 MOST, FURTHEST = 4, 200            # detectors in a lane, and metres from the stop line
 CALL = 3.0                         # seconds a vehicle stands on a detector before it asks for its lane's arrow as well
+STUCK = 60.0                       # seconds of green a detector may stay on without a break before it is not believed
+NEAR = 15.0                        # a lane with a good detector this near the stop line is not overlooked, whatever the others do
 LOST = 60.0                        # seconds a vehicle waits unseen at a red before it is let go all the same
 ROW_TIME = 0.6                     # seconds between two walkers, one behind the other
 ROOM = 1.3                         # the longest green, over the plan's own, when none is typed in
 NAMES = {"fixed": "Fixed time", "va": "Vehicle actuated", "plan": "Look-ahead"}
-WAIT, WALK = 90, 1                 # the usual longest wait, and vehicles that a walker counts for
+WAIT, WALK = 90, 1                 # the usual longest wait, and vehicles that a walker counts for in heavy traffic
 PATIENCE = 20.0                    # after this many seconds: less before, and more after
+FREE = 2.0                         # how much more a walker counts for while queues clear in their greens; none more once half of them do not
 CRUISE = 0.9                       # how fast vehicles are taken to drive up, as a share of the lane's speed
 STOP = 6.0                         # seconds of delay that a stop counts for
 LINE = 5.0                         # a detector this near the stop line, in metres, sees vehicles leave
@@ -40,6 +52,8 @@ LINE = 5.0                         # a detector this near the stop line, in metr
 def make(k, at): return {"k": k, "at": at, "long": KINDS[k][1], "ext": KINDS[k][2]}
 def usual(k="loop", mode="va"):
     """A lane's detectors in their usual places."""
+    if mode == "plan" and k == "track":                          # one follows them all the way
+        return [{**make(k, 1), "long": TRACK}]
     if mode == "plan":                                           # short ones, so that vehicles can be counted
         return [{**make(k, at), "long": min(KINDS[k][1], 2.0)} for at in (1, AHEAD)]
     return [make(*q) for q in SETS[k]]
@@ -54,6 +68,24 @@ def detectors(j, ref, mode="va"):
     """The detectors of a lane, as set for the junction."""
     d = looks(j)["det"] if mode == "plan" else j.get("anim", {}).get("det", {})
     return d[ref] if ref in d else d["*"] if "*" in d else usual(mode=mode)
+
+
+def fault(an, ref):
+    """What goes wrong with a lane's detectors, or None."""
+    q = an.get("fault", {})
+    f = q.get(ref, q.get("*"))
+    return f if f and f.get("k") in FAULTS else None
+
+
+def fit(ds, an, seed=0):
+    """Give the detectors of one lane the fault set for it."""
+    f = ds and fault(an, ds[0].ref)
+    by = sorted(ds, key=lambda d: d.near)
+    for d in {"near": by[:1], "far": by[-1:]}.get(f["w"], by) if f else []:
+        d.fault = f["k"]
+    for i, d in enumerate(by):
+        d.rnd = random.Random("%s %s %d" % (seed, d.ref, i))
+    return ds
 
 
 def reach(net, ref, start=1e9):
@@ -79,16 +111,57 @@ class Detector:
         self.near = min(d["at"], max(far - 1.0, 0.0))            # none beyond the start of the lane
         self.far = min(self.near + max(d["long"], 0.1), far)
         self.since, self.log = None, []                          # on since when; every time it was on
+        self.fault, self.rnd, self.there, self.skip = None, random.Random(ref), False, False      # what is wrong with it, which nobody is told
+        self.n, self.last, self.tracks, self.missed = 0, None, [], {}      # vehicles it saw, or times it came on; when it last changed; [(who, front, speed)]
+        self.known, self.still, self.drop = {}, {}, set()        # tracking radar: where each one was; who was behind one that stands still, and when they drove through it; those that cannot be vehicles
 
-    def look(self, cars, t):
-        """See who is on it. cars: [(front, back, speed)] of those in its lane."""
+    def look(self, cars, t, who=()):
+        """See who is on it. cars: [(front, back, speed)] of those in its lane. who: the names tracking radar gives them."""
         on = any(x > -self.far and b < -self.near and (self.kind != "radar" or v > MOVING) for x, b, v in cars)
+        bad = self.fault if t >= 0 else None
+        if self.kind == "track":
+            new = self.follow(cars, who, bad, t)
+            self.n += new
+            on = bool(self.tracks)
+            if new:
+                self.last = t
+        elif bad == "miss":
+            if on and not self.there:
+                self.skip = self.rnd.random() < MISSED
+            self.there, on = on, on and not self.skip
+        if self.kind != "track":
+            on = bad == "on" or on and bad != "off"
+        if on != (self.since is not None):
+            self.last, self.n = t, self.n + (on and self.kind != "track")
         if on and self.since is None:
             self.since = t
         elif not on and self.since is not None:
             self.log.append((self.since, t))
             self.since = None
         return on
+
+    def follow(self, cars, who, bad, t):
+        """Tracking radar: where each vehicle is and how fast it goes, a little out each time. Returns how many are new."""
+        self.tracks = [("echo", -self.near - 0.5, 0.0)] if bad == "on" else []      # one that is not there, and never goes away
+        if bad != "off":
+            for n, (x, b, v) in zip(who, cars):
+                if x > -self.far and b < -self.near:
+                    if bad and self.missed.setdefault(n, self.rnd.random() < MISSED):
+                        continue
+                    self.tracks.append((n, x + self.rnd.gauss(0, 0.7), max(v * self.rnd.gauss(1, 0.03), 0.0)))
+        now = {n: x for n, x, _ in self.tracks}
+        for n, x, v in self.tracks:                              # a vehicle that others keep driving through, green after green, is none
+            if v > 0.5:
+                self.still.pop(n, None)
+                continue
+            behind, past = self.still.setdefault(n, (set(), []))
+            past += [t for y in behind if y not in now and self.known.get(y, -1e9) > x]
+            behind.update(y for y, z in now.items() if z < x - 6)
+            behind &= set(now)
+        new = sum(n not in self.known for n in now)
+        self.known, self.still = now, {n: q for n, q in self.still.items() if n in now}
+        self.tracks = [q for q in self.tracks if q[0] not in self.drop]
+        return new
 
 
 class Actuated:
@@ -114,6 +187,9 @@ class Actuated:
         self.green, self.ended, self.start, self.stop = {x: t for x in self.stages[0]}, {}, {}, {}
         self.asked = mine - set(self.green)                      # as a controller does when it is switched on
         self.ext, self.held, self.stuck = {x: t for x in mine}, {r: 0.0 for r in self.lanes}, {}
+        self.watch, self.t0, self.greens = sim.own[jid].get("watch", 1), t, s["green"]
+        self.bad, self.held_on, self.odd, self.found = {}, {}, {}, []      # detectors not to be believed; seconds on in a green, and seconds that make no sense; every fault noticed
+        self.by = {r: sorted((d for d in self.det if d.ref == r), key=lambda d: d.near) for r in self.lanes}
         self.on, self.ran, self.lost, self.maxed = {x: [] for x in mine}, [], 0, 0
 
     # -- what it is told
@@ -121,8 +197,8 @@ class Actuated:
         """Read the detectors and the push buttons."""
         seen = {}
         for d in self.det:
-            on = d.look(self.sim.on_lane(d.ref), t)
-            if on:
+            on = d.look(self.sim.on_lane(d.ref), t, self.sim.names(d.ref) if d.kind == "track" else ())
+            if on and d not in self.bad:
                 seen[d.ref] = max(seen.get(d.ref, 0.0), t - d.since)
                 for x in self.lanes[d.ref]:
                     if x in self.green:
@@ -141,7 +217,65 @@ class Actuated:
                 b[2] += 1
                 if b[0] not in self.green:
                     self.asked.add(b[0])
+        if self.watch:
+            if not t * 2 % 1:
+                self.check(t)
+            self.manage(t)
         self.unseen(t)
+
+    def check(self, t):
+        """Look for detectors that cannot be right, twice a second, from nothing but what they and the others in the lane say.
+        One that changes again is believed again."""
+        for r, ds in self.by.items():
+            start = min([self.green[x] for x in self.lanes[r] if x in self.green], default=None)
+            for d in ds:
+                for n in [n for n, (_, q) in d.still.items() if len(q) >= 3 and q[-1] - q[0] >= 60 and n not in d.drop]:
+                    d.drop.add(n)                                # the rest of what it says still holds
+                    self.found.append((t, d.ref, d.near, "echo"))
+                if d.last is not None and d.last > self.bad.get(d, (1e9, ""))[0]:
+                    del self.bad[d]
+                if d.last is None or d.last > t - 0.5:
+                    self.held_on[d] = self.odd[d] = 0.0
+                if d in self.bad:
+                    continue
+                if d.since is not None and start is not None:
+                    self.held_on[d] = self.held_on.get(d, 0.0) + 0.5
+                    # a queue that reaches back to here cannot leave the road in front of it empty, once it is moving
+                    clear = any(o.near < d.near - 5 and o not in self.bad and o.since is None and start < (o.last or -1e9) < t - 4 for o in ds)
+                    self.odd[d] = self.odd.get(d, 0.0) + 0.5 * clear
+                    if self.odd[d] >= 8 or self.held_on[d] >= (STUCK if d.kind not in ZONES else 3 * STUCK):
+                        self.doubt(d, "on", t)
+                elif d.since is None and d.n >= 3:
+                    quiet = t - d.last
+                    if quiet >= max(120, 10 * (d.last - self.t0) / d.n):
+                        self.doubt(d, "off", t)
+                    elif quiet >= 30:                            # the others in the lane keep seeing vehicles
+                        for o in ds:
+                            if o is not d and o not in self.bad and o.n >= 10 and o.kind not in ZONES and sum(a > d.last for a, _ in o.log[-60:]) * min(d.n / o.n, 1) >= 10:
+                                self.doubt(d, "off", t)
+                                break
+
+    def doubt(self, d, how, t):
+        self.bad[d] = t, how
+        self.found.append((t, d.ref, d.near, how))
+
+    def blind(self, r):
+        """Whether none of a lane's detectors can be believed."""
+        return bool(self.by[r]) and all(d in self.bad for d in self.by[r])
+
+    def manage(self, t):
+        """Do without the detectors that are not believed: a lane that could be overlooked is asked for every time, and one with
+        none left has the green of the plan."""
+        for r in {d.ref for d in self.bad}:
+            q, ds = self.lanes[r], [d for d in self.by[r] if d not in self.bad]
+            if ds and ds[0].near <= NEAR:
+                continue
+            go = [x for x in q if x in self.green]
+            if not go:
+                self.asked.update(q[:1] if ds else q)
+            if not ds:
+                for x in go:
+                    self.ext[x] = max(self.ext[x], self.green[x] + self.greens[self.cur])
 
     def unseen(self, t):
         """Someone waiting at a red that no detector saw would wait for ever: let them go, and count them."""
@@ -260,8 +394,40 @@ class Lane:
 
     def __init__(self, dets, headway, speed, t):
         by = sorted(dets, key=lambda d: d.near)
-        self.up, self.line = by[-1], by[0] if len(by) > 1 and by[0].near <= LINE else None
+        self.track = next((d for d in by if d.kind == "track"), None)
+        rest = [d for d in by if d is not self.track] or by
+        self.up, self.line = rest[-1], rest[0] if len(rest) > 1 and rest[0].near <= LINE else None
+        if self.track:
+            self.line = next((d for d in rest if d is not self.track and d.near <= LINE), None)
         self.h, self.v, self.q, self.out, self.count, self.was = headway, speed, [], t, 0, {}
+        self.due, self.more, self.t0, self.rate0 = {}, 0.0, t, None      # who tracking radar follows, and when they would arrive; part of a vehicle reckoned
+
+    def rate(self, t):
+        """Vehicles a second: as counted, or as it was before the detector went wrong."""
+        return self.count / max(t - self.t0 + 20, 60) if self.rate0 is None else self.rate0
+
+    def follow(self, t):
+        """Take the vehicles from tracking radar: each one's time is settled while it drives freely, and kept once it is held up."""
+        now = {}
+        for n, x, v in self.track.tracks:
+            if n not in self.due:
+                self.count += 1
+            if n not in self.due or v > 0.6 * self.v and x < -5:
+                now[n] = t + max(-x, 0.0) / max(v, 0.6 * self.v)
+                if n in self.due and self.due[n] < t:
+                    now[n] = self.due[n]
+            else:
+                now[n] = self.due[n]
+        if any(n not in now for n in self.due):
+            self.out = t
+        self.due, self.q = now, sorted(now.values())
+
+    def guess(self, t, gone):
+        """Nothing sees them come: add them at the usual rate, some more if nothing sees them leave either."""
+        self.more += self.rate(t) * 0.25 * (1.2 if gone else 1.0)
+        while self.more >= 1:
+            self.more -= 1
+            self.q.append(t + self.up.far / self.v)
 
     def edge(self, d):
         """+1 when a detector has just come on, -1 when it has just gone off."""
@@ -283,7 +449,8 @@ class Planner(Actuated):
         super().__init__(sim, jid, i, detectors, buttons)
         look = looks({"anim": sim.own[jid]})
         self.max = [1e6] * len(self.stages)                      # the longest wait does that work here
-        self.most, self.weight, self.t0 = look["wait"], look["walk"], -sim.warm
+        self.most = look["wait"]
+        self.weight, self.full = look["walk"], 0.0      # full: how often of late a queue did not clear in its green
         self.book = {}
         for r in self.lanes:
             mine = [d for d in self.det if d.ref == r]
@@ -302,7 +469,29 @@ class Planner(Actuated):
         super().sense(t)
         for r, b in self.book.items():
             at = max([self.green[x] for x in self.lanes[r] if x in self.green], default=None)
-            come = b.edge(b.up) if b.up is not b.line else 0
+            if b.track and b.track not in self.bad:
+                b.rate0 = None
+                b.follow(t)
+                long = self.book.get(self.feeds[r])
+                if long and long.track:                          # those that turned out of the long lane are no longer in it
+                    for n in b.due:
+                        if long.due.pop(n, None) is not None:
+                            long.q = sorted(long.due.values())
+                if at is not None:
+                    b.out = max(b.out, at + G.START - b.h)
+                elif b.q:
+                    self.asked.add(self.lanes[r][0])
+                continue
+            seer = b.track if b.up is b.track or b.up is b.line else b.up
+            lost = seer is not None and seer in self.bad
+            if lost and b.rate0 is None:                         # it has just been found out: forget what it said
+                b.rate0, b.q, b.due = max(b.count / max(seer.last - self.t0 + 20, 60), 0.01), [], {}
+            elif not lost:
+                b.rate0 = None
+            line = b.line if b.line not in self.bad else None
+            come = b.edge(b.up) if b.up is not b.line and not lost else 0
+            if lost:
+                b.guess(t, line is None)
             if come > 0:                                         # one more on its way
                 due = t + b.up.far / b.v
                 b.q.append(due)
@@ -310,10 +499,10 @@ class Planner(Actuated):
                 long = self.book.get(self.feeds[r])
                 if long and long.q and long.up.far > b.up.far:   # it was counted in the long lane before it turned out of it
                     long.q.remove(min(long.q, key=lambda a: abs(a - due)))
-            if b.up.since is not None and t - b.up.since > CALL and at is None:       # the queue stands back to there
+            if b.up.since is not None and not lost and b.up not in self.bad and t - b.up.since > CALL and at is None:       # the queue stands back to there
                 b.q = [t - 1.0] * max(int(b.up.near / G.M.PCU) - len(b.q), 0) + b.q
-            if b.line:
-                gone = b.edge(b.line)
+            if line:
+                gone = b.edge(line)
                 if gone > 0 and not b.q:                         # nobody saw it come
                     b.q.append(t)
                 if gone < 0:
@@ -322,7 +511,7 @@ class Planner(Actuated):
                 b.q[:1], b.out = [], t
             if at is not None:
                 b.out = max(b.out, at + G.START - b.h)
-                if t - max(b.out, at + G.START) > 6 and not (b.line and b.line.since is not None):
+                if t - max(b.out, at + G.START) > (3 if lost else 6) and not (line and line.since is not None):
                     b.q = [a for a in b.q if a > t - 4]          # the count had drifted: there is no queue left
             elif b.q:
                 self.asked.add(self.lanes[r][0])
@@ -336,7 +525,7 @@ class Planner(Actuated):
         out = {}
         for r, b in self.book.items():
             a = sorted(b.q)
-            rate = b.count / max(t - self.t0 + 20, 60)
+            rate = b.rate(t)
             if rate > 0:
                 u = t + b.up.far / b.v + 0.5 / rate
                 while u < t + 50:
@@ -347,7 +536,7 @@ class Planner(Actuated):
 
     def foot(self, w):
         """What a wait on foot counts for, in seconds of vehicle delay: more for each second the longer it has been."""
-        return self.weight * w * w / (2 * PATIENCE)
+        return self.weight * (1 + FREE * max(1 - 2 * self.full, 0.0)) * w * w / (2 * PATIENCE)
 
     def cost(self, t, e, order, come, pace, best):
         """The delay, stops and waiting on foot if this stage ends e seconds from now and the others follow in order."""
@@ -405,7 +594,7 @@ class Planner(Actuated):
         late = max(long, key=long.get, default=None)
         if late is not None and long[late] >= self.most:         # nobody waits longer than this
             self.maxed += t >= 0
-            return self.change(late, t, self.cut(late))
+            return self.change(late, t, self.cut(late, t))
         come, lanes = self.ahead(t), self.where[self.cur]
         pace = {r: self.book[r].pace(t) if r in lanes else self.book[r].h for r in come}
         ends = {0.0}
@@ -427,11 +616,14 @@ class Planner(Actuated):
                     if c < best - 1e-6:
                         best, pick = c, (e, o[0])
         if pick and not pick[0]:
-            self.change(pick[1], t, self.cut(pick[1]))
+            self.change(pick[1], t, self.cut(pick[1], t))
 
-    def cut(self, to):
+    def cut(self, to, t):
         """The phases that stop with vehicles still in their lanes."""
         gone = set(self.going(to))
+        for r in self.where[self.cur]:
+            if self.lanes[r][0] in gone:
+                self.full += 0.15 * ((sum(a < t - 5 for a in self.book[r].q) >= 2) - self.full)
         return [q[0] for r, q in self.lanes.items() if q[0] in gone and r in self.book and self.book[r].q]
 
 

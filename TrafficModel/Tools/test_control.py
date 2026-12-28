@@ -27,12 +27,13 @@ def layouts():
 
 def obeys(a):
     """What was run, against the rules, from the record alone."""
-    name, k, level, seed, mix, mode = a
+    name, k, level, seed, mix, mode, *how = a
     m = layouts()[name]
     for j in m.kind("junc"):
         an = j.setdefault("anim", {}); an["ctrl"] = mode; an["det"] = {"*": control.usual(k)}; an["look"] = {"det": {"*": control.usual(k, "plan")}}
+        if how: an["fault"] = {"*": {"k": how[0], "w": "all"}}
         if mix: an["mix"] = {"van": 10, "bus": 5, "hgv": 10}
-    s = sim.Sim(m, "J1", 20, seed, level=level); r = s.run(); net = s.net; say = "%s, %s %s, %d%%, run %d%s" % (name, mode, k, 100 * level, seed, ", long ones" if mix else "")
+    s = sim.Sim(m, "J1", 20, seed, level=level); r = s.run(); net = s.net; say = "%s, %s %s, %d%%, run %d%s" % (name, mode, k, 100 * level, seed, ", long ones" if mix else ", detectors " + control.FAULTS[how[0]].lower() if how else "")
     for j, cs in s.live.items():
         d = r["J"][j]
         for c in cs:
@@ -49,7 +50,7 @@ def obeys(a):
     for ref, ws in r["on"].items():                              # nobody goes through a red; those who wait past the line leave later
         if ws and not any(x.gives for x in s.routes.values() if x.ref == ref):
             assert all(any(sim.light(ws, r["cyc"][ref], t - e) in "GA" for e in (0.25, 0.75, 1.25)) for t in r["passed"][ref]), (say, ref, "through red")
-    late = [c for c in s.cars if c.born < s.T - 400 and c.r.j == "J1"]
+    late = [] if how else [c for c in s.cars if c.born < s.T - 400 and c.r.j == "J1"]
     assert not late or level > 1, (say, "waiting for ever", [(c.r.id, c.x, c.born) for c in late])
     never = [q for q in r["people"] if q[3] > s.T + 60 and q[2] < s.T - 200]
     assert not never, (say, "never let over", never[:3])
@@ -62,10 +63,10 @@ def known(name, hit): return {hit[2][0].split(">")[0], hit[3][0].split(">")[0]} 
 
 def seeing():
     """What each kind of detector sees of a vehicle that drives up and stops, and what a lane's detectors cover."""
-    for k, passing, standing in (("loop", True, True), ("mag", True, True), ("radar", True, False), ("video", True, True)):
+    for k, passing, standing in (("loop", True, True), ("mag", True, True), ("radar", True, False), ("video", True, True), ("track", True, True)):
         d = control.Detector("x", {**control.make(k, 10), "long": 2}, 100)
-        assert d.look([(-9, -13.4, 8)], 0) == passing and d.look([(-9, -13.4, 0)], 1) == standing, k
-        assert not d.look([(-13, -17.4, 8)], 2) and not d.look([(-4, -8.4, 8)], 3) and not d.look([], 4), k
+        assert d.look([(-9, -13.4, 8)], 0, "a") == passing and d.look([(-9, -13.4, 0)], 1, "a") == standing, k
+        assert not d.look([(-13, -17.4, 8)], 2, "a") and not d.look([(-4, -8.4, 8)], 3, "a") and not d.look([], 4), k
         assert d.log and all(a < b for a, b in d.log)
     d = control.Detector("x", control.make("loop", 39), 28)
     assert d.near == 27 and d.far == 28, "none further back than the lane goes"
@@ -117,6 +118,29 @@ def looking():
     r = trials.compare(m, "J1", modes=("va", "plan"), levels=(1.2,), runs=6); assert trials.verdict(r["va", 1.2], r["plan", 1.2], "delay") == "better", trials.difference(r["va", 1.2], r["plan", 1.2], "delay")
 
 
+def faulty():
+    """Detectors that go wrong: found out, nobody forgotten, and good ones believed."""
+    def go(k, mode, f, watch=1, seed=1, name=crossing):
+        m = name(); m.get("J1")["anim"] = {"det": {"*": control.usual(k)}, "look": {"det": {"*": control.usual(k, "plan")}}, "watch": watch, **({"fault": f} if f else {})}
+        s = sim.Sim(m, "J1", 20, seed, ctrl=mode); return s.run(), s
+    for mode in control.RUNS:
+        for k in ("loop", "track"):
+            r, s = go(k, mode, None); assert not s.live["J1"][0].found and not r["found"], (mode, k, "good detectors are believed", r["found"])
+            for how in ("on", "off"):
+                r, s = go(k, mode, {"*": {"k": how, "w": "all"}}); ds = s.live["J1"][0].det; n = {q[1] for q in r["found"]}
+                assert n == {d.ref for d in ds} and all(0 < q[0] < 700 for q in r["found"]), (mode, k, how, r["found"])
+                assert {q[3] for q in r["found"]} <= ({"on", "echo"} if how == "on" else {"off"}), r["found"]
+                late = {x: r["passed"][x][-1] for x in r["lanes"]}; assert min(late.values()) > 1000, (mode, k, how, late)
+        a, b = (go("loop", mode, {"*": {"k": "off", "w": "all"}}, w)[0] for w in (0, 1)); assert b["delay"] < 0.6 * a["delay"] and b["lost"] < a["lost"] / 3, (mode, a["delay"], b["delay"])
+    r, s = go("loop", "va", {"*": {"k": "on", "w": "all"}, "A1.1": {}}); assert "A1.1" not in {q[1] for q in r["found"]}, "a lane may be left out"
+    r, s = go("loop", "va", {"A1.1": {"k": "off", "w": "far"}}); assert [q[1:] for q in r["found"]] == [["A1.1", 39, "off"]] or [q[1] for q in r["found"]] == ["A1.1"], r["found"]
+    d = control.Detector("x", {**control.make("loop", 10), "long": 2}, 100); d.fault = "miss"; n = 0      # about 3 in 10 are missed, and a missed one is missed throughout
+    for i in range(1000):
+        q = [d.look([(-9, -13, 8)], 3 * i), d.look([(-9, -13, 8)], 3 * i + 1)]; assert q[0] == q[1]; n += q[0]; d.look([], 3 * i + 2)
+    assert 650 < n < 750, n
+    d = control.Detector("x", control.make("loop", 10), 100); d.fault = "on"; assert not d.look([], -1) and d.look([], 0), "it goes wrong when the animation starts"
+
+
 def showing():
     """The animation, the video and the 3D drive all show what the signals did."""
     import drive, json, scene, video
@@ -145,9 +169,11 @@ def comparing():
 
 
 if __name__ == "__main__":
-    seeing(); deciding(); looking(); showing(); comparing()
+    with Pool(max(1, min(6, (os.cpu_count() or 2) - 1))) as p:
+        for q in [p.apply_async(f) for f in (seeing, deciding, looking, faulty, showing, comparing)]: q.get()
     jobs = [(n, k, l, s, False, c) for c in control.RUNS for n in layouts() for k in control.SETS for l, s in ((0.3, 1), (1.0, 2), (1.25, 3))]
     jobs += [(n, "loop", 1.0, s, True, c) for c in control.RUNS for n in layouts() for s in (1, 2, 3)]
+    jobs += [(n, k, 1.0, 2, False, c, how) for c in control.RUNS for n in layouts() for k in ("loop", "track") for how in ("on", "off", "miss")]
     with Pool(max(1, min(8, (os.cpu_count() or 2) - 1))) as p:
         for *x, hits in p.imap(obeys, jobs, 1):
             print("%-52s %4d vehicles, delay %5.1f s, %.2f stops, walkers wait %3.0f s, %d not seen, cycle %s" % tuple(x))

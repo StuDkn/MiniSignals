@@ -347,6 +347,10 @@ def _(p):
 def _(p):
     road(p); p.poly([(41, 44), (15, 8), (33, 6)], "#2b7f86"); p.rect(36, 38, 46, 47, "#d5dae0", D)
     for k in (.35, .6, .85): p.line([(41 - 26 * k, 44 - 36 * k), (41 - 8 * k, 44 - 38 * k)], "#4fe3ec", 1.8)
+@icon("track")                                                 # radar, and the vehicles it follows, each with its way ahead
+def _(p):
+    road(p); p.poly([(41, 44), (14, 4), (34, 4)], "#2b7f86"); p.rect(36, 38, 46, 47, "#d5dae0", D)
+    for y in (12, 28): p.rect(18, y - 4, 28, y + 4, W, D); p.line([(23, y + 4), (23, y + 9)], "#ffe98a", 2)
 @icon("video")
 def _(p):
     road(p); p.line([(16, 10), (32, 10), (32, 28), (16, 28), (16, 10)], "#4fe3ec", 1.6); p.rect(6, 32, 28, 44, "#d5dae0", D); p.poly([(28, 36), (36, 32), (36, 44), (28, 40)], "#aab1bb", D); p.dot(13, 38, 3, R)

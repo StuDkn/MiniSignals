@@ -267,14 +267,22 @@ always use the fixed times.
 - **Look-ahead** plans. It keeps a list of the vehicles on their way in each lane, and twice a second plays forward what would happen if this stage
   ended now, or after each vehicle it has seen, with the other stages in every order. It takes the one with the least delay, stops and waiting on
   foot. Stages may run in any order. Least greens, intergreens and phase delays are kept here too.
-- **Detectors** for actuated signals start as three loops in each lane, 12, 25 and 39 m from the stop line. Choose loops, magnetometers, radar or video, move them, add
+- **Detectors** for actuated signals start as three loops in each lane, 12, 25 and 39 m from the stop line. Choose loops, magnetometers, radar, video or tracking radar, move them, add
   more, or give one lane its own. Click a detector's small picture to change its kind. **Holds green** is how long a vehicle keeps the green after
-  leaving the detector. Loops, magnetometers and video see vehicles that are moving or standing; radar sees only moving ones. A short lane's
+  leaving the detector. Loops, magnetometers, video and tracking radar see vehicles that are moving or standing; plain radar sees only moving ones. A short lane's
   detectors go no further back than the short lane.
 - **Detectors for look-ahead** are its own: one 100 m back that sees vehicles coming, and one at the stop line that sees them leave. In a shorter lane
   the far one goes at the start of the lane.
+- **Tracking** is radar that follows each vehicle, up to 150 m back for look-ahead: where it is and how fast it goes, a little out each time. One does the work of both
+  detectors. It is taken to see past other vehicles, which a real one on a low pole may not.
+- **Fault** makes the detectors go wrong when the animation starts: **Stuck on**, **Dead**, or **Misses some** (3 vehicles in 10), for all lanes or the one chosen, and the
+  nearest, the furthest or all of them. The signals are not told. A triangle marks lanes with a fault.
+- **Check detectors** has the signals look for detectors that cannot be right: on through a whole minute of green, on when the road in front is empty, or silent far
+  longer than usual. It usually takes one to eight minutes. A lane that could be overlooked is then asked for every time, and one with no good detector left gets the plan's
+  green or, for look-ahead, vehicles at the usual rate. A detector that changes again is believed again. Tracking radar drops a vehicle that others drive through. One that only
+  misses some is not found out. In heavy traffic a good detector is doubted now and then, which does little harm.
 - **Longest wait** and **A walker counts as** are what look-ahead aims for. Once somebody has waited that long, their stage is next. A walker's wait counts
-  for more the longer it has been; raise the number to put walkers first, at some cost to vehicles.
+  for more the longer it has been, and three times as much while queues clear in their greens. Raise the number to put walkers first, or lower it for vehicles.
 - **Longest greens**, for actuated signals, are counted from when another stage is wanted. **Best limits** tries shorter and longer ones, and keeps those with the least delay.
 - **Compare** runs the same vehicles and people through all three, 8 times at each of 50, 75, 100 and 125% of the flows. Click a level for more about it.
   The figure after ± is how far out the difference could be, from how much the runs vary. Where that is too much to tell, it says **not
@@ -287,9 +295,23 @@ If a vehicle waits at a red for 60 seconds with no detector having seen it, it i
 real controller might leave it there.
 
 Look-ahead was tried on five sample layouts at 50, 100 and 125% of their flows, 9 runs of 20 minutes each, against actuated signals with the better of
-two sets of longest greens. Delay was 7 to 22% less in nine of the fifteen cases and about the same in the other six. It gains most where stages compete
-for time, and least in light traffic or where walkers cross with the traffic. In heavy traffic it can cost more stops (up to 19%) and, on the crossroads with
-a crossing, longer waits on foot (up to 21%). It has not been tried with detectors that miss vehicles or fail.
+two sets of longest greens:
+
+- **Delay** was 16% less on the crossroads at 125%. In ten cases there was no clear difference. In the other four, the linked junctions and the one where walkers
+  cross with the traffic, both at 100 and 125%, it was 7 to 10% more.
+- **Walkers** waited 12 to 21% less in six of the nine cases that have a crossing, and about the same in the rest.
+- **Stops** were up to 24% more in heavy traffic.
+
+So it is not always the better choice: use Compare. It gains most where stages compete for time, and least in light traffic.
+Tracking radar gave about the same results as its two loops.
+
+With every detector on the crossroads faulty, 8 runs at 100% (average delay in seconds a vehicle; with good detectors 20 actuated and 18 look-ahead):
+
+| Loops | Actuated, unchecked | Actuated, checked | Look-ahead, unchecked | Look-ahead, checked |
+|---|---|---|---|---|
+| Dead | 153 | 28 | 90 | 26 |
+| Stuck on | 23 | 22 | 17, but walkers wait 70 s | 20, walkers wait 39 s |
+| Miss 3 in 10 | 20 | 20 | 20 | 20 |
 
 ### How it is worked out
 

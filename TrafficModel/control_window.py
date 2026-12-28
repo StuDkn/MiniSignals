@@ -18,7 +18,10 @@ SURE = {"better": ("better", "#7fd6a0"), "worse": ("worse", BAD), "": ("not clea
 WHAT = {"loop": "A loop cut into the road. It sees vehicles that pass over it or stand on it.",
         "mag": "A small sensor in the road, usually wireless. It sees vehicles at one point, moving or standing.",
         "radar": "On the signal pole, looking up the road. It sees vehicles moving anywhere in its zone, but not standing still.",
+        "track": "Radar on the signal pole that follows each vehicle: where it is and how fast it goes, standing ones too. Look-ahead uses all of it.",
         "video": "A camera or infrared on the pole. It sees vehicles anywhere in its zone, moving or standing."}
+FAULT = {"": ("None", "The detectors work"), "on": ("Stuck on", "It says somebody is there all the time. Tracking radar follows a vehicle that is not there."),
+         "off": ("Dead", "It sees nothing at all"), "miss": ("Misses some", "It does not see 3 vehicles in 10")}
 ABOUT = "A test in this program's own simulation, for trying ideas. It is not proof for a design, or settings for a real controller."
 
 
@@ -81,7 +84,7 @@ class Control:
                 i["sig"] = {k: v for k, v in i["sig"].items() if k not in ("show", "sets")}
             return i
         self.key = repr((self.jid, m.S, [plain(m.items[i]) for i in sorted(m.items)]))
-        shape = repr((self.jid, js, self.refs, [m.label(r) for r in self.refs], self.why, self.lane, j.get("anim", {}).get("ctrl"), j.get("anim", {}).get("det"), j.get("anim", {}).get("look"),
+        shape = repr((self.jid, js, self.refs, [m.label(r) for r in self.refs], self.why, self.lane, j.get("anim", {}).get("ctrl"), j.get("anim", {}).get("det"), j.get("anim", {}).get("look"), j.get("anim", {}).get("fault"), j.get("anim", {}).get("watch"),
                       [[s["stages"], s["green"]] for s in G.streams(self.net.plan(self.jid))] if j else 0, j.get("anim", {}).get("max"), self.run is None))
         if shape != self.built:
             self.built = shape
@@ -141,17 +144,19 @@ class Control:
         title("Detectors for %s signals" % ("look-ahead" if self.mode == "plan" else "actuated"))
         row = tk.Frame(f, bg=BG)
         row.pack(anchor="w", pady=(0, 4))
-        own = self.sets(j.get("anim", {}))
+        own, faulty = self.sets(j.get("anim", {})), j.get("anim", {}).get("fault", {})
         usual = lambda k: control.usual(k, self.mode)
         def chip(k, name, tip):
             def paint(c, w, h):
                 c.create_text(w / 2, h / 2, text=name, fill=FG, font=(FONT, 10))
                 if k != "*" and k in own:
                     c.create_oval(w - 11, 4, w - 5, 10, fill="#4fe3ec", outline="")
+                if faulty.get(k, {}).get("k"):
+                    c.create_polygon(5, 11, 9, 4, 13, 11, fill=AMBER, outline="")
             Tile(row, None, "", tip, lambda: self.choose(k), paint=paint, w=68 if k == "*" else 44, h=28, on=k == self.lane).pack(side="left", padx=1)
         chip("*", "All lanes", "Detectors for every lane that has none of its own")
         for r in self.refs[:10]:
-            chip(r, self.m.label(r).split(":")[-1], "Detectors for this lane only. A dot marks a lane that has its own.")
+            chip(r, self.m.label(r).split(":")[-1], "Detectors for this lane only. A dot marks a lane that has its own, a triangle one with a fault.")
         det = control.detectors(j, self.lane, self.mode)
         row = tk.Frame(f, bg=BG)
         row.pack(anchor="w")
@@ -171,6 +176,7 @@ class Control:
         if len(det) < (2 if self.mode == "plan" else control.MOST):
             Tile(f, None, "", "Another detector, further back", lambda: self.set_det(det + [control.make(det[-1]["k"], min(int(max(d["at"] for d in det)) + 15, control.FURTHEST))]),
                  paint=lambda c, w, h: c.create_text(w / 2, h / 2, text="+  Add a detector", fill=FG, font=(FONT, 9)), w=130, h=26).pack(anchor="w", pady=(6, 0))
+        self.faults(f, j.get("anim", {}))
         if self.mode == "plan":
             tk.Label(f, text="One well back sees vehicles coming. One at the stop line sees them leave.", bg=BG, fg=DIM, font=(FONT, 8), anchor="w").pack(fill="x", pady=(4, 6))
             title("What it aims for")
@@ -178,7 +184,7 @@ class Control:
             row.pack(anchor="w")
             for key, name, unit, step, lo, hi in (("wait", "Longest wait", "s", 5, 30, 300), ("walk", "A walker counts as", "vehicles", 0.5, 0.5, 10)):
                 self.app.stepper(row, name, look[key], unit, step, lambda v, key=key: self.keep(lambda an: an.setdefault("look", {}).update({key: v}), "Look-ahead settings changed"), lo, hi).pack(side="left", padx=(0, 16))
-            tk.Label(f, text="It looks for the least delay and stops. A walker counts for more the longer the wait. Least greens and intergreens are always kept.", bg=BG, fg=DIM, font=(FONT, 8), anchor="w", justify="left", wraplength=540).pack(fill="x", pady=(2, 6))
+            tk.Label(f, text="It looks for the least delay and stops. A walker counts for more the longer the wait, and three times as much while queues clear. Least greens and intergreens are always kept.", bg=BG, fg=DIM, font=(FONT, 8), anchor="w", justify="left", wraplength=540).pack(fill="x", pady=(2, 6))
             return
         ph = self.net.phases(self.jid)
         for i, s in enumerate(G.streams(self.net.plan(self.jid))):
@@ -202,6 +208,40 @@ class Control:
                     self.app.stepper(row, name, top[k], "s", 1, lambda v, i=i, k=k, top=top: self.keep(
                         lambda an: an.setdefault("max", {}).update({str(i): [int(v) if n == k else x for n, x in enumerate(top)]}), "Longest green changed"), low[k], 300).pack(side="left", padx=(0, 10))
         tk.Label(f, text="Counted from when another stage is wanted. Least greens and intergreens are always kept.", bg=BG, fg=DIM, font=(FONT, 8), anchor="w").pack(fill="x", pady=(2, 6))
+
+    def faults(self, f, an):
+        """What goes wrong with the detectors of the lanes chosen, for both kinds of signals that respond."""
+        now = control.fault(an, self.lane) or {}
+        row = tk.Frame(f, bg=BG)
+        row.pack(anchor="w", pady=(8, 2))
+        words = lambda s: lambda c, w, h: c.create_text(w / 2, h / 2, text=s, fill=FG, font=(FONT, 9))
+        tk.Label(row, text="Fault", bg=BG, fg=FG, font=(FONT, 10, "bold")).pack(side="left", padx=(0, 6))
+        for k, (name, tip) in FAULT.items():
+            Tile(row, None, "", tip + ". It starts when the animation does; the signals are not told.", lambda k=k: self.set_fault(k, now.get("w", "all")), paint=words(name), w=76 if len(name) > 8 else 60, h=28,
+                 on=k == now.get("k", "")).pack(side="left", padx=1)
+        if now:
+            for k, name in control.WHICH.items():
+                Tile(row, None, "", {"near": "The one nearest the stop line", "far": "The one furthest back", "all": "Every one in the lane"}[k], lambda k=k: self.set_fault(now["k"], k), paint=words(name), w=58, h=28,
+                     on=k == now.get("w", "all")).pack(side="left", padx=((8 if k == "near" else 1), 1))
+        on = an.get("watch", 1)
+        row = tk.Frame(f, bg=BG)
+        row.pack(anchor="w", pady=(0, 6))
+        Tile(row, None, "", "Notice detectors that cannot be right, and do without them. Turn it off to see what a fault does by itself.", lambda: self.keep(lambda an: an.update(watch=0) if on else an.pop("watch", None), "Detector checks changed"),
+             paint=words("Check detectors: " + ("on" if on else "off")), w=150, h=26, on=bool(on)).pack(side="left")
+
+    def set_fault(self, k, w):
+        lane = self.lane
+        def go(an):
+            q = an.setdefault("fault", {})
+            if k:
+                q[lane] = {"k": k, "w": w}
+            elif lane != "*" and "*" in q:                       # good, though the others are not
+                q[lane] = {}
+            else:
+                q.pop(lane, None)
+            if not any(q.values()):
+                an.pop("fault")
+        self.keep(go, "Detector fault changed")
 
     def sets(self, an, make=False):
         """Where the detectors of the kind of control shown are kept."""
@@ -230,6 +270,8 @@ class Control:
         q = copy.deepcopy(control.detectors(self.m.get(self.jid), self.lane))
         ks = list(control.KINDS)
         q[i] = control.make(ks[(ks.index(q[i]["k"]) + 1) % len(ks)], q[i]["at"])
+        if self.mode == "plan" and q[i]["k"] == "track":
+            q[i]["long"] = control.TRACK
         self.set_det(q)
 
     def plan(self):
@@ -376,10 +418,15 @@ class Control:
         c.create_text(16, y, anchor="w", text="Cycle, s", fill=FG, font=(FONT, 9))
         for x, z in zip(cols, cyc):
             c.create_text(x + 6, y, anchor="w", text="%.0f" % z, fill=FG, font=(FONT, 10))
+        bad = [(SHORT[k], [f for r in z for f in r["found"]], len(z)) for k, z in zip(modes, q) if k != "fixed"]
+        if (self.m.get(self.jid) or {}).get("anim", {}).get("fault") and y + 24 < H:
+            say = "; ".join("%s %s" % (k, "noticed %.0f a run, the first after %.0f s" % (len(f) / n, min(x[0] for x in f)) if f else "noticed none") for k, f, n in bad)
+            c.create_text(16, y + 22, anchor="w", width=W - 32, fill=AMBER, font=(FONT, 9), text="With detector faults. " + say + ".")
+            y += 20
         lost = sum(r["lost"] for k, l in g for r in g[k, l] if l == self.level)
         if lost and y + 24 < H:
-            c.create_text(16, y + 22, anchor="w", width=W - 32, fill=AMBER, font=(FONT, 9), text="In these runs %d vehicle%s waited at a red without any detector seeing them, and %s let go after %d s. Try a detector nearer the stop line." % (
-                lost, "" if lost == 1 else "s", "was" if lost == 1 else "were", control.LOST))
+            c.create_text(16, y + 22, anchor="w", width=W - 32, fill=AMBER, font=(FONT, 9), text="In these runs %d vehicle%s waited at a red without any detector seeing them, and %s let go after %d s.%s" % (
+                lost, "" if lost == 1 else "s", "was" if lost == 1 else "were", control.LOST, "" if (self.m.get(self.jid) or {}).get("anim", {}).get("fault") else " Try a detector nearer the stop line."))
 
     def near(self, e):
         """The flow level under the pointer, or None."""

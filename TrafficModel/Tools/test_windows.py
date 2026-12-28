@@ -56,6 +56,8 @@ def main():
     w.compare(); wait(0.1); w.stop(); wait(0.3); assert not w.run and w.got
     assert {k for k, _ in w.got} == {"fixed", "va", "plan"}
     edit(lambda q: q.get("J1")["anim"].update(ctrl="plan"), ""); w.fresh(); wait(0.5); assert w.mode == "plan"
+    w.choose("*"); w.set_fault("on", "far"); w.choose("A1.1"); w.set_fault("", "all"); wait(0.3); an = m.get("J1")["anim"]
+    assert an["fault"] == {"*": {"k": "on", "w": "far"}, "A1.1": {}}, an; w.choose("*"); w.set_fault("", "all"); assert "fault" not in an; w.choose("A1.1"); wait(0.2)
     w.set_det(TM.sys.modules["control"].usual("video", "plan")); wait(0.3); an = m.get("J1")["anim"]
     assert an["look"]["det"]["A1.1"][1]["at"] == 100 and an["det"]["*"][0]["k"] == "radar", "each kind of control keeps its own detectors"
     edit(lambda q: q.get("J1")["anim"].update(ctrl="va"), ""); w.fresh(); wait(0.3); assert w.mode == "va"

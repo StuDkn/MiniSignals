@@ -80,7 +80,7 @@ def detectors(net, det):
         arm, l, i = m.lane(ref)
         ax, sd, (o0, o1) = M.clean(arm["pts"]), m.side(arm), m.band(arm, i)
         L, back = M.length(ax), l["back"] * m.S
-        zone = kind in ("radar", "video")
+        zone = kind in ("radar", "video", "track")
         part = M.cut(ax, min(back + near * m.S, L), min(back + far * m.S, L))
         if M.length(part) < 1e-6:
             continue
