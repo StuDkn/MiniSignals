@@ -16,6 +16,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 import traceback
 from tkinter import ttk
@@ -58,8 +59,26 @@ def keep(d):
         pass                                              # a read-only folder: it asks again next time
 
 
+def box(pts, least=0.0):
+    """The box round some points, or None if there are none. least: how wide it has to be."""
+    if not pts:
+        return None
+    x, y = [p[0] for p in pts], [p[1] for p in pts]
+    if max(x) - min(x) <= least or max(y) <= min(y):
+        raise RuntimeError("That box is too small. Press Layout area, click the top left corner, then move down and right and click again.")
+    return (min(x), min(y), max(x), max(y))
+
+
+def frame(area):
+    """The part of the drawing to show: the area, widened to the shape of the form's space if it has another."""
+    x0, y0, x1, y1 = area
+    w, h = x1 - x0, y1 - y0
+    gx, gy = max(0.0, (h * forms.LAYOUT - w) / 2), max(0.0, (w / forms.LAYOUT - h) / 2)
+    return [[x0 - gx, y0 - gy], [x1 + gx, y1 + gy]]
+
+
 class Drawing:
-    """What CADCraft has open. It is only read: nothing on it is changed."""
+    """What CADCraft has open. It is only read: nothing on it is changed, apart from a box that is there while an area is picked."""
     def __init__(self, c, root=None):
         self.c, self.root = c, root or os.path.dirname(HERE)
 
@@ -113,6 +132,37 @@ class Drawing:
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    # -- an area picked on the drawing
+    def pick_area(self, stop):
+        """Ask in CADCraft for a box: (x0, y0, x1, y1), or None if it was given up. stop(): whether to give it up."""
+        c = self.c
+        if c.state()["busy"]:
+            raise RuntimeError("CADCraft is in the middle of a command. Finish it, or press Esc there, then press Layout area again.")
+        c.lisp("(load %s)" % cad.q(os.path.join(self.root, "ControllerForms", "ControllerForms.lsp").replace("\\", "/")))
+        tab = c.lisp('(getvar "ctab")')
+        if tab.upper() != "MODEL":
+            c.run("layout.set", name="Model")
+        try:
+            if os.path.exists(c.out):
+                os.remove(c.out)
+            c.osmode = int(float(c.lisp('(progn (setq *CF-E* nil *CF-SHAPE* %s *CF-OUT* %s cf-os (itoa (getvar "osmode"))) (setvar "osmode" 0) cf-os)' % (forms.LAYOUT, cad.q(c.out.replace("\\", "/"))))))
+            c.tool("command_line", text="CFAREA")
+            c.asked = time.monotonic()
+            while True:
+                got = c.finished()                        # it puts the object snaps back
+                if got is not None:
+                    return box(got, 2 * self.m.S)
+                if stop():
+                    c.stop_pick()
+                    return None
+                time.sleep(0.05)
+        finally:
+            if c.osmode:
+                c.snaps_back()
+            c.lisp("(progn (cf-area-off) (cf-area-end))") # after Esc or Stop the box is still there
+            if tab.upper() != "MODEL":
+                c.run("layout.set", name=tab)
+
     def spec(self, jid): return gather.spec(self.d, self.m if jid else None, jid, self.tags, self.block)
 
     def pictures(self, sp, folder):
@@ -126,11 +176,8 @@ class Drawing:
         try:
             lay, out = None, {}
             if sp.get("area"):
-                x0, y0, x1, y1 = sp["area"]
-                k = 1.6 / ((x1 - x0) / (y1 - y0))         # widened to the shape of the form's space
-                gx, gy = ((x1 - x0) * (k - 1) / 2, 0) if k > 1 else (0, (y1 - y0) * (1 / k - 1) / 2)
                 lay = os.path.join(folder, "layout.png")
-                self.c.tool("render", window=[[x0 - gx, y0 - gy], [x1 + gx, y1 + gy]], width=2400, height=1500, background="white", path=lay)
+                self.c.tool("render", window=frame(sp["area"]), width=2400, height=round(2400 / forms.LAYOUT), background="white", path=lay)
             for n, (a, b) in want.items():
                 g = (b[0] - a[0]) * 0.01
                 out[n] = os.path.join(folder, "stage%d.png" % n)
@@ -372,10 +419,11 @@ class Sections:
 class App:
     def __init__(self, root, drawing):
         self.root, self.dr, self.jobs, self.back = root, drawing, queue.Queue(), queue.Queue()
+        self.areas, self.picking, self.give_up = {}, False, False
         self.set, self.jid, self.sp, self.saved, self.working = settings(), None, None, "", False
         root.title("Controller Forms")
         root.configure(bg=BG)
-        for n in ("forms", "fill", "one", "again", "open"):
+        for n in ("forms", "fill", "one", "again", "open", "area", "auto", "stop"):
             Tile.icons["cf-" + n] = tk.PhotoImage(master=root, file=os.path.join(HERE, "Icons", n + ".png"))
         top = tk.Frame(root, bg=BAR)
         top.pack(fill="x")
@@ -383,8 +431,11 @@ class App:
         Tile(top, "cf-again", "Read again", "Read the drawing and the traffic model again", self.read, w=72).pack(side="left", padx=4, pady=6)
         Tile(top, "cf-fill", "Fill in", "Fill in a copy of the forms and save it", self.go).pack(side="left", padx=4, pady=6)
         Tile(top, "cf-one", "Update one", "Fill in one form again in a workbook you filled in before, and leave the rest of it alone", self.one, w=78).pack(side="left", padx=4, pady=6)
+        self.area = Tile(top, "cf-area", "Layout area", "Site layout, Form IV: draw a box in CADCraft round the part of the drawing to show", self.draw_area, w=78)
+        self.area.pack(side="left", padx=4, pady=6)
+        self.auto = Tile(top, "cf-auto", "Automatic", "Site layout, Form IV: forget the box you drew, and show all the signals and loops", self.auto_area, w=72)
         self.opener = Tile(top, "cf-open", "Open", "Open the filled-in forms", lambda: self.saved and show_file(self.saved))
-        self.where = tk.Label(top, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", justify="left", wraplength=480)
+        self.where = tk.Label(top, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", justify="left", wraplength=300)
         self.where.pack(side="left", fill="x", expand=True, padx=8)
         self.js = tk.Frame(root, bg=BG)
         self.js.pack(fill="x", padx=10)
@@ -444,6 +495,9 @@ class App:
         while not self.back.empty():
             done, got, wrong = self.back.get()
             self.working = False
+            if self.area.name == "Stop":
+                self.area.name = "Layout area"
+                self.area.show(on=bool(self.sp and self.sp.get("picked")), icon="cf-area")
             self.message(wrong, True) if wrong else done(got)
         self.root.after(60, self.look)
 
@@ -523,6 +577,7 @@ class App:
             self.message("The drawing could not be worked out. Try Drawing Check in Mini Signals.", True)
             return
         old = self.set.get("sites", {}).get(self.key(), {})
+        self.use_area()
         site, usual = self.sp["site"], {"supply": "Extra Low Voltage-ELV", "dim": "Dimming", "work": "New", "issue": "1", "spec": "1", "limit": "5"}
         for k, v in self.v.items():
             v.set(old.get(k) or site.get(k) or (self.set.get("mine", {}).get(k) if k in MINE else "") or usual.get(k, ""))
@@ -532,6 +587,68 @@ class App:
         self.ticks()
         self.found()
         self.message("Check the details, then press Fill in.")
+
+    # -- the part of the drawing for the site layout
+    def use_area(self):
+        """Show the box drawn for this junction, if there is one, in place of the area worked out."""
+        a = self.areas.get(self.key()) or (self.set.get("sites", {}).get(self.key(), {}).get("area") if self.dr.path else None)
+        if a:
+            self.sp["area"], self.sp["picked"] = tuple(a), True
+        self.area.show(on=bool(a))
+        if a:
+            self.auto.pack(side="left", padx=4, pady=6, after=self.area)
+        else:
+            self.auto.pack_forget()
+
+    def draw_area(self):
+        if self.picking:
+            self.give_up = True                               # pressed again: the worker stops the pick
+            return
+        if self.working:
+            return
+        if not self.sp:
+            return self.message("Read a drawing first.", True)
+        self.keep_details()
+        self.picking, self.give_up = True, False
+        self.area.name = "Stop"
+        self.area.show(on=True, icon="cf-stop")
+        def work():
+            try:
+                self.same_drawing()
+                a = self.dr.pick_area(lambda: self.give_up)
+                a and self.same_drawing()
+                return a
+            finally:
+                self.picking = False
+        self.job(work, self.area_drawn, "In CADCraft, click the top left corner of the area, then move down and right until the box covers it, and click again. Then press Enter to use the box. Type U to undo. Press Esc there, or Stop here, to give up.")
+
+    def area_drawn(self, a):
+        if not a:
+            return self.message("No box was drawn, so the site layout is as it was.")
+        self.areas[self.key()] = a
+        old = self.set.setdefault("sites", {}).setdefault(self.key(), {})
+        if self.dr.path:                                      # a drawing never saved has no name to remember it by
+            old["area"] = [round(v, 4) for v in a]
+        for k in ("off", "hide"):                             # the form is wanted after all
+            old[k] = [s for s in old.get(k, ()) if s != "Form IV"]
+        keep(self.set)
+        self.use()
+        self.root.lift()
+        self.message("The site layout will show the box you drew, %s. Press Fill in, or Update one and Form IV." % self.size(a))
+
+    def auto_area(self):
+        if self.working or not self.sp:
+            return
+        self.keep_details()
+        self.areas.pop(self.key(), None)
+        self.set.get("sites", {}).get(self.key(), {}).pop("area", None)
+        keep(self.set)
+        self.use()
+        self.message("The site layout will show all the signals and loops.")
+
+    def size(self, a):
+        s = self.dr.m.S
+        return "%.0f m x %.0f m" % ((a[2] - a[0]) / s, (a[3] - a[1]) / s)
 
     def ticks(self):
         """Tick the sections that this drawing has something for, less those turned down before for this site."""
@@ -549,7 +666,7 @@ class App:
         if not getattr(self, "shown", None):
             return
         d = {k: v.get().strip() for k, v in self.v.items()}
-        d.update({k: v for k, v in self.set.get("sites", {}).get(self.shown, {}).items() if k in ("off", "hide", "spare", "book")})
+        d.update({k: v for k, v in self.set.get("sites", {}).get(self.shown, {}).items() if k in ("off", "hide", "spare", "book", "area")})
         if self.table.have:                                   # not before the blank forms are found
             d["off"], d["hide"] = sorted(self.table.off & self.table.have), sorted(self.table.hide)
             d["spare"] = sorted(self.table.spare)
@@ -578,6 +695,9 @@ class App:
                 (many(len(s["ig"]), "intergreen"), src), (many(len(s["stages"]), "stage", "stages") + ", with all red", src if s["stages"] else ""),
                 (many(len(s["delays"]), "phase delay"), src), (many(len(s["plans"]), "timing plan"), "" if s["plans"] else "these come from the traffic model"),
                 (many(len(s["detectors"]), "detector") + " of " + many(len(s["kinds"]), "type"), "drawing")]
+        if s.get("area"):
+            a, b = frame(s["area"])
+            rows.append(("site layout, " + self.size((*a, *b)), "the box you drew" if s.get("picked") else "round the signals and loops"))
         self.write([("Found", [r if not r[0].startswith("0 ") else (r[0], "") for r in rows]), ("Look at these", ["%s: %s" % c for c in s["check"]])])
 
     # -- filling in
@@ -610,7 +730,7 @@ class App:
         self.saved = path
         self.set.setdefault("sites", {}).setdefault(self.shown, {})["book"] = path
         keep(self.set)
-        self.opener.pack(side="left", padx=4, pady=6, before=self.where)
+        self.opener.pack(side="left", padx=4, pady=6, after=self.auto if self.auto.winfo_manager() else self.area)
 
     # -- filling in one form again
     def one(self):
@@ -691,6 +811,9 @@ def main():
                                   max(0, min(y, root.winfo_screenheight() - root.winfo_reqheight() - 80))))
     def leave():
         app.keep_details()
+        app.give_up, end = True, time.time() + 3
+        while app.picking and time.time() < end:          # CADCraft is not left asking for a corner
+            time.sleep(0.05)
         app.dr.c.close()
         root.destroy()
     root.protocol("WM_DELETE_WINDOW", leave)

@@ -65,4 +65,42 @@
         (setq n (cdr (assoc 2 (entget (ssname ss i)))) i (1+ i))
         (if (not (member n out)) (setq out (cons n out))))))
   (if out (ms-tab-join out "|") ""))
+;; a box picked for the site layout, *CF-SHAPE* times as wide as it is high. A box drawn for the moment is dragged out from its
+;; top left corner by SCALE, which keeps its shape; its corners go to the file *CF-OUT* and it is taken away again.
+(defun c:CFAREA (/ p w e h f d g k)
+  (sssetfirst nil nil)                                   ; so that SCALE has only the box
+  (setq h (/ 1.0 (sqrt (+ 1.0 (* *CF-SHAPE* *CF-SHAPE*)))) g (* h *CF-SHAPE*) k "Undo")   ; one unit from corner to corner
+  (while (and (= k "Undo") (setq p (getpoint "\nClick the top left corner of the area for the site layout: ")))
+    (setq w (trans p 1 0))
+    (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") (cons 8 (cf-seen-layer)) '(62 . 30) '(100 . "AcDbPolyline") '(90 . 4) '(70 . 1)
+                   (cons 10 (list (car w) (cadr w))) (cons 10 (list (+ (car w) g) (cadr w)))
+                   (cons 10 (list (+ (car w) g) (- (cadr w) h))) (cons 10 (list (car w) (- (cadr w) h)))))
+    (setq *CF-E* (entlast) e *CF-E*)
+    (princ "\nMove down and right until the box covers the area, then click. Type U to undo.")
+    (command "_.SCALE" e "" p pause)
+    (setq d (entget e))
+    (if (< (abs (- (car (cdr (assoc 10 (cdr (member (assoc 10 d) d))))) (car w) g)) (* 1e-6 g))   ; the box is as it was: SCALE turned
+      (progn (command) (setq k "Undo"))                  ; down what was typed, such as U, and is still waiting, so it is stopped
+      (progn
+        (initget "Undo")
+        (setq k (getpoint "\nPress Enter or click to use this box, or [Undo]: "))))
+    (if (/= k "Undo")
+      (progn
+        (setq f (open *CF-OUT* "w"))
+        (foreach x d (if (= (car x) 10) (write-line (strcat (rtos (cadr x) 2 6) "," (rtos (caddr x) 2 6)) f)))
+        (close f)))
+    (cf-area-off))
+  (cf-area-end)
+  (princ))
+(defun cf-area-off (/ n)                                 ; takes away the box, if there is one
+  (while *CF-E*
+    (setq n (entnext *CF-E*))
+    (if (entget *CF-E*) (entdel *CF-E*))
+    (setq *CF-E* n))
+  "")
+;; Enter repeats the last command, which would be SCALE: this makes it one that does no harm
+(defun cf-area-end () (command "_.REDRAW") "")
+(defun cf-seen-layer (/ d)                               ; the current layer, or 0 if that is off or locked
+  (setq d (tblsearch "LAYER" (getvar "clayer")))
+  (if (or (null d) (< (cdr (assoc 62 d)) 0) (= 4 (logand 4 (cdr (assoc 70 d))))) "0" (getvar "clayer")))
 (princ)

@@ -124,7 +124,28 @@ def fill_in(blank, specs, out=None):
                 assert (v["Form V"].text("R33"), v["Form V"].text("T32"), v["Form V"].text("T33")) == ("0", "2", "6")
                 assert [v["Form XI"].text(c + "5") for c in ("D", "H", "K", "N")] == ["A", "2", "3", "3"]
                 assert v["Form VIII"].text("D5") == "6" and v["Form VII"].text("C6") == "C" and v["Form XXI(a)"].text("D4") == "PM peak, stream 1"
+                x = v["Form XVIII(a)"]
+                assert [(x.text("D%d" % n), x.text("AF%d" % n)) for n in (7, 8, 10, 11)] == [("AX1", "39m FSL"), ("ASD2", "80m FSL"), ("Loop with no label", ""), ("Push buttons, phase E", "2 no.")]
                 assert v["Form XXVII"].text("U30") == "Y" and v["Form XII"].text("L13") == "" and v["Form XII"].text("N13") == "Y", "Form XII"
+
+
+def area(blank):
+    """The box picked for the site layout, and the part of the drawing shown, which has the shape of the form's space."""
+    from ControllerForms import box, frame
+    assert box([]) is None and box([(9, 1), (2, 1), (2, 5), (9, 5)]) == (2, 1, 9, 5)
+    for small in ([(0, 0), (0, 0)], [(0, 0), (1, 0.6)]):
+        try:
+            box(small, 2)
+        except RuntimeError:
+            continue
+        raise AssertionError("a box of no use was taken")
+    k = forms.LAYOUT
+    assert frame((0, 0, k * 8, 8)) == [[0, 0], [k * 8, 8]] and frame((0, 0, k * 8, 6)) == [[0, -1], [k * 8, 7]]
+    (x0, y0), (x1, y1) = frame((0, 0, 8, 10))
+    assert (y0, y1) == (0, 10) and abs((x1 - x0) / (y1 - y0) - k) < 1e-9 and abs(x0 + x1 - 8) < 1e-9
+    if blank:
+        _, _, w, h = book.Book(blank).sheets["Form IV"].box("B4")
+        assert abs((w - 6 * book.EMU) / (h - 6 * book.EMU) - k) < 0.001, "the space on Form IV has another shape"
 
 
 def choose(blank, s):
@@ -298,6 +319,7 @@ def shut(b):
 
 
 if __name__ == "__main__":
+    area(sys.argv[1] if len(sys.argv) > 1 else None)
     specs = work_out()
     print("working out: right")
     if len(sys.argv) > 1:

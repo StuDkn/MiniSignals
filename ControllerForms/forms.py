@@ -25,6 +25,7 @@ DETAILS = (("customer", "Customer"), ("name", "Site name"), ("drawing", "Drawing
 CHOICES = {"supply": ("Extra Low Voltage-ELV", "Mains-LV", "Distributed Control System-ELV"), "dim": ("Dimming", "None"), "work": ("New", "Modification")}
 
 
+LAYOUT = 1.625                                             # width to height of the space for the site layout on Form IV
 SECTIONS = {"Admin": "Cover", "Form I": "General site data", "Form II": "Index", "Form III": "Notes", "Form IV": "Site layout", "Form V": "Stages",
             "Form VI": "Phases", "Form VII": "Conflicting phases", "Form VIII": "Intergreens", "Form IX": "Intergreen limits",
             "Form X": "Lamp monitoring", "Form XI": "Phase delays", "Form XII": "Use of stages", "Form XIII": "Stage moves", "Form XIV": "Time clock",
@@ -300,7 +301,8 @@ def detectors(f):
         used = x["no"] or used + 1
         F, r = "Form XVIII(%s)" % "abcdefgh"[i // 31], str(7 + i % 31)
         f.put(F, "B" + r, used)
-        f.put(F, "D" + r, x["name"] + (", " + x["where"] if x["where"] else ""), "Detectors", "drawing")
+        f.put(F, "D" + r, x["name"], "Detectors", "drawing")
+        f.put(F, "AF" + r, x["where"], "Distances from the stop line (FSL)" if x["where"].endswith("FSL") else "", "drawing")
         f.put(F, "N" + r, x["type"])
         f.put(F, "O" + r, x["no"], "MOVA numbers", "drawing")
         f.put(F, "Q" + r, x["dem"], "Phases demanded and extended", "drawing")

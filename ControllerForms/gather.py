@@ -449,7 +449,7 @@ def spec(d, m=None, jid=None, tags=None, title=None):
         role = re.sub(r"^%s" % re.escape(l["ph"]) if l["ph"] else "^$", "", l["s"].upper())
         fast = l["kind"].startswith("Speed") or bool(re.match(r"(SA|SD)", role))
         sp["mova"] = sp["mova"] or l["kind"].startswith("MOVA")
-        where = "%s m from stop line" % l["at"] if l["at"] else ""
+        where = "%sm FSL" % l["at"] if l["at"] else ""
         sp["detectors"].append({"name": has or "Loop with no label", "where": where, "kind": kind, "dem": l["ph"], "ext": l["ph"], "fast": fast,
                                 "no": int(tail[1]) if tail else None, "n": len(g), "role": role, "p": l["p"]})
         if has and not l["ph"]:

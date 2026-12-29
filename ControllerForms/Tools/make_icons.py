@@ -38,9 +38,35 @@ def again(p, r, l, d): d.arc([9 * K, 9 * K, 39 * K, 39 * K], 300, 220, fill=T, w
 def opened(p, r, l, d): sheet(p, r, l, full=True); p([(24, 26), (24, 32), (34, 32), (34, 38), (46, 29), (34, 20), (34, 26)], D); p([(25, 27), (25, 31), (35, 31), (35, 35.6), (44.2, 29), (35, 22.4), (35, 27)], B)
 
 
+
+def roads(r, c="#8b929c"): r(4, 19, 44, 29, c); r(19, 4, 29, 44, c)
+def dashes(d, x0, y0, x1, y1, col, n=4):
+    for a, b, c, e in ((x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)):
+        for i in range(n):
+            q = lambda t: ((a + (c - a) * t) * K, (b + (e - b) * t) * K)
+            d.line([q(i / n), q((i + 0.6) / n)], fill=col, width=3 * K)
+
+
+def area(p, r, l, d):
+    roads(r)
+    dashes(d, 8, 8, 36, 34, Y)
+    p([(33, 31), (33, 46), (37, 42.5), (39.5, 47), (42.5, 45.5), (40, 41), (45, 40.5)], D)
+    p([(34.5, 34), (34.5, 43), (37.4, 40.4), (40, 45), (40.8, 44.6), (38.4, 40), (42, 39.6)], W)
+
+
+def auto(p, r, l, d):
+    roads(r)
+    for x, y in ((14, 14), (34, 14), (14, 34), (34, 34)):
+        d.ellipse([(x - 4) * K, (y - 4) * K, (x + 4) * K, (y + 4) * K], fill=G, outline=D, width=K)
+    dashes(d, 4, 4, 44, 44, T, 5)
+
+
+def stop(p, r, l, d): l([(13, 13), (35, 35)], "#e5534b", 6); l([(35, 13), (13, 35)], "#e5534b", 6)
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(HERE, "Icons"), exist_ok=True)
-    for n, f in (("forms", forms), ("fill", fill), ("one", one), ("again", again), ("open", opened)):
+    for n, f in (("forms", forms), ("fill", fill), ("one", one), ("again", again), ("open", opened), ("area", area), ("auto", auto), ("stop", stop)):
         pic(n, f)
     ribbon = os.path.join(os.path.dirname(HERE), "Icons")
     if os.path.isdir(ribbon):
