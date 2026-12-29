@@ -50,7 +50,7 @@ CABLES = r'''(progn (setq drv-o "") (foreach k (list "Power" "Data") (if (setq d
 # ---- the drawing ----------------------------------------------------------------
 def read(cad, chosen, box, S):
     """{"kerbs": [points], "paint": shapes, "blocks": [...], "letters": [(letter, place)], "signs": as signs.read}; chosen: the layers ticked in Animate."""
-    names = [l["name"] for l in cad.tool("inspect_drawing", entities=False)["layers"] if not l["name"].startswith(backdrop.OWN)]
+    names = [l["name"] for l in cad.tool("inspect_drawing", entities=False, layers=True)["layers"] if not l["name"].startswith(backdrop.OWN)]
     kerbs = [n for n in names if KERBS.search(n) and "DROP" not in n.upper()]
     paint = [n for n in names if n not in kerbs and not SLABS.search(n) and (PAINTED.search(n) or n.lower() in {c.lower() for c in chosen} and not signs.LAYER.search(n))]
     got = backdrop.read(cad, kerbs, box, S, False, False)[0] if kerbs else []
@@ -604,7 +604,7 @@ def scene(net, js, g, drawn, title=""):
     r2 = lambda p: [round(p[0], 3), round(p[1], 3)]
     J = list(g["J"])
     return {
-        "title": title, "T": g["T"], "dt": g["dt"], "kinds": {k: v[:2] for k, v in sim.KINDS.items()}, "paint": V.PAINT, "trailer": V.TRAILER,
+        "title": title, "control": V.control_words(g), "T": g["T"], "dt": g["dt"], "kinds": {k: v[:2] for k, v in sim.KINDS.items()}, "paint": V.PAINT, "trailer": V.TRAILER,
         "ground": G.pack(), "grass": GRASS, "size": round(max(x1 - x0, y1 - y0) / S),
         "kerbs": [[r2(p) for p in q] for q in kerbs],
         "routes": [{"p": [r2(at(p)) for p in g["routes"][t]["pts"]], "z": round(g["routes"][t]["zero"], 3), "n": names[t],

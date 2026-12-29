@@ -5398,12 +5398,13 @@
     (progn
       (setq tbl (car *ms-tab-into*) *ms-tab-widths* (list symw w2))
       (ms-tab-make nil th lay col "KEY" '("Symbol" "Description")
-                   (mapcar '(lambda (x) (list (car x) (cadr x) (caddr x))) rows) "Mini_Signals_Key")
-      ;; headings and notes run across both columns
+                   (mapcar '(lambda (x) (list (car x) (if (cadddr x) (cadr x) "") (caddr x))) rows) "Mini_Signals_Key")
+      ;; headings and notes run across both columns; their text goes in once they do (see ms-tab-title)
       (setq hd (ms-json (ms-ent-handle tbl)) i 2 lines nil)
       (foreach x rows
         (if (null (cadddr x))
-          (setq lines (cons (strcat "table.merge {\"handle\":" hd ",\"row\":" (itoa i) ",\"col\":0,\"rows\":1,\"cols\":2}") lines)))
+          (setq lines (cons (strcat "table.merge {\"handle\":" hd ",\"row\":" (itoa i) ",\"col\":0,\"rows\":1,\"cols\":2}") lines)
+                lines (cons (strcat "table.set {\"handle\":" hd ",\"row\":" (itoa i) ",\"col\":0,\"text\":" (ms-json (cadr x)) "}") lines)))
         (setq i (1+ i)))
       (if lines (ms-run-script (reverse lines)))
       ;; the symbols, over their cells, as one block based at the table's corner
@@ -5743,13 +5744,13 @@
 ;; The script lines that start a table: a new one at pt, or, for MSUpdateTable,
 ;; the table in *ms-tab-into* (entity rows columns title) emptied and refilled
 ;; where it is. *ms-tab-heights*: a height for each row of cells, refilling only.
-;; heads: text for each column; cells: ((text ...) ...); w: width.
+;; ms-tab-title puts the title in afterwards. heads: text for each column; cells: ((text ...) ...); w: width.
 (setq *ms-tab-into* nil *ms-tab-heights* nil *ms-tab-widths* nil)
-(defun ms-tab-start (pt w h title heads cells lay / hd out i j oc or)
+(defun ms-tab-start (pt w h heads cells lay / hd out i j oc or)
   (if (null *ms-tab-into*)
     (list (strcat "table {\"at\":[" (ms-jnum (car pt)) "," (ms-jnum (cadr pt)) "],\"rows\":" (itoa (length cells))
                   ",\"cols\":" (itoa (length heads)) ",\"colWidth\":" (ms-jnum w) ",\"rowHeight\":" (ms-jnum (* 2.0 h))
-                  ",\"title\":" (ms-json title) ",\"header\":[" (ms-jlist heads) "],\"cells\":["
+                  ",\"title\":\" \",\"header\":[" (ms-jlist heads) "],\"cells\":["
                   (apply 'strcat (cdr (apply 'append (mapcar '(lambda (c) (list "," (strcat "[" (ms-jlist c) "]"))) cells))))
                   "]}"))
     (progn
@@ -5767,7 +5768,7 @@
       (repeat (length heads) (setq out (cons (strcat "table.insertcol " hd ",\"width\":" (ms-jnum w) "}") out)))
       (repeat oc (setq out (cons (strcat "table.deletecol " hd ",\"col\":0}") out)))
       (setq i 0)
-      (foreach c (cons (list (cadddr *ms-tab-into*)) (cons heads cells))
+      (foreach c (cons (list " ") (cons heads cells))
         (setq out (cons (strcat "table.cellstyle " hd ",\"style\":\"\",\"row\":" (itoa i) "}") out) j 0)
         (foreach x c
           (if (/= x "")
@@ -5784,6 +5785,13 @@
 (defun ms-jlist (l / s)
   (foreach x l (setq s (if s (strcat s "," (ms-json x)) (ms-json x))))
   (if s s ""))
+;; The title goes in once the table has all its columns: from after 0.22.1 CADCraft makes a
+;; row taller when its text needs it and never shorter again, and in one column the title wraps.
+(defun ms-tab-title (hd title)
+  (strcat "table.set {\"handle\":" hd ",\"row\":0,\"col\":0,\"text\":" (ms-json title) "}"))
+;; Those versions also want room above and below the text: with this much a row of twice the
+;; text height stays as it is. The text is in the middle, so it is drawn no differently.
+(defun ms-tab-gap (h) (strcat ",\"marginV\":" (ms-jnum (* 0.15 h))))
 ;; the table the script made (e0 = the last entity before it) or refilled
 (defun ms-tab-done (e0 / e)
   (if *ms-tab-into* (car *ms-tab-into*)
@@ -5818,17 +5826,17 @@
       (strcat "tablestyle {\"name\":" (ms-json st) ",\"textHeight\":" (ms-jnum (ms-tab-base))
               ",\"margin\":" (ms-jnum (* 0.3 h)) ",\"current\":true}")
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Title\",\"textStyle\":"
-              (ms-json bold) ",\"textHeight\":" (ms-jnum (* 1.3 h)) ",\"align\":\"MC\"}")
+              (ms-json bold) ",\"textHeight\":" (ms-jnum (* 1.3 h)) (ms-tab-gap h) ",\"align\":\"MC\"}")
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Header\",\"textStyle\":"
-              (ms-json bold) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"ML\"}")
+              (ms-json bold) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"ML\"}")
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Data\",\"textStyle\":"
-              (ms-json plain) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"ML\"}")
+              (ms-json plain) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"ML\"}")
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Section\",\"textStyle\":"
-              (ms-json bold) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"ML\"}")
+              (ms-json bold) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"ML\"}")
       (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Item\",\"textStyle\":"
-              (ms-json plain) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"ML\",\"marginH\":"
+              (ms-json plain) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"ML\",\"marginH\":"
               (ms-jnum ind) "}"))
-      (ms-tab-start pt w1 h (if *ms-tab-into* (cadddr *ms-tab-into*) (ms-sched-title)) '("Item") (mapcar '(lambda (c) (list (car c))) cells)
+      (ms-tab-start pt w1 h '("Item") (mapcar '(lambda (c) (list (car c))) cells)
                     (ms-sched-layer))))
   (setq tbl (ms-tab-done e0))
   (if tbl
@@ -5854,7 +5862,8 @@
                               lines)))
         (setq i (1+ i)))
       (setq lines (append (reverse lines)
-                          (list (strcat "table.merge {\"handle\":" hd ",\"row\":0,\"col\":0,\"rows\":1,\"cols\":3}"))))
+                          (list (strcat "table.merge {\"handle\":" hd ",\"row\":0,\"col\":0,\"rows\":1,\"cols\":3}")
+                                (ms-tab-title hd (if *ms-tab-into* (cadddr *ms-tab-into*) (ms-sched-title))))))
       (ms-run-script lines)
       (if oldts (vl-catch-all-apply 'setvar (list "ctablestyle" oldts)))   ; put the user's style back
       tbl)
@@ -6288,17 +6297,18 @@
           (strcat "tablestyle {\"name\":" (ms-json st) ",\"textHeight\":" (ms-jnum (ms-tab-base))
                   ",\"margin\":" (ms-jnum (* 0.3 h)) ",\"current\":true}")
           (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Title\",\"textStyle\":"
-                  (ms-json bold) ",\"textHeight\":" (ms-jnum (* 1.3 h)) ",\"align\":\"MC\"}")
+                  (ms-json bold) ",\"textHeight\":" (ms-jnum (* 1.3 h)) (ms-tab-gap h) ",\"align\":\"MC\"}")
           (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Header\",\"textStyle\":"
-                  (ms-json bold) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"MC\"}")
+                  (ms-json bold) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"MC\"}")
           (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":\"Data\",\"textStyle\":"
-                  (ms-json plain) ",\"textHeight\":" (ms-jnum h) ",\"align\":\"MC\"}"))
-          (ms-tab-start pt w h "INTERGREEN MATRIX (s)" (cons "From/To" ph) cells lay)))
+                  (ms-json plain) ",\"textHeight\":" (ms-jnum h) (ms-tab-gap h) ",\"align\":\"MC\"}"))
+          (ms-tab-start pt w h (cons "From/To" ph) cells lay)))
       (setq tbl (ms-tab-done e0))
       (if tbl
         (progn                          ; the losing phases down the first column in bold, as the header
           (setq r 2 rows (list (strcat "properties.set {\"handles\":[" (ms-json (ms-ent-handle tbl))
-                                       "],\"layer\":" (ms-json lay) ",\"color\":\"ByLayer\"}")))
+                                       "],\"layer\":" (ms-json lay) ",\"color\":\"ByLayer\"}")
+                                (ms-tab-title (ms-json (ms-ent-handle tbl)) (if *ms-tab-into* (cadddr *ms-tab-into*) "INTERGREEN MATRIX (s)"))))
           (repeat n
             (setq rows (cons (strcat "table.cellstyle {\"handle\":" (ms-json (ms-ent-handle tbl))
                                      ",\"style\":\"Header\",\"row\":" (itoa r) ",\"col\":0}") rows)
@@ -7602,10 +7612,10 @@
       (mapcar
         (function (lambda (s)
           (strcat "tablestyle.cellstyle {\"style\":" (ms-json st) ",\"name\":" (ms-json (car s)) ",\"textStyle\":"
-                  (ms-json (cadr s)) ",\"textHeight\":" (ms-jnum (caddr s)) ",\"align\":" (ms-json (cadddr s)) "}")))
+                  (ms-json (cadr s)) ",\"textHeight\":" (ms-jnum (caddr s)) (ms-tab-gap h) ",\"align\":" (ms-json (cadddr s)) "}")))
         (list (list "Title" bold (* 1.3 h) "MC") (list "Header" bold h "ML") (list "Data" plain h "ML")
               (list "Head" bold h "ML")))
-      (ms-tab-start pt (car ws) h title (list (car heads)) (mapcar '(lambda (r) (list (cadr r))) rows) lay)))
+      (ms-tab-start pt (car ws) h (list (car heads)) (mapcar '(lambda (r) (list (cadr r))) rows) lay)))
   (setq tbl (ms-tab-done e0))
   (if tbl
     (progn
@@ -7626,7 +7636,8 @@
         (if (= (car r) "Head")
           (setq lines (cons (strcat "table.cellstyle {\"handle\":" hd ",\"style\":\"Head\",\"row\":" (itoa i) "}") lines)))
         (setq i (1+ i)))
-      (setq lines (cons (strcat "table.merge {\"handle\":" hd ",\"row\":0,\"col\":0,\"rows\":1,\"cols\":" (itoa nc) "}") lines))
+      (setq lines (cons (strcat "table.merge {\"handle\":" hd ",\"row\":0,\"col\":0,\"rows\":1,\"cols\":" (itoa nc) "}") lines)
+            lines (cons (ms-tab-title hd title) lines))
       (ms-run-script (reverse lines)))
     (progn (setq tbl nil) (princ "\nCADCraft did not make the table.")))
   (if oldts (vl-catch-all-apply 'setvar (list "ctablestyle" oldts)))

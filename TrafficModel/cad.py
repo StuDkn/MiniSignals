@@ -202,7 +202,7 @@ class Cad:
     # -- the layers that are not the model's
     def others(self):
         """The layers that are on and are not the model's own."""
-        return [l["name"] for l in self.tool("inspect_drawing", entities=False)["layers"] if l["on"] and not l["name"].startswith(OWN)]
+        return [l["name"] for l in self.tool("inspect_drawing", entities=False, layers=True)["layers"] if l["on"] and not l["name"].startswith(OWN)]
 
     @staticmethod
     def layers(names, on):

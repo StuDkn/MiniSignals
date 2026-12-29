@@ -238,7 +238,7 @@ def pieces(pts, box, dash):
 # ---- asking CADCraft --------------------------------------------------------
 def names(cad):
     """[(layer, colour, whether anything is on it)], in order."""
-    ls = [l for l in cad.tool("inspect_drawing", entities=False)["layers"] if not l["name"].startswith(OWN)]
+    ls = [l for l in cad.tool("inspect_drawing", entities=False, layers=True)["layers"] if not l["name"].startswith(OWN)]
     code = r'''(progn (setq mod-l nil mod-s (ssget "X") mod-i 0)
  (if mod-s (while (< mod-i (sslength mod-s)) (setq mod-n (cdr (assoc 8 (entget (ssname mod-s mod-i)))) mod-i (1+ mod-i)) (if (and mod-n (not (member mod-n mod-l))) (setq mod-l (cons mod-n mod-l)))))
  (setq mod-b (tblnext "BLOCK" T))
@@ -291,7 +291,7 @@ def read(cad, layers, box, S, inserts=True, dashed=True):
     """What is on these layers in the box (drawing units): (shapes, whether there was too much to read). inserts: look in blocks too.
     dashed: leave the gaps in broken lines."""
     want = {l.lower() for l in layers}
-    info = cad.tool("inspect_drawing", entities=False)
+    info = cad.tool("inspect_drawing", entities=False, layers=True)
     about = {l["name"].lower(): (colour(l["color"]), l.get("linetype") or "Continuous") for l in info["layers"]}
     window, found, more = [[box[0], box[1]], [box[2], box[3]]], [], False
     for a in [{"layer": l["name"]} for l in info["layers"] if l["name"].lower() in want] + [{"type": "Block Reference"}] * inserts:
