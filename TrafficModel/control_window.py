@@ -262,12 +262,12 @@ class Control:
         self.keep(lambda an: self.sets(an).pop(k, None), "Detectors changed")
 
     def change(self, i, key, v):
-        q = copy.deepcopy(control.detectors(self.m.get(self.jid), self.lane))
+        q = copy.deepcopy(control.detectors(self.m.get(self.jid), self.lane, self.mode))
         q[i][key] = v
         self.set_det(q)
 
     def swap(self, i):
-        q = copy.deepcopy(control.detectors(self.m.get(self.jid), self.lane))
+        q = copy.deepcopy(control.detectors(self.m.get(self.jid), self.lane, self.mode))
         ks = list(control.KINDS)
         q[i] = control.make(ks[(ks.index(q[i]["k"]) + 1) % len(ks)], q[i]["at"])
         if self.mode == "plan" and q[i]["k"] == "track":

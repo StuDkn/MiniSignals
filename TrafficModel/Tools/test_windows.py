@@ -60,6 +60,10 @@ def main():
     assert an["fault"] == {"*": {"k": "on", "w": "far"}, "A1.1": {}}, an; w.choose("*"); w.set_fault("", "all"); assert "fault" not in an; w.choose("A1.1"); wait(0.2)
     w.set_det(TM.sys.modules["control"].usual("video", "plan")); wait(0.3); an = m.get("J1")["anim"]
     assert an["look"]["det"]["A1.1"][1]["at"] == 100 and an["det"]["*"][0]["k"] == "radar", "each kind of control keeps its own detectors"
+    for lane in ("A1.1", "*"):                                    # one taken away stays away when the other is changed
+        w.choose(lane); w.set_det(TM.sys.modules["control"].usual("loop", "plan")[1:]); wait(0.2); w.change(0, "at", 80); wait(0.2)
+        got = m.get("J1")["anim"]["look"]["det"][lane]; assert [d["at"] for d in got] == [80], got
+        w.swap(0); wait(0.2); got = m.get("J1")["anim"]["look"]["det"][lane]; assert [(d["k"], d["at"]) for d in got] == [("mag", 80)], got
     edit(lambda q: q.get("J1")["anim"].update(ctrl="va"), ""); w.fresh(); wait(0.3); assert w.mode == "va"
     edit(lambda q: q.get("J1")["anim"].pop("look"), ""); end = time.time() + 20
     while not a.got and time.time() < end: wait(0.1)

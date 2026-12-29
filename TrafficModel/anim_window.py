@@ -461,7 +461,9 @@ class Animate:
             c.create_text(20, 20, anchor="nw", text=words, fill=FG, font=(FONT, 11), tags="words")
         if self.got:
             c.delete("words")
-            self.clock = c.create_text(14, 12, anchor="nw", fill=FG, font=(FONT, 15, "bold"))
+            self.clock = c.create_text(14, 12, anchor="nw", text="00:00", fill=FG, font=(FONT, 15, "bold"))
+            say, colour = V.control_words(self.got, self.only)
+            self.mode = c.create_text(c.bbox(self.clock)[2] + 16, 15, anchor="nw", text=say, fill=colour, font=(FONT, 12, "bold"))
             self.stage = c.create_text(14, 40, anchor="nw", fill=DIM, font=(FONT, 10))
             self.time_line()
             self.table()
@@ -535,6 +537,7 @@ class Animate:
         c.itemconfigure(self.stage, text="   ".join(x for x in (V.stage_words(g, t, self.only), V.level_words(g, t)) if x))
         c.tag_raise(self.clock)
         c.tag_raise(self.stage)
+        c.tag_raise(self.mode)
         x = 10 + t / g["T"] * max(self.line.winfo_width() - 20, 1)
         self.line.coords("now", x, 2, x, 64)
         s = int(t)

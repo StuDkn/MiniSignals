@@ -325,9 +325,12 @@ class Film:
                 p.shape([P(q) for q in pts], self.colour(c))
         low = 92 if self.d["title2"] else 74
         words = scene.stage_words(g, t, self.d.get("only"))
-        wide = max(304, 40 + sum(self.letters[0].get("small" + c, (9,))[0] for c in words))
+        say, colour = scene.control_words(g, self.d.get("only"))
+        long = lambda s: sum(self.letters[0].get("small" + c, (9,))[0] for c in s)
+        wide = max(304, 40 + long(words), 130 + long(say))
         p.shape([(14, 14), (wide, 14), (wide, low), (14, low)], self.colour("#15181d"))
         p.words(self.letters, "big", 24, 18, "%d:%02d" % divmod(int(t), 60), "#ffffff")
+        p.words(self.letters, "small", 114, 25, say, "#ffffff")
         p.words(self.letters, "small", 24, 50, words, "#c4cad2")
         if self.d["title2"]:
             p.words(self.letters, "small", 24, 69, scene.level_words(g, t), "#c4cad2")

@@ -104,7 +104,7 @@ def looking():
         if t > 0 and t % 5 == 0:
             for r, b in c.book.items():
                 out.append(abs(len(b.q) - sum(-b.up.far < x < 0 for x, _, _ in s.on_lane(r))))
-    s.step = watch; r = s.run(); assert sum(out) / len(out) < 0.4 and "Look-ahead" in __import__("scene").stage_words(r, 100, "J1"), sum(out) / len(out)
+    s.step = watch; r = s.run(); assert sum(out) / len(out) < 0.4 and "Look-ahead" in __import__("scene").control_words(r, "J1")[0], sum(out) / len(out)
     m = crossing(); m.get("J1")["anim"] = {"look": {"wait": 40}}; s = sim.Sim(m, "J1", 20, 1, ctrl="plan", level=1.3); c, seen = s.live["J1"][0], [0]
     tick = c.tick; c.tick = lambda t: (tick(t), seen.append(max((t - a for x, a in c.red.items() if x not in c.green), default=0)) if t > 0 else 0)
     s.run(); assert max(seen) < 40 + 45, ("one other stage may run first", max(seen))
@@ -147,7 +147,7 @@ def showing():
     from test_drive import NONE
     m = crossing(); m.get("J1")["anim"] = {"ctrl": "va"}; r = sim.run(m, "J1", 5); net = G.Net(m)
     det = scene.detectors(net, r["det"]); assert len(det) == len(r["det"]) and any(scene.seen(log, t) for _, log, _ in det for t in range(300))
-    assert "Vehicle actuated" in scene.stage_words(r, 100, "J1")
+    assert scene.control_words(r, "J1")[0] == "Vehicle actuated (VA) control" and "on average" in scene.stage_words(r, 100, "J1")
     d = drive.scene(net, ["J1"], r, NONE, "x"); assert json.dumps(d) and d["J"][0]["on"]["A"] and len(d["J"][0]["stages"]) > 6
     look = scene.scene(net, ["J1"]); look["det"] = det; x0, y0, x1, y1 = look["box"]; path = os.path.join(__import__("tempfile").gettempdir(), "ms_control_test.mp4")
     try:

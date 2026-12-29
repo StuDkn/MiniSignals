@@ -123,6 +123,9 @@ its own window and draws nothing in CADCraft. Choose 5, 15 or 60 minutes of traf
 the graph at the bottom to move through time, turn the wheel to zoom, and drag the plan to move it. It follows the period
 shown, and starts again when flows, timings or lanes change.
 
+Beside the clock it says how the signals are controlled: **Fixed time control**, **Vehicle actuated (VA) control** or **Look-ahead control**, as
+chosen in [Control](#signal-control). Videos and the 3D drive say it too. When linked junctions differ, each is named.
+
 Vehicles keep behind the one in front until their paths are far enough apart to pass. So a right turner waiting in a shared lane holds up those
 behind it unless the paths you have drawn leave room to get by.
 

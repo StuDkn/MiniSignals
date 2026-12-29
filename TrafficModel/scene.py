@@ -3,7 +3,6 @@ video both draw from this, so they show the same thing."""
 import bisect
 import math
 
-import control
 import model as M
 import sim
 
@@ -187,9 +186,22 @@ def stage_words(g, t, only=None):
             if not d["periods"]:
                 return "No signals"
             return ("Stage %d   " % now if now else "Changing to stage %d   " % then if then else "") + (
-                "%s, %d s cycle on average" % (control.NAMES[d["live"]], d["base"]) if "live" in d else "%d s cycle" % d["base"])
+                "%d s cycle on average" % d["base"] if "live" in d else "%d s cycle" % d["base"])
         out.append("J%d %s" % (d["no"], "stage %d" % now if now else "to stage %d" % then if then else "no signals" if not d["periods"] else "%d s cycle" % d["base"]))
     return "   ".join(out[:6])
+
+
+CONTROL = {"fixed": ("Fixed time", "#ffa94d"), "va": ("Vehicle actuated (VA)", "#3ecfcf"), "plan": ("Look-ahead", "#bb9cf5")}   # the hues of the Control window
+
+
+def control_words(g, only=None):
+    """(how the signals shown are controlled, in words; a colour for it): of one junction, or of all of them."""
+    how = [(d["no"], d.get("live", "fixed")) for j, d in g["J"].items() if only in (None, j) and d["periods"]]
+    if not how:
+        return "", MARK
+    if len({k for _, k in how}) == 1:
+        return CONTROL[how[0][1]][0] + " control", CONTROL[how[0][1]][1]
+    return "   ".join("J%d %s" % (n, CONTROL[k][0]) for n, k in how[:6]), "#ffffff"
 
 
 def level_words(g, t):
