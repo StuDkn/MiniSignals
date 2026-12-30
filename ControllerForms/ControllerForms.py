@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "TrafficModel"))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "Shared"))
 import cad
 import filebox
+import keys
 import model as M
 from TrafficModel import BAR, BG, DIM, FG, FONT, HOVER, TILE, Tile, Tip, show_file
 
@@ -803,6 +804,7 @@ def main():
     ap.add_argument("--beside", default="", help="X,Y: where to open, or as near as the screen allows")
     a = ap.parse_args()
     root = tk.Tk(className="ControllerForms")
+    keys.number_pad(root)
     app = App(root, Drawing(cad.Cad(a.cli or cad.find_cli(), a.connect)))
     root.update_idletasks()
     if a.beside:

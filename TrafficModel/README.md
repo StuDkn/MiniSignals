@@ -19,6 +19,8 @@ The main window has a **checklist** of what a model needs, in order: arms, conne
 stages, results and report. Each line ticks itself as the drawing gains what it needs, says what is missing, and opens the right tool when
 clicked. The next one to do is lit. A dash marks something the site may not need. While an item is selected, the list shrinks to one line above the
 picture; click that to bring it back. Flows and stages are ticked for each period on its own. **Check** looks deeper, for mistakes as well as gaps.
+It lists what it finds in the same place, worst first. Click a line to go to that item, then the line above the picture to go back to the list,
+which gets shorter as you put things right. Press **Check** again for the checklist.
 
 1. **Trace Arm** over an existing layout: click each lane edge across the stop line, then Finish, then
    back along the kerb, then Finish. Lane widths and staggered stop lines are measured from the clicks.
@@ -186,7 +188,7 @@ Some browsers ask where to save. The others put the file in your downloads.
   the wheel to go nearer.
 - Keys: Space plays and pauses, the left and right arrows move 5 seconds, V changes the view, N is Next, R starts again, M chooses again, C opens the
   checks, B shows or hides the buildings, P saves a picture when paused and S saves.
-- **Buildings** shows or hides whatever is on a layer with BUILD in its name. Walls, hedges, fences and hoardings stay. The checks still count
+- **Buildings** shows or hides whatever is on a layer with BUILD in its name. To bring in the real ones, see [Real buildings](#real-buildings). Walls, hedges, fences and hoardings stay. The checks still count
   buildings while they are hidden: to leave them out of the checks too, set their height to 0 there. A saved page remembers your choice.
 - **The road** follows the kerbs in your drawing, on any layer with KERB in its name (not kerb tops or dropped kerbs). Lining comes from
   layers named for lining or markings, from tactile paving layers, and from those ticked in **Layers**. Without them, the model's own lanes
@@ -232,6 +234,7 @@ Some browsers ask where to save. The others put the file in your downloads.
 - A tick meets the manual, a cross does not, and a question mark needs a look, for example when the lane is drawn shorter than the distance
   wanted. **Show** stops the drive at that spot, so you can see for yourself.
 - Set the 85th percentile speed, from 20 to 40 mph, whose eyes to look through, and how high they are. **Print** prints the checks, or saves a PDF.
+- An outline with a Thickness, such as those from Real buildings, is as high as that. The rest go by their layer.
 - **What blocks the view** is anything drawn on a layer with BUILD, WALL, HEDGE, FENCE or HOARD in its name. It is taken as 6 m high for a
   building, 2.4 m for a hoarding, 2 m for a wall or hedge and 1.8 m for a fence, until you put in the real heights. 0 leaves a layer out.
 - A head counts as hidden once its green cannot be seen, or when it is turned more than 45° away. Heads are for the lane whose phase they show,
@@ -254,6 +257,34 @@ It is an illustration, and the report's figures are the ones to use:
   a long vehicle can make a turn.
 - Vehicles choose their way at each junction from its own turning flows, so a single vehicle is not following one route from the matrix.
 - Now and then two vehicles brush past each other where paths cross; it is not a safety check.
+
+### Real buildings
+
+**Buildings**, in the main window, brings the real buildings round the junction into the drawing, so that the 3D drive shows them and its
+checks count them.
+
+1. If the drawing is in Ordnance Survey coordinates, it knows where to look. If not, type a postcode, a grid reference or a latitude and
+   longitude and press **Find it**. Click a place on the map, then the same place in CADCraft, and do it again for a second place well away
+   from the first. Corners of buildings are best. This is kept in the drawing; **Match again** starts over.
+2. Choose how far from the junction to look, and press **Find**. The map shows the buildings with their heights in metres, and your model on top:
+   brown ones were measured, yellow ones have a height on the map, and purple ones are taken as 6 m. Drag the map to move it and turn the wheel to zoom.
+3. Press **Add**. They go on the layer `MS_Buildings`, and one Undo takes them out. Buildings that are there already are not added twice.
+
+- Each is an outline whose **Thickness** is its height. Change it in Properties, or move or erase the outline, as you would anything else.
+  Any closed polyline of your own on a layer with BUILD in its name works the same way.
+- The outlines are from OpenStreetMap. The heights are from the Environment Agency's laser survey, which covers nearly all of England. Elsewhere, and for
+  buildings newer than the survey, the height is the map's own, or a guess of 6 m.
+- Pitched roofs are worked out from the same survey: which way the ridge runs, how steep it is, and any lower part at the back. The Thickness is the
+  middle height of the whole building, so changing it moves the roof up or down with the walls. Small buildings with no survey get a usual house roof.
+  Yours have flat tops. The checks take each wall as high as it is drawn.
+- **Windows, doors, chimneys and most of the brick, stone and render are made up**, to look like a street. They are not what is really there. The same building
+  always looks the same. To choose the colour of its walls, give the outline that colour in Properties, in place of ByLayer.
+- Outlines added before roofs came in (30 December 2026) get a usual roof. To have them measured, erase them and press **Add** again.
+- The ground is level, so a building up or down a hill is not raised or lowered.
+- OpenStreetMap is drawn by volunteers. Outlines can be missing, out of date or a metre or so out. Do not set anything out from them.
+- It needs the internet. Only the area is sent to OpenStreetMap and the Environment Agency, and a postcode to postcodes.io.
+- Both ask to be credited. The 3D drive does it for you. On a drawing you issue with the buildings showing, add:
+  "Building outlines © OpenStreetMap contributors (ODbL). Heights © Environment Agency (Open Government Licence)."
 
 ### Signal control
 
@@ -385,6 +416,7 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `signals_window.py`, `cycle_chart.py` | The signals window; its chart of every junction's stages |
 | `report.py` | The PDF report; no window or CADCraft in it |
 | `signals.py` | Phases, intergreens, timings, queues and delay; no window or CADCraft in it |
+| `buildings.py`, `site_panel.py` | Real buildings: the map, the heights and the National Grid; and their page in the window |
 | `steps.py` | The checklist: what is done and what comes next |
 | `flows.py`, `flows_window.py` | Flows between zones and putting them on the connectors; the Flows window |
 | `search.py` | Looks for the best timings in separate processes, so that the window stays free |
@@ -397,4 +429,4 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |
 | `cad.py`, `TrafficModel.lsp` | The link to CADCraft: drawing, reading back and picking |
 | `Tools/make_icons.py`, `Tools/make_letters.py`, `Tools/make_gif.py` | Draw the button pictures, the letters for videos, and the moving picture on this page (need Pillow) |
-| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_control.py`, `Tools/test_video.py`, `Tools/test_windows.py`, `Tools/test_backdrop.py`, `Tools/test_drive.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |
+| `Tools/test_model.py`, `Tools/test_signals.py`, `Tools/test_flows.py`, `Tools/test_steps.py`, `Tools/test_typing.py`, `Tools/test_buildings.py`, `Tools/test_linsig3.py`, `Tools/test_sim.py`, `Tools/test_control.py`, `Tools/test_video.py`, `Tools/test_windows.py`, `Tools/test_backdrop.py`, `Tools/test_drive.py`, `Tools/test_links.py`, `Tools/make_test.py`, `Tools/make_links.py` | Checks, a sample junction, and a sample of two linked ones |

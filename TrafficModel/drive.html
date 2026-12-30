@@ -131,11 +131,16 @@ const CONE = 30, FAR = 50;                          // degrees off the line of s
 const SIDE = 45, SCREEN = 60;                       // degrees: how far to the side a head can still be read, and that a windscreen shows
 const LOW = .3;                                     // the green is this far below the amber: what stands on the ground hides it first
 const deg = a => a * 180 / Math.PI, turn = (a, b) => Math.abs(mod(a - b + Math.PI, 2 * Math.PI) - Math.PI);
-const walls = D.walls.map(([name, high, col, lines]) => ({name, high, col, lines}));
+const walls = D.walls.map(([name, high, col, lines, tall, about]) => ({name, high, col, lines, tall, about}));   // tall: each has a height of its own, and high is 1 to count them or 0 not to
+for (const w of walls) if (w.tall) w.own = w.tall.map((h, i) => ({name: w.name, col: w.col, high: h, house: w.about[i]}));
 if (KEPT) { KEPT.walls.forEach((h, i) => walls[i].high = h); for (const k in KEPT.eyes) RISE[k][2] = KEPT.eyes[k]; }
 const HOUSE = /build/i, houses = {any: walls.some(w => HOUSE.test(w.name)), on: !KEPT || KEPT.houses !== false};   // the Buildings button: only what is drawn, not what the checks count
 let segs = [];
-function raise() { segs = []; for (const w of walls) if (w.high > 0) for (const l of w.lines) for (let i = 1; i < l.length; i++) segs.push([l[i - 1], l[i], w]); segs.push(...boards); }
+function raise() { segs = []; for (const w of walls) if (w.high > 0) w.lines.forEach((l, n) => {
+  const o = w.own && w.own[n]; if (o && o.house) {  // each wall as high as it is drawn
+    for (const [x0, y0, x1, y1, tops] of o.house.w) { const L = Math.hypot(x1 - x0, y1 - y0) || 1, at = s => [x0 + (x1 - x0) * s / L, y0 + (y1 - y0) * s / L]; for (let i = 2; i < tops.length; i += 2) segs.push([at(tops[i - 2]), at(tops[i]), {name: o.name, high: Math.max(tops[i - 1], tops[i + 1]), house: true}]); }
+    return; }
+  for (let i = 1; i < l.length; i++) segs.push([l[i - 1], l[i], w.own ? w.own[n] : w]); }); segs.push(...boards); }
 const boards = [];                                  // the signs, which hide what is behind them but not under them
 for (const s of D.signs || []) if (!s.shared) { const [i, z, k] = s.f[0], [j, y, m] = s.f[s.f.length - 1], w = D.faces[i].b[2] * k * .8; boards.push([[s.p[0] - Math.sin(s.a) * w, s.p[1] + Math.cos(s.a) * w], [s.p[0] + Math.sin(s.a) * w, s.p[1] - Math.cos(s.a) * w], {name: "a sign", low: z + D.faces[i].b[1] * k, high: y + D.faces[j].b[3] * m, col: ""}]); }
 raise();
@@ -468,7 +473,7 @@ const U2 = {V: gl.getUniformLocation(pr2, "V"), eye: gl.getUniformLocation(pr2, 
   for (const [i, v] of by) {
     const f = D.faces[i], long = v.size > 1.6 ? 1024 : 512, w = f.b[2] - f.b[0], h = f.b[3] - f.b[1], near2 = x => Math.max(64, 2 ** Math.round(Math.log2(x)));
     const c = document.createElement("canvas"); c.width = near2(long * Math.min(1, w / h)); c.height = near2(long * Math.min(1, h / w)); sign(c.getContext("2d"), f, c.width, c.height);
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNEfarBYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); plates.push({t, b, n: v.length / 7});
   }
@@ -479,10 +484,78 @@ function showSigns(V, eye) {
   for (const m of plates) { gl.bindTexture(gl.TEXTURE_2D, m.t); gl.bindBuffer(gl.ARRAY_BUFFER, m.b); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
   gl.enableVertexAttribArray(2); gl.disable(gl.BLEND); gl.useProgram(pr); held = null;
 }
-let held = null, fence = null;
+// ---- buildings: bricks, windows, doors and tiles are worked out for each dot on the screen, so they cost nothing to keep ----
+// each corner: [x, y, z, normal x, y, z, red, green, blue, along, up, wall length, height of the wall that has windows, face, its own number]
+// face: 0 brick, 1 render, 2 stone, 3 panels, 4 tiles or slates, 5 flat roof; and 10 more on a wall with the front door
+let held = null, fence = null, street = null;
+const pr3 = gl.createProgram();
+for (const [t, s] of [[gl.VERTEX_SHADER, `attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute vec4 u;attribute vec2 s;uniform mat4 V;uniform vec3 eye;varying vec3 N;varying vec3 C;varying vec3 W;varying vec4 T;varying vec2 S;varying vec3 Q;
+void main(){N=n;C=c;T=u;S=s;Q=p;W=p-eye;gl_Position=V*vec4(p,1.);}`],
+[gl.FRAGMENT_SHADER, `precision highp float;varying vec3 N;varying vec3 C;varying vec3 W;varying vec4 T;varying vec2 S;varying vec3 Q;uniform float dot1;
+float own;                        // the same for every dot of a building, which what comes from the corners is not quite
+float rnd(vec2 v){v=mod(v,vec2(289.,283.));return fract(sin(dot(v,vec2(12.9898,78.233)))*43758.5453);}
+float band(float x,float a,float b,float f){return clamp((x-a)/f+.5,0.,1.)*clamp((b-x)/f+.5,0.,1.);}
+float box(vec2 p,vec2 a,vec2 b,vec2 f){return band(p.x,a.x,b.x,f.x)*band(p.y,a.y,b.y,f.y);}
+vec3 blocks(vec3 c,vec2 p,vec2 size,float gap,vec3 joint,float vary,vec2 f){float row=floor(p.y/size.y),x=p.x/size.x+.5*mod(row,2.);vec2 q=vec2(fract(x),fract(p.y/size.y))*size;
+float near=1.-smoothstep(.25,.9,max(f.x/size.x,f.y/size.y)),j=1.-box(q,vec2(gap*.5),size-gap*.5,max(f,vec2(.002)));vec3 one=c*(1.-vary*.5+vary*rnd(vec2(floor(x),row)+own*50.));
+return mix(mix(c,joint,.16),mix(one,joint,j),near);}
+void main(){own=floor(S.y*1000.+.5)/1000.;float len=floor(T.z*100.+.5)/100.,top=floor(T.w*100.+.5)/100.,d=length(W),face=mod(floor(S.x+.5),10.),door=step(9.5,S.x);vec3 n=normalize(N),v=W/d;if(dot(n,v)>0.)n=-n;
+vec3 al=abs(n.z)>.995?vec3(1.,0.,0.):normalize(vec3(-n.y,n.x,0.));float px=d*dot1,tilt=max(-dot(n,v),.05);
+vec2 f=vec2(px*sqrt(1.+pow(dot(v,al)/tilt,2.)),px*sqrt(1.+pow(dot(v,cross(n,al))/tilt,2.)));vec3 col=C;float glass=0.;vec2 p=T.xy;
+if(face>4.5)col=C*(.96+.08*rnd(floor(Q.xy*1.5)));
+else if(face>3.5){p=vec2(dot(Q,al),dot(Q,cross(n,al)));col=blocks(C,p,vec2(.3,.26),.022,C*.55,.22,f);}
+else{if(face<.5)col=blocks(C,p,vec2(.225,.075),.012,vec3(.74,.71,.66),.3,f);
+else if(face<1.5)col=C*(.985+.03*rnd(floor(p*3.)));
+else if(face<2.5)col=blocks(C,p,vec2(.46,.23),.016,C*.72,.24,f);
+else col=blocks(C,p,vec2(1.5,3.2),.03,C*.7,.05,f);
+bool big=face>2.5;float each=big?3.4:2.65,floors=max(floor(top/each+.12),1.),high=top/floors,wide=big?3.:2.5+own*.5,cols=floor((len-.5)/wide+.35);
+if(len>1.7&&top>2.&&p.y<top){cols=max(cols,1.);float cell=len/cols,col_=floor(p.x/cell),lv=floor(p.y/high),way=floor(own*cols*.999);vec2 q=vec2(p.x-(col_+.5)*cell,p.y-lv*high);
+float hw=big?cell*.5-.35:min(.42+.28*own,cell*.5-.25),lo=big?.8:.85,hi=min(lo+(big?1.9:1.3),high-.22);bool front=door>.5&&lv<.5&&col_==way;
+if(front){hw=.45;lo=.04;hi=2.05;}
+if(hw>.2&&hi>lo+.4){vec3 trim=face<.5?vec3(.80,.77,.70):C*1.1;if(!big){col=mix(col,trim,box(q,vec2(-hw-.12,hi),vec2(hw+.12,hi+.17),f));if(!front)col=mix(col,trim*.96,box(q,vec2(-hw-.08,lo-.09),vec2(hw+.08,lo),f));}
+float in_=box(q,vec2(-hw,lo),vec2(hw,hi),f);
+if(front){float k=fract(own*7.);vec3 paint=k<.25?vec3(.12,.2,.34):k<.5?vec3(.45,.1,.1):k<.75?vec3(.1,.25,.17):vec3(.13,.13,.14);paint=mix(paint,vec3(.9),1.-box(q,vec2(-hw+.06,0.),vec2(hw-.06,hi-.06),f));
+col=mix(col,paint,in_);glass=box(q,vec2(-.26,1.35),vec2(.26,1.85),f)*.8;}
+else{vec3 frame=big?vec3(.25,.27,.3):vec3(.93);col=mix(col,frame,in_);float bar=own<.6||big?1.-band(q.x,-.03,.03,f.x):1.;float rail=big?1.:1.-band(q.y,(lo+hi)*.5-.025,(lo+hi)*.5+.025,f.y);
+glass=box(q,vec2(-hw+.06,lo+.06),vec2(hw-.06,hi-.06),f)*bar*rail;}
+float lit_=rnd(vec2(col_,lv)+own*31.);vec3 room=mix(vec3(.10,.12,.14),vec3(.55,.53,.49),lit_>.55?(big?0.:.55*step(.5,abs(q.x)/hw*.9)):0.);col=mix(col,room,glass);}}
+col*=1.-.35*band(p.y,-1.,.12,max(f.y,.05));}
+col*=.62+.42*max(dot(n,normalize(vec3(-.35,-.5,.8))),0.);
+if(glass>.01){vec3 r=reflect(v,n);vec3 round_=mix(vec3(.24,.25,.26),mix(vec3(.86,.91,.95),vec3(.5,.66,.84),clamp(r.z*1.3,0.,1.)),smoothstep(-.05,.12,r.z));col=mix(col,round_,glass*(.2+.6*pow(1.+dot(v,n),4.)));}
+gl_FragColor=vec4(mix(col,vec3(.78,.85,.91),1.-exp(-d*d/400000.)),1.);}`]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(pr3, h); }
+["p", "n", "c", "u", "s"].forEach((n, i) => gl.bindAttribLocation(pr3, i, n)); gl.linkProgram(pr3);
+const U3 = {}; for (const n of ["V", "eye", "dot1"]) U3[n] = gl.getUniformLocation(pr3, n);
+function stand(h, v) {                              // one building, from what buildings.py says of it
+  const c = hex(h.c), r = hex(h.r), corner = (p, n, k, u, face) => v.push(...p, ...n, ...k, ...u, face, h.n);
+  for (const [x0, y0, x1, y1, tops, kind] of h.w) {
+    const far = Math.hypot(x1 - x0, y1 - y0) || 1, L = tops[tops.length - 2] || far, n = [(y1 - y0) / far, (x0 - x1) / far, 0], at = (s, z) => [[x0 + (x1 - x0) * s / L, y0 + (y1 - y0) * s / L, z], n, c, [s, z, kind ? L : 0, low], h.f + (kind === 2 ? 10 : 0)];
+    let low = 1e9; for (let i = 1; i < tops.length; i += 2) low = Math.min(low, tops[i]);
+    for (let i = 2; i < tops.length; i += 2) { const [a, za, b, zb] = tops.slice(i - 2, i + 2); for (const [s, z] of [[a, 0], [b, 0], [b, zb], [a, 0], [b, zb], [a, za]]) corner(...at(s, z)); }
+  }
+  const plane = (t, k, face) => { for (let i = 0; i < t.length; i += 9) {
+    const [a, b, d] = [0, 3, 6].map(j => t.slice(i + j, i + j + 3)), p = b.map((q, j) => q - a[j]), w = d.map((q, j) => q - a[j]); let n = [p[1] * w[2] - p[2] * w[1], p[2] * w[0] - p[0] * w[2], p[0] * w[1] - p[1] * w[0]]; const l = Math.hypot(...n); if (l < 1e-6) continue; n = n.map(q => q / l * (n[2] < 0 ? -1 : 1));
+    const f = Math.hypot(n[0], n[1]) || 1; for (const q of [a, b, d]) corner(q, n, k, [(q[1] * n[0] - q[0] * n[1]) / f, q[2], 0, 0], face); } };
+  plane(h.t, r, h.r === "#77746f" ? 5 : 4); plane(h.s, c, h.f);
+  if (h.k.length) {                                 // a chimney, with two pots
+    const [x, y, z, a] = h.k, cs = Math.cos(a), sn = Math.sin(a), block = (u, w, L, W, lo, hi, k, face) => {
+      const q = [[-L, -W], [L, -W], [L, W], [-L, W]].map(([i, j]) => [x + cs * (u + i) - sn * (w + j), y + sn * (u + i) + cs * (w + j)]);
+      q.forEach((p, i) => { const e = q[(i + 1) % 4], d = Math.hypot(e[0] - p[0], e[1] - p[1]), n = [(e[1] - p[1]) / d, (p[0] - e[0]) / d, 0]; for (const [m, s, t] of [[p, 0, lo], [e, d, lo], [e, d, hi], [p, 0, lo], [e, d, hi], [p, 0, hi]]) corner([...m, t], n, k, [s, t, 0, 0], face); });
+      for (const i of [0, 1, 2, 0, 2, 3]) corner([...q[i], hi], [0, 0, 1], k, [0, 0, 0, 0], 5); };
+    block(0, 0, .25, .5, z - .9, z + 1, c, h.f); for (const w of [-.25, .25]) block(0, w, .1, .1, z + 1, z + 1.35, hex("#b5714f"), 1);
+  }
+}
+function showStreet(V, eye, fov) {
+  if (!street || !street.n) return;
+  gl.useProgram(pr3); gl.uniformMatrix4fv(U3.V, false, V); gl.uniform3fv(U3.eye, eye); gl.uniform1f(U3.dot1, 2 * Math.tan(fov / 2) / cv.height); gl.bindBuffer(gl.ARRAY_BUFFER, street.b);
+  gl.enableVertexAttribArray(3); gl.enableVertexAttribArray(4); [[3, 0], [3, 12], [3, 24], [4, 36], [2, 52]].forEach(([n, o], i) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, 60, o));
+  gl.drawArrays(gl.TRIANGLES, 0, street.n); gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4); gl.useProgram(pr); held = null;
+}
 function buildWalls() {                             // what can hide a signal, as high as it is taken to be
   const g = new Shape(); if (fence) gl.deleteBuffer(fence.b);
-  for (const [a, b, w] of segs) if (w.col && (houses.on || !HOUSE.test(w.name))) g.poly([[...a, 0], [...b, 0], [...b, w.high], [...a, w.high]], w.col);
+  for (const [a, b, w] of segs) if (w.col && !w.house && (houses.on || !HOUSE.test(w.name))) g.poly([[...a, 0], [...b, 0], [...b, w.high], [...a, w.high]], w.col);
+  if (street) gl.deleteBuffer(street.b);
+  const v = []; if (houses.on) for (const w of walls) if (w.own && w.high > 0) for (const o of w.own) if (o.house) stand(o.house, v);
+  street = {b: gl.createBuffer(), n: v.length / 15}; gl.bindBuffer(gl.ARRAY_BUFFER, street.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
   fence = load(g.v); held = null;
 }
 buildWalls();
@@ -516,7 +589,7 @@ function frame() {
   const folk = [...walkers(t)];
   { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], 0, q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
   gl.uniform1f(U.a, 1); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
-  draw(mesh.still); draw(fence);
+  draw(mesh.still); draw(fence); showStreet(V, eye, fov);
   for (const [c, v] of seen) {
     const mine = c === st.me && st.view === "driver";
     if (mine) { if (c.kind === "car") { const [x, y, a] = v.b[0][1]; draw(mesh.bonnet, x, y, 0, a, 0, 1, c.paint); } continue; }
@@ -576,7 +649,7 @@ function panel() {
 <label><span>85th percentile speed</span><select id="cmph">${NEED.map(n => `<option value="${n[0]}"${n[0] === set.mph ? " selected" : ""}>${n[0]} mph</option>`).join("")}</select></label>
 <label><span>Driver of</span><select id="ckind">${Object.keys(RISE).map(k => `<option value="${k}"${k === set.kind ? " selected" : ""}>${KINDNAME[k]}</option>`).join("")}</select></label>
 <label><span>Their eye is this high (m)</span><input id="ceye" type="number" min="0.8" max="3" step="0.05" value="${RISE[set.kind][2]}"></label>`;
-  h += `<h2>What can block the view</h2>` + (walls.length ? walls.map((w, i) => `<label><span>${esc(w.name)}, height (m)</span><input type="number" min="0" max="60" step="0.1" value="${w.high}" data-wall="${i}"></label>`).join("") + `<small>These heights are guesses: put in the real ones, or 0 to leave a layer out.${houses.any && !houses.on ? " Buildings are not being shown, but still count here." : ""}</small>` : `<small>Nothing is drawn on a layer named for a building, wall, hedge, fence or hoarding, so only traffic${boards.length ? " and signs" : ""} can hide a signal here.</small>`);
+  h += `<h2>What can block the view</h2>` + (walls.length ? walls.map((w, i) => w.own ? `<label><span>${esc(w.name)}, ${w.own.length} with their own heights</span><input type="checkbox" data-wall="${i}"${w.high ? " checked" : ""}></label>` : `<label><span>${esc(w.name)}, height (m)</span><input type="number" min="0" max="60" step="0.1" value="${w.high}" data-wall="${i}"></label>`).join("") + `<small>Heights in boxes are guesses: put in the real ones, or 0 to leave a layer out.${houses.any && !houses.on ? " Buildings are not being shown, but still count here." : ""}</small>` : `<small>Nothing is drawn on a layer named for a building, wall, hedge, fence or hoarding, so only traffic${boards.length ? " and signs" : ""} can hide a signal here.</small>`);
   if (st.me) h += `<div id="live"><h2>On this drive</h2>` + (line && line.rows.length ? line.rows.map(q => { const n = k => q.got.filter(s => s === k).length * line.step, w = n("traffic"), z = n("wall"); return `<div>${esc(q.name)}, phase ${esc(q.h.ph)}: ${w || z ? [w && `hidden by traffic for ${Math.max(1, Math.round(w))} s`, z && `by something fixed for ${Math.max(1, Math.round(z))} s`].filter(Boolean).join(", ") : "never hidden"}</div>`; }).join("") : "<small>There are no signals on this movement.</small>") +
     `<small class="key">Along the time bar: <i style="background:#3cdc64"></i> seen <i style="background:#ff9f2e"></i> hidden by traffic <i style="background:#ff4f3d"></i> hidden by something fixed <i style="background:#7d8792"></i> off to the side</small></div>`;
   let arm = null; if (!D.ways.length) h += "<p>No lane in this model has signals.</p>";
@@ -589,7 +662,7 @@ function panel() {
   $("cshut").onclick = () => checks(false); $("cprint").onclick = () => print();
   $("cmph").onchange = e => { set.mph = +e.target.value; panel(); }; $("ckind").onchange = e => { set.kind = e.target.value; panel(); };
   $("ceye").onchange = e => { const v = parseFloat(e.target.value); if (v > 0) RISE[set.kind][2] = clamp(v, .8, 3); again(); };
-  for (const q of p.querySelectorAll("[data-wall]")) q.onchange = e => { const v = parseFloat(e.target.value); walls[+q.dataset.wall].high = v > 0 ? Math.min(v, 60) : 0; raise(); buildWalls(); again(); };
+  for (const q of p.querySelectorAll("[data-wall]")) q.onchange = e => { const v = e.target.type === "checkbox" ? +e.target.checked : parseFloat(e.target.value); walls[+q.dataset.wall].high = v > 0 ? Math.min(v, 60) : 0; raise(); buildWalls(); again(); };
   for (const q of p.querySelectorAll("[data-way]")) q.onclick = () => showAt(+q.dataset.way, +q.dataset.back);
 }
 function again() { if (st.me) { along(); strip(); } panel(); }
@@ -789,7 +862,7 @@ $("plan").onclick = e => { const hit = q => q.box && Math.abs(e.offsetX - q.box[
 addEventListener("resize", () => { if (!$("pick").hidden) plan(); else if (st.checks && line) strip(); });
 $("name").textContent = D.title || "Drive";
 $("ctl").textContent = D.control[0]; $("ctl").style.color = D.control[1];
-$("note").textContent = `An illustration, not proof of what can be seen: the ground is level, heights are the usual ones, and traffic arrives at random.${D.assumed.length ? " No signals are drawn at " + D.assumed.join(", ") + ", so theirs are where they usually go." : ""}${D.signs && D.signs.some(s => s.kind === "blank") ? " Grey plates are signs the drawing does not say more about." : ""} Vehicles: 3dcity.live, vinish.dev (CC BY 4.0, changed).`;
+$("note").textContent = `An illustration, not proof of what can be seen: the ground is level, heights are the usual ones, and traffic arrives at random.${D.assumed.length ? " No signals are drawn at " + D.assumed.join(", ") + ", so theirs are where they usually go." : ""}${D.signs && D.signs.some(s => s.kind === "blank") ? " Grey plates are signs the drawing does not say more about." : ""} Vehicles: 3dcity.live, vinish.dev (CC BY 4.0, changed).${D.credit ? " " + D.credit : ""}`;
 speed(1); view("driver"); list(); plan(); requestAnimationFrame(tick);
 window.DRIVE = {st, ride, view, play, frame, mine, cars, light, list, plan, checks, check, showAt, walls, sees, set, saving, pageNow, FILM, houses, build, savePicture, walkers, person};
 </script></body></html>

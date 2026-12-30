@@ -478,6 +478,29 @@ line of sight, a 20 mph road, an uphill gradient and turning movements; the max 
 shuttle; the min green; and the pedestrian invitation, blackout and clearance times from the
 crossing length P (TSM or TfL). Draw the table places the results as a note (`MSTimingsText`).
 
+## Base map
+
+For a new drawing with no base to work on. **Base Map** on the Miscellaneous tab draws the streets around
+a place. Type a postcode, a grid reference or a latitude and longitude and press Find, choose the size
+(200 m to 800 m across), tick what you want and press Add to drawing. Click the map to move the middle.
+
+- **Kerbs and footways are estimated**, from the middle line of each road and its width, or the usual width
+  where the map does not say. They are not for setting out or measuring lanes. Real kerb lines
+  need a survey or Ordnance Survey MasterMap, which has to be licensed.
+- Buildings, walls, hedges, trees, street furniture, car parks, green areas, water and railways are
+  drawn where the map has them. It does not have everything.
+- True place draws at the National Grid position; At 0,0 puts the middle at 0,0. A drawing that is not
+  in metres or millimetres is asked about first.
+- Each kind has its own `MS_Base_` layer. Buildings go on `MS_Buildings`, as from the Traffic Model's
+  Buildings button, so the 3D drive shows them. The 3D drive also uses the kerbs and walls.
+- One undo takes it all out. The same area twice adds nothing; areas that overlap draw everything but
+  the buildings twice where they do.
+
+The map is © OpenStreetMap contributors (ODbL) and the building heights are © Environment Agency (Open
+Government Licence). The text on `MS_Base_Note` says so and has to stay with the drawing.
+
+`BaseMap.py` works it all out; `Tools/test_basemap.py` tests it without the internet.
+
 ## Tables and schedules
 
 The Tables and Schedules tab has the key (below), the equipment schedule, the intergreen matrix and:

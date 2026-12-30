@@ -2730,6 +2730,13 @@
   "rows": [
    [
     {
+     "text": "Base Map",
+     "cmd": "^C^C_MSBaseMap",
+     "help": "Start a new drawing: find a place, then bring in its kerbs, footways, buildings, road names and more from the open map",
+     "icon": "MSBASEMAP.png",
+     "size": "LargeWithoutText"
+    },
+    {
      "text": "North Point",
      "cmd": "^C^C_Mnorth",
      "help": "North point for the drawing",

@@ -184,6 +184,7 @@ class Signals:
         old, new = getattr(self, name), tk.Frame(self.boxes[name], bg=self.boxes[name]["bg"])
         setattr(self, name, new)
         build()
+        new.about = self.jid
         replace(old, new, fill="both", expand=True)
         self.keys[name] = key
         return True

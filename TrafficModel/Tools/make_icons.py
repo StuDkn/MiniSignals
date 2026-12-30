@@ -124,6 +124,14 @@ def _(p):
     for y in (13, 23, 33): p.line([(17, y), (29, y)], "#9aa0a8", 2.2)
     for y, c in ((13, G), (23, G), (33, R)): p.dot(11.5, y, 2.6, c)
     p.dot(35, 32, 10, G, D); p.line([(30, 32), (34, 36.5), (40.5, 27.5)], W, 3)
+@icon("buildings")
+def _(p):
+    p.poly([(4, 21), (13, 11), (22, 21)], R, D); p.rect(5, 21, 21, 44, "#c08a5a", D); p.rect(24, 5, 41, 44, "#9aa3af", D)
+    for x in (27, 34):
+        for y in (9, 17, 25, 33): p.rect(x, y, x + 4, y + 5, LIT)
+    p.rect(8, 25, 12, 30, LIT); p.rect(14, 25, 18, 30, LIT); p.rect(11, 35, 15, 44, D); p.line([(2, 45), (46, 45)], G, 2.4)
+@icon("find")
+def _(p): p.dot(20, 19, 14, D); p.dot(20, 19, 11, "#bfe0ff"); p.line([(30, 30), (42, 42)], W, 5.5); p.poly([(13, 20), (20, 13), (27, 20)], R); p.rect(15, 20, 25, 26, "#c08a5a")
 @icon("fit")
 def _(p):
     p.rect(15, 15, 33, 33, ROAD); p.rect(22, 15, 26, 33, W)
@@ -372,6 +380,12 @@ def _(p):
     for y in (34, 27): p.poly([(24, y - 10), (45, y), (24, y + 10), (3, y)], "#5d6673", D)
     p.poly([(24, 9), (45, 19), (24, 29), (3, 19)], ROAD, D); p.dash([(10, 19), (39, 19)], W, 2, 4, 5)
     p.poly(p.curve((21, 12), (33, -2), (46, 12)) + p.curve((46, 12), (33, 26), (21, 12)), W, D); p.dot(33.5, 12, 5, B, D); p.dot(33.5, 12, 2, D)
+@icon(os.path.join("..", "..", "Icons", "MSBASEMAP"))          # the ribbon's: a street brought in for a new drawing
+def _(p):
+    p.rect(1, 1, 47, 47, "#eef1f4", D); p.rect(1, 27, 47, 41, ROAD); p.rect(20, 1, 30, 27, ROAD)
+    for q in ([(1, 27), (15, 27), (20, 22), (20, 1)], [(47, 27), (35, 27), (30, 22), (30, 1)], [(1, 41), (47, 41)]): p.line(q, D, 2)
+    p.dash([(3, 34), (45, 34)], W, 1.8, 4, 4)
+    p.poly([(3, 12), (10, 5), (17, 12)], R, D); p.rect(4, 12, 16, 22, "#c08a5a", D); p.rect(34, 6, 44, 22, "#c08a5a", D); p.plus(39, 38)
 @icon(os.path.join("..", "..", "Icons", "MSSTAGEMODEL"))       # the ribbon's: a stage box filled in from the model
 def _(p):
     p.rect(0, 0, 48, 48, W); p.rect(1, 1, 47, 47, "#6b7075"); p.line([(6, 6), (42, 6), (42, 42), (6, 42), (6, 6)], W, 1.6)

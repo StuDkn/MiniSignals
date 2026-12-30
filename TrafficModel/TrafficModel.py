@@ -18,6 +18,7 @@ import traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Shared"))
 import cad
 import filebox
+import keys
 import model as M
 import report
 import signals
@@ -66,7 +67,7 @@ class Tile(tk.Canvas):
                          cursor="hand2", takefocus=1)
         self.icon, self.name, self.cmd, self.paint, self.w_, self.h_, self.on = icon, name, cmd, paint, w, h, on
         self.shown = None
-        self.bind("<Button-1>", lambda e: self.configure(bg=ON))
+        self.bind("<Button-1>", lambda e: (self.configure(bg=ON), self.save_typed()))
         self.bind("<ButtonRelease-1>", lambda e: self.configure(bg=self.back(True)))
         self.bind("<Enter>", lambda e: self.configure(bg=self.back(True)))
         self.bind("<Leave>", lambda e: self.configure(bg=self.back()))
@@ -76,6 +77,12 @@ class Tile(tk.Canvas):
         if tip:
             Tip(self, tip)
         self.show()
+
+    def save_typed(self):
+        """What is in a box is saved when a button is pressed, as if Enter had been. Its own - and + add to it instead."""
+        e = self.focus_get()
+        if getattr(e, "unsaved", None) and e.master is not self.master and e.unsaved():
+            e.put()
 
     def back(self, hover=False): return ON if self.on else HOVER if hover else TILE
 
@@ -133,8 +140,8 @@ def paint_shapes(c, shapes, win, pick=None):
 
 
 def bare(items):
-    """A copy of the model's items without the animation's settings, which change no results."""
-    return copy.deepcopy({k: {a: b for a, b in i.items() if a != "anim"} for k, i in items.items()})
+    """A copy of the model's items without the animation's settings and its place on the map, which change no results."""
+    return copy.deepcopy({k: {a: b for a, b in i.items() if a not in ("anim", "geo")} for k, i in items.items()})
 
 
 def show_file(path):
@@ -147,8 +154,10 @@ def show_file(path):
 
 
 def replace(old, new, **pack):
-    """Put a newly built frame where the old one was, with the keyboard still in the same place."""
+    """Put a newly built frame where the old one was, with the keyboard still in the same place
+    and anything half typed there kept, if both are about the same thing."""
     way, f = [], old.focus_get() if old else None
+    was = f
     while f is not None and f is not old:
         way.append(f.master.winfo_children().index(f) if f.master else 0)
         f = f.master
@@ -164,6 +173,11 @@ def replace(old, new, **pack):
                 break
         if w is not None:
             w.focus_set()
+            if getattr(old, "about", 0) == getattr(new, "about", 1) and getattr(was, "unsaved", None) and was.unsaved() and getattr(w, "what", None) == was.what:
+                at = was.index("insert")
+                w.delete(0, "end")
+                w.insert(0, was.get())
+                w.icursor(at)
     if old:
         old.destroy()
 
@@ -194,9 +208,10 @@ class App:
               ("signals", "Signals", "Stages, intergreens, timings and results of a junction, in their own window"),
               ("results", "Results", "Draw the queues on the lanes at their real length, with each lane's degree of saturation. Press again to clear them."),
               ("animate", "Animate", "Watch traffic drive through the junction, at your flows and timings, and save it as a video"),
-              ("control", "Control", "Detectors, and signals that respond to them, compared with fixed times on the same traffic"), None,
+              ("control", "Control", "Detectors, and signals that respond to them, compared with fixed times on the same traffic"),
+              ("buildings", "Buildings", "Bring in the real buildings round the junction, with their heights, for the 3D drive. Press it again to go back to the checklist."), None,
               ("fit", "Fit View", "Show the whole model in CADCraft"),
-              ("check", "Check", "Look for missing connectors, phases, zones and flows"),
+              ("check", "Check", "Look for missing connectors, phases, zones and flows. Press it again to go back to the checklist."),
               ("report", "Report", "A PDF to print: the plan to scale, stages, timings and results of every period")]]
 
     def __init__(self, root, link):
@@ -208,16 +223,20 @@ class App:
         self.jobs, self.posts = queue.Queue(), queue.Queue()
         self.pick = None                          # (tool, what to do with the points) while picking
         self.pick_mode, self.prompt = None, ""
-        self.tool, self.online, self.checks, self.signals, self.flows, self.anim, self.control = None, None, None, None, None, None, None
+        self.tool, self.online, self.signals, self.flows, self.anim, self.control = None, None, None, None, None, None
+        self.checking = False                     # the model check is in the panel, in place of the checklist
+        self.siting, self.site = False, None      # the Buildings page is there instead
+        self.check_at = 0.0                       # how far down it is scrolled
         self.count, self.width, self.way, self.flare, self.route = 2, 3.25, "in", 30.0, "auto"
         self.rows, self.reported = [], None                      # the model as it was when its report was last saved
         self.waiting, self.built, self.choices = set(), None, None    # numbers being stepped; what the panel and choices show
         root.title("Traffic Model")
         root.configure(bg=BG)
-        root.minsize(664, 640)
-        root.geometry("664x%d" % min(970, root.winfo_screenheight() - 90))
+        root.minsize(694, 640)
+        root.geometry("694x%d" % min(970, root.winfo_screenheight() - 90))
         root.attributes("-topmost", True)
         root.iconphoto(True, Tile.picture("app"))
+        keys.number_pad(root)
         self.build()
         threading.Thread(target=self.work, daemon=True).start()
         self.pump()
@@ -252,7 +271,7 @@ class App:
         self.nextbar = tk.Canvas(self.root, bg=BAR, height=30, highlightthickness=0, cursor="hand2")
         self.nextbar.bind("<Button-1>", lambda e: self.choose(None))
         self.nextbar.bind("<Configure>", lambda e: self.next_picture())
-        Tip(self.nextbar, "Show the whole checklist")
+        Tip(self.nextbar, "Go back to the list")
         self.panel.pack(fill="both", expand=True, padx=8, pady=6)
         self.options()
         self.show()
@@ -367,9 +386,13 @@ class App:
         def put(d=0.0):
             """Clicks close together add up and are sent as one change."""
             try:
-                v = min(max(float(var.get()) + d, lo), hi)
+                v = float(var.get().replace(",", "").replace(" ", "")) + d
+                if v != v:
+                    raise ValueError
             except ValueError:
+                self.message("%s: \"%s\" is not a number, so it stays at %s." % (title.split(",")[0], var.get(), fmt % st["v"]), True)
                 return var.set(fmt % st["v"])
+            v = min(max(v, lo), hi)
             var.set(fmt % v)
             st["to"] = v
             if st["job"]:
@@ -394,6 +417,7 @@ class App:
         e = tk.Entry(g, textvariable=var, width=6, bg="#15181d", fg=FG, insertbackground=FG, relief="flat",
                      justify="center", font=(FONT, 11))
         e.pack(side="left", ipady=4)
+        e.unsaved, e.put, e.what = lambda: st["to"] is None and var.get() != fmt % st["v"], put, title.split(",")[0]
         e.bind("<Return>", lambda _: put())
         e.bind("<FocusOut>", lambda _: put())
         Tile(g, None, "", "", lambda: put(step), sign(1), 22, 26).pack(side="left")
@@ -415,9 +439,12 @@ class App:
         e = tk.Entry(f, width=width, bg="#15181d", fg=FG, insertbackground=FG, relief="flat", font=(FONT, 10))
         e.insert(0, value)
         e.pack(ipady=4)
+        sent = [value]
         def put(_=None):
-            if e.get() != value:
+            if e.get() != sent[0]:
+                sent[0] = e.get()
                 done(e.get())
+        e.unsaved, e.put, e.what = lambda: e.get() != sent[0], put, title
         e.bind("<Return>", put)
         e.bind("<FocusOut>", put)
         return f
@@ -425,7 +452,7 @@ class App:
     # -- the panel for the selected item ---------------------------------------
     def show(self):
         v, s = self.view, self.selection
-        if self.built == (s, v.items):
+        if self.built == (s, self.checking, self.siting, v.items):
             return
         self.rows = steps.steps(v, self.reported == bare(v.items) and bool(v.items))
         old, self.panel = self.panel, tk.Frame(self.root, bg=BG)
@@ -437,10 +464,19 @@ class App:
             self.lane_panel(s, *r)
         elif i:
             getattr(self, i["k"] + "_panel")(i)
+        elif self.checking:
+            self.check_list()
+        elif self.siting:
+            self.site.build()
         else:
             self.checklist()
+        self.panel.about = s
+        listing = (self.checking or self.siting) and not self.selection
+        self.canvas.configure(height=110 if listing and (self.siting or self.root.winfo_height() < 800) else 240)     # room for the list in a short window
         replace(old, self.panel, fill="both", expand=True, padx=8, pady=6)
-        self.built = s, v.items
+        self.built = s, self.checking, self.siting, v.items
+        for n in ("check", "buildings"):
+            self.tiles[n].show(on=self.lit(n))
         self.place_next()
         self.picture()
 
@@ -551,6 +587,12 @@ class App:
         """The checklist in one line, while the panel is about one item."""
         c = self.nextbar
         c.delete("all")
+        if self.checking or self.siting:
+            n = len(self.view.check())
+            c.create_line(22, 9, 15, 15, 22, 21, fill=FG, width=2)
+            c.create_text(34, 15, anchor="w", fill=FG, font=(FONT, 9), text="Back to the buildings" if self.siting else
+                          "Back to the model check: %s" % ("%d to look at" % n if n else "nothing to put right"))
+            return
         now = steps.following(self.rows)
         for i, r in enumerate(self.rows):
             self.mark(c, 18 + i * 23, 15, r[2], i + 1, now and r[0] == now[0])
@@ -562,7 +604,7 @@ class App:
         f.pack(fill="x", pady=(0, 4))
         tk.Label(f, text=s, bg=BG, fg=FG, font=(FONT, 10, "bold" if close else "normal"), wraplength=560, justify="left").pack(side="left")
         if close:
-            Tile(f, None, "", "Show the whole model", lambda: self.choose(None),
+            Tile(f, None, "", "Back to the model check" if self.checking else "Back to the buildings" if self.siting else "Show the whole model", lambda: self.choose(None),
                  lambda c, w, h: (c.create_line(7, 7, w - 7, h - 7, fill=FG, width=2), c.create_line(7, h - 7, w - 7, 7, fill=FG, width=2)),
                  20, 20).pack(side="right")
         return f
@@ -820,6 +862,9 @@ class App:
             self.choose(self.view.hit(self.unproject(e.x, e.y)))
 
     def choose(self, iid):
+        e = self.root.focus_get() if iid != self.selection else None
+        if e and str(e).startswith(str(self.panel)) and getattr(e, "unsaved", None) and e.unsaved():
+            e.put()                               # typed, but Enter not pressed yet
         self.selection = iid
         self.show()
 
@@ -833,6 +878,8 @@ class App:
             return self.job(self.fit, "")
         if k == "check":
             return self.check()
+        if k == "buildings":
+            return self.buildings()
         if k == "signals":
             return self.open_signals()
         if k == "flows":
@@ -885,12 +932,13 @@ class App:
 
     def lit(self, n):
         """Tiles that stay lit: what is shown, not the tool in use."""
-        return n == signals.period(self.view) if n in PERIODS else n == "results" and self.showing() or n == "only" and bool(self.hidden(self.view))
+        return n == signals.period(self.view) if n in PERIODS else n == "results" and self.showing() or n == "check" and self.checking or n == "buildings" and self.siting or n == "only" and bool(self.hidden(self.view))
 
     def showing(self): return any(j.get("sig", {}).get("show") for j in self.view.kind("junc"))
 
     def stop(self):
         self.pick = self.pick_mode = None
+        self.site and self.site.dropped()
         self.light(None)
         self.message("")
         self.job(self.cad.stop_pick, "")
@@ -948,6 +996,7 @@ class App:
         self.pick = self.pick_mode = None
         if not pts:
             self.light(None)
+            self.site and self.site.dropped()
             return self.message("")
         done and done(pts)
         if self.pick is None and self.pick_mode is None:
@@ -1051,24 +1100,56 @@ class App:
                  lambda p: done(M.dist(p[0], p[1]) / self.view.S) if len(p) == 2 else self.message("Click two points.", True))
 
     def check(self):
-        if self.checks and self.checks.winfo_exists():
-            self.checks.destroy()
-        t = self.checks = tk.Toplevel(self.root, bg=BG)
-        t.title("Model check")
-        t.attributes("-topmost", True)
+        """The Check button: the model check in the panel, or back to the checklist if it is showing."""
+        self.checking, self.siting = not self.checking or bool(self.selection), False
+        self.choose(None)
+
+    def buildings(self):
+        """The Buildings button: its page in the panel, or back to the checklist."""
+        if not self.site:
+            import site_panel
+            self.site = site_panel.Site(self)
+        self.siting, self.checking = not self.siting or bool(self.selection), False
+        self.choose(None)
+
+    def check_list(self):
+        """What the check found, worst first. It follows the drawing, so a line goes when it is put right."""
         rows = self.view.check()
-        tk.Label(t, text="Click a line to see it on the drawing" if rows else "Nothing to put right", bg=BG, fg=DIM, font=(FONT, 9)).pack(anchor="w", padx=10, pady=6)
-        for lvl, iid, s in rows[:24]:
-            c = tk.Canvas(t, width=560, height=26, bg=TILE, highlightthickness=0, cursor="hand2")
-            c.create_oval(9, 7, 21, 19, fill=("#4696f0", "#ffaa00", "#e5503c")[lvl], outline="")
-            c.create_text(30, 13, text=s, fill=FG, font=(FONT, 9), anchor="w")
-            c.pack(padx=8, pady=1, fill="x")
-            if len(s) > 80:
-                Tip(c, s)
-            c.bind("<Button-1>", lambda e, i=iid: i and self.goto(i))
-        if len(rows) > 24:
-            tk.Label(t, text="and %d more" % (len(rows) - 24), bg=BG, fg=DIM, font=(FONT, 9)).pack(anchor="w", padx=10)
-        tk.Frame(t, bg=BG, height=8).pack()
+        self.title("Model check: %d to look at. Click a line to see it on the drawing." % len(rows) if rows else "Model check: nothing to put right.")
+        f = tk.Frame(self.panel, bg=BG)
+        f.pack(fill="both", expand=True)
+        c = tk.Canvas(f, bg=BG, highlightthickness=0, height=60)
+        bar = tk.Scrollbar(f, command=c.yview)
+        c.configure(yscrollcommand=bar.set)
+        c.pack(side="left", fill="both", expand=True)
+        def draw(_=None):
+            c.delete("all")
+            W, y = c.winfo_width(), 0
+            for n, (lvl, iid, words) in enumerate(rows):
+                t = c.create_text(30, y + 6, text=words, fill=FG, font=(FONT, 9), anchor="nw", width=W - 42, tags="row%d" % n)
+                h = c.bbox(t)[3] - y + 6
+                c.tag_lower(c.create_rectangle(0, y, W - 3, y + h, fill=TILE, outline="", tags=("row%d" % n, "back%d" % n)), t)
+                c.create_oval(9, y + h / 2 - 6, 21, y + h / 2 + 6, fill=("#4696f0", "#ffaa00", "#e5503c")[lvl], outline="", tags="row%d" % n)
+                if iid:
+                    c.tag_bind("row%d" % n, "<Enter>", lambda e, n=n: (c.itemconfigure("back%d" % n, fill=HOVER), c.configure(cursor="hand2")))
+                    c.tag_bind("row%d" % n, "<Leave>", lambda e, n=n: (c.itemconfigure("back%d" % n, fill=TILE), c.configure(cursor="")))
+                    c.tag_bind("row%d" % n, "<ButtonRelease-1>", lambda e, i=iid: self.goto(i))
+                y += h + 2
+            c.configure(scrollregion=(0, 0, W, y))
+            more = y > c.winfo_height()
+            if more != bool(bar.winfo_manager()):
+                bar.pack(side="right", fill="y", before=c) if more else bar.pack_forget()
+            c.yview_moveto(self.check_at if more else 0)
+        def wheel(d):
+            if bar.winfo_manager():
+                c.yview_scroll(d, "units")
+                self.check_at = c.yview()[0]
+        c.configure(yscrollincrement=28)
+        bar.configure(command=lambda *a: (c.yview(*a), setattr(self, "check_at", c.yview()[0])))
+        c.bind("<Configure>", draw)
+        c.bind("<Button-4>", lambda e: wheel(-1))
+        c.bind("<Button-5>", lambda e: wheel(1))
+        c.bind("<MouseWheel>", lambda e: wheel(-1 if e.delta > 0 else 1))
 
     def report(self, parent=None):
         if not self.view.kind("arm"):
@@ -1221,7 +1302,6 @@ class App:
         self.post(self.fresh, view, len(self.moved), st2["title"])
 
     def fresh(self, view, moved, title):
-        old = (self.view.items, self.selection)
         self.view = view
         self.tiles["refresh"].show(icon="refresh_on" if moved else "refresh")
         for n in ("results", "only", *PERIODS):
@@ -1235,7 +1315,7 @@ class App:
             self.anim.fresh()
         if self.control and self.control.alive():
             self.control.fresh()
-        if self.waiting or self.root.focus_get() and isinstance(self.root.focus_get(), tk.Entry) and old[0] == view.items:
+        if self.waiting:
             return                                # a number is being changed: its own edit will bring this round again
         self.show()
 

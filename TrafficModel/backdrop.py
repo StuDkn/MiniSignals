@@ -287,9 +287,9 @@ def blocks(cad, first):
     return out
 
 
-def read(cad, layers, box, S, inserts=True, dashed=True):
+def read(cad, layers, box, S, inserts=True, dashed=True, skip=()):
     """What is on these layers in the box (drawing units): (shapes, whether there was too much to read). inserts: look in blocks too.
-    dashed: leave the gaps in broken lines."""
+    dashed: leave the gaps in broken lines. skip: handles to pass over."""
     want = {l.lower() for l in layers}
     info = cad.tool("inspect_drawing", entities=False, layers=True)
     about = {l["name"].lower(): (colour(l["color"]), l.get("linetype") or "Continuous") for l in info["layers"]}
@@ -298,7 +298,7 @@ def read(cad, layers, box, S, inserts=True, dashed=True):
         at = 0
         while len(found) < MOST:
             r = cad.tool("query_entities", window=window, offset=at, limit=500, **a)
-            found += [e for e in r["entities"] if "type" in a or e["geometry"].get("type") != "insert"]
+            found += [e for e in r["entities"] if e["handle"] not in skip and ("type" in a or e["geometry"].get("type") != "insert")]
             at += r["returned"]
             if at >= r["count"] or not r["returned"]:
                 break

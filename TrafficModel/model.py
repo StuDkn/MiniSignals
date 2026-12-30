@@ -596,7 +596,7 @@ class Model:
                     near = [a["lanes"][i + d] for d in (-1, 1) if 0 <= i + d < len(a["lanes"])
                             and a["lanes"][i + d]["short"] and a["lanes"][i + d]["feed"] == -d]
                     if len(near) > 1:
-                        say(1, ref, n + " feeds a short lane on both sides: LinSig allows one, so simplify one of them")
+                        say(1, ref, n + " feeds a short lane on both sides: Mini Signals allows one, so simplify one of them")
                 elif l["short"] > length(a["pts"]) / self.S:
                     say(1, ref, n + " is a short lane longer than its arm")
             if not any(a["id"] in (z["in"], z["out"]) for z in self.kind("zone")):

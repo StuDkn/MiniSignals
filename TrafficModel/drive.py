@@ -21,6 +21,7 @@ import time
 import webbrowser
 
 import backdrop
+import buildings
 import signs
 import model as M
 import scene as V
@@ -38,6 +39,7 @@ RED, BUFF = "#b0463c", "#d0b98a"     # tactile slabs
 HIGH = {"post": 3.0, "high": 5.2, "arm": 6.1, "ped": 2.85, "near": 1.45, "cycle": 1.7, "push": 1.1}     # metres up to the middle of the lamps, and to the button of a push button unit. ped: its green is level with a vehicle's
 URBAN = re.compile(r"(Mpole|Mcont)-Urban 64", re.I)
 PHASE_REACH = 5.0                  # metres from a head to its phase letter, as in Mini Signals
+FAR = 250.0                        # metres further out that buildings with heights are shown, as a skyline
 CELL, SPREAD = 0.25, 5.0           # metres: the grid that finds the road between kerbs, and how far it looks from a lane
 
 HEADS = r'''(progn (setq drv-o "") (foreach b (ms-inv-all) (setq drv-k (ms-ph-kind (car b)))
@@ -63,7 +65,12 @@ def read(cad, chosen, box, S):
     for n in names:
         kind = next((k for k in BLOCKS if k[0] in n.upper()), None)
         if kind and not NOT_BLOCKS.search(n) and n not in kerbs:
-            got = [s[1] for s in backdrop.read(cad, [n], box, S, False, False)[0] if s[0] in ("line", "fill")]
+            tall = buildings.drawn(cad, n)                       # those with a Thickness are as high as it says
+            got = [s[1] for s in backdrop.read(cad, [n], box, S, False, False, {t[0] for t in tall})[0] if s[0] in ("line", "fill")]
+            tall = [t for t in tall if len(t[2]) > 1 and any(box[0] - FAR * S < p[0] < box[2] + FAR * S and box[1] - FAR * S < p[1] < box[3] + FAR * S for p in t[2])]
+            if tall:
+                out["walls"].append((n, 1.0, kind[2], [t[2] for t in tall], [t[1] / S for t in tall], [t[3:] for t in tall]))
+                out["credit"] = out.get("credit") or any(t[3] for t in tall)
             if got:
                 out["walls"].append((n, kind[1], kind[2], got))
     lsp = os.path.join(os.path.dirname(HERE), "CADCraft", "MiniSignals.lsp")
@@ -603,6 +610,8 @@ def scene(net, js, g, drawn, title=""):
     num = {t: i for i, t in enumerate(trips)}
     r2 = lambda p: [round(p[0], 3), round(p[1], 3)]
     J = list(g["J"])
+    walls = [walled(at, *w) for w in drawn.get("walls", ())]
+    buildings.neighbours([h for w in walls if len(w) > 5 for h in w[5] if h], [at(M.at(a["pts"], d * S)[0]) for a in m.kind("arm") for d in range(0, int(M.length(a["pts"]) / S) + 1, 4)])
     return {
         "title": title, "control": V.control_words(g), "T": g["T"], "dt": g["dt"], "kinds": {k: v[:2] for k, v in sim.KINDS.items()}, "paint": V.PAINT, "trailer": V.TRAILER,
         "ground": G.pack(), "grass": GRASS, "size": round(max(x1 - x0, y1 - y0) / S),
@@ -616,10 +625,26 @@ def scene(net, js, g, drawn, title=""):
         "urban": [[r2(at(p)), round(a, 3), int(c)] for p, a, c in blocks], "cables": [[k, r2(at(a)), r2(at(b)), int(end)] for k, a, b, end in cables],
         "pushes": [[r2(at(p)), round(a, 3), HIGH["push"], int(own)] for p, a, own in pushes],
         "faces": faces, "signs": [{**s, "p": r2(at(s["p"])), "a": round(s["a"], 4)} for s in stood],
-        "ways": ways, "walls": [[n, high, colour, [[r2(at(p)) for p in q] for q in qs]] for n, high, colour, qs in drawn.get("walls", ())],
-        "walks": {w: [r2(at(p)) for p in a["pts"]] for w, a in g["walks"].items()}, "people": g["people"], "walk": sim.WALK, "aside": sim.ASIDE,
+        "ways": ways, "walls": walls, "credit": buildings.CREDIT if drawn.get("credit") else "",
+        "walks_": 0, "walks": {w: [r2(at(p)) for p in a["pts"]] for w, a in g["walks"].items()}, "people": g["people"], "walk": sim.WALK, "aside": sim.ASIDE,
         "assumed": ["J%d" % m.get(j)["no"] for j in assumed], "date": time.strftime("%d/%m/%Y"),
         "lined": lined, "kerbed": bool(kerbs)}
+
+
+def walled(at, name, high, colour, lines, tall=None, about=None):
+    """[layer, height, colour, outlines], and for those that have heights of their own, the heights, and for buildings how to draw them."""
+    r2 = lambda p: [round(p[0], 2), round(p[1], 2)]
+    out = [name, high, colour, [[r2(at(p)) for p in q] for q in lines]]
+    if tall:
+        def own(i, q):
+            if len(q) < 4 or q[0] != q[-1] or "BUILD" not in name.upper():
+                return None
+            _id, words, c = about[i] if about else ("", [], "")
+            c = c and c != "256" and backdrop.colour("%d,%d,%d" % (int(c[1:]) >> 16 & 255, int(c[1:]) >> 8 & 255, int(c[1:]) & 255) if c[0] == "#" else c)
+            ring = [at(p) for p in lines[i][:-1]]
+            return buildings.stand(ring, tall[i], words, _id or "%.0f %.0f" % ring[0], ears, c or None)
+        out += [[round(h, 2) for h in tall], [own(i, q) for i, q in enumerate(out[3])]]
+    return out
 
 
 def on_road(p, tris, by):

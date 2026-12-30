@@ -166,10 +166,11 @@ class Flows:
         if not e.winfo_exists() or var.get() == getattr(e, "old", ""):
             return
         try:
-            v = float(var.get() or 0)
+            v = float(var.get().replace(",", "").replace(" ", "") or 0)
             if not 0 <= v < 1e5:
                 raise ValueError
         except ValueError:
+            self.app.message("\"%s\" is not a flow, so it was not used." % var.get(), True)
             return var.set(e.old)
         e.old = var.get()
         name = self.name

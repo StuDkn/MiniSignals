@@ -41,7 +41,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import Quantities as QT                          # quantities, rates and costs
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "Shared"))
+import keys                                     # Enter on the number pad
 import filebox                                  # the window for opening and saving files
+import Finder
+sys.path.append(os.path.join(os.path.dirname(HERE), "TrafficModel"))
+import buildings as B_                           # the National Grid and the open map, shared with the Traffic Model
+import cad
+import BaseMap as BM                            # a base for a new drawing
 import SignBuilder as SB                        # the directional sign layouts (Sign Builder)
 ROOT = os.path.dirname(HERE) + os.sep           # the Mini_Signals folder
 LSP = os.path.join(HERE, "MiniSignals.lsp")
@@ -201,6 +207,13 @@ GENERAL_BUTTONS = [
      "help": "Rotate any placed block about its insertion point with the mouse, "
              "as when it is inserted (north follows the cursor)"},
 ]
+
+# in the \u2630 menu, and found by the find box
+MENU_BUTTONS = [
+    {"text": "Settings", "cmd": "MiniSigSettings", "icon": "MINISIGSETTINGS.png", "help": "Layers, colours, sizes and other defaults"},
+    {"text": "User Manual", "cmd": "MSManual", "icon": "MSINFORMATION.png", "help": "Open the handbook (PDF help)"},
+]
+FAVOURITES = "Favourites"
 
 # ribbon command -> dynamic block whose type is picked from thumbnails
 STATE_BLOCKS = {
@@ -976,8 +989,22 @@ class Runner:
                 self.bridge.p = None
 
     # --- jobs ---------------------------------------------------------
+    def ready(self):
+        """Whether CADCraft has everything prepare() sets up, asked all at once: each call takes it about 0.06 s,
+        and this is before every button's command. It sets today's date too, as Lisp has none."""
+        stamp = str(int(os.path.getmtime(LSP)))
+        v = self.bridge.lisp('(progn (setq *ms-today* "%s") (if (and (boundp (quote c:Mpri)) c:Mpri (= *MS-LSP-STAMP* "%s") '
+                             '(>= (length *ms-hex-pool*) 20) (tblsearch "STYLE" %s) (tblsearch "STYLE" %s)) "Y" "N"))'
+                             % (time.strftime("%d/%m/%Y"), stamp, lisp_str(STYLE), lisp_str(BOLD_STYLE)))
+        return isinstance(v, dict) and '"Y"' in str(v.get("value"))
+
     def prepare(self):
         b = self.bridge
+        try:
+            if self.ready():
+                return
+        except RuntimeError:            # a command is running, or the connection was lost: the long way sees to it
+            pass
         try:
             v = b.lisp('(if (and (boundp (quote c:Mpri)) c:Mpri) "Y" "N")', retry=True)
         except RuntimeError as e:
@@ -1227,6 +1254,8 @@ def theme_tk(w):
                 w.configure(background=t["icon_dark"], activebackground=t["icon_dark_hover"])
             elif getattr(w, "ms_icon", None) == "normal":
                 w.configure(background=t["icon"], activebackground=t["icon_hover"])
+            elif getattr(w, "ms_icon", None) == "found":    # an icon with its name beside it
+                w.configure(background=t["icon"], foreground="#1f2329", activebackground=t["icon_hover"], activeforeground="#1f2329")
             elif getattr(w, "ms_selected", False):
                 w.configure(background=t["accent"], foreground="#ffffff", activebackground=t["accent"])
             else:
@@ -1241,6 +1270,8 @@ def theme_tk(w):
         elif cls == "Listbox":
             w.configure(background=t["field"], foreground=t["fg"], selectbackground=t["accent"],
                         selectforeground="#ffffff", highlightbackground=t["border"])
+        elif cls == "Label" and getattr(w, "ms_bar", False):
+            w.configure(background=t["bar"])
         elif cls == "Label" and not getattr(w, "ms_keep", False):
             w.configure(background=t["bg"], foreground=t["fg"])
     except tk.TclError:
@@ -4912,6 +4943,400 @@ class StandardsDialog(tk.Toplevel):
             self.on_insert(os.path.join(STANDARDS, n + ".dwg"))
 
 
+class BaseMapWindow(tk.Toplevel):
+    """Miscellaneous, Base Map: find a place, tick what to bring in, see it, and put it in the drawing."""
+    SIZES = (100, 150, 250, 400)                    # metres each way from the middle
+    COLOURS = {"kerbs": "#ffffff", "footways": "#5fb3c4", "centres": "#7d8794", "names": "#ffd600", "wall": "#d08a50", "fence": "#b08a5a", "hedge": "#58b04a",
+               "trees": "#3fa35f", "furniture": "#8ab4f8", "parking": "#9aa3aa", "green": "#2f8a45", "water": "#4a86e8", "rail": "#e08a3a"}
+
+    def __init__(self, ribbon):
+        super().__init__(ribbon)
+        self.ribbon = ribbon
+        self.title("Base Map")
+        self.transient(ribbon)
+        last = ribbon.settings.get("base_map", {})
+        self.half = last.get("half") if last.get("half") in self.SIZES else 150
+        self.true = last.get("true", True)
+        self.kinds = set(last.get("kinds", [k[0] for k in BM.KINDS if k[3]]))
+        self.at = self.map = self.seen = self.shown = None      # the middle; what was found; the view: (east, north, pixels a metre)
+        self.run, self.busy, self.tiles = 0, False, {}
+        self.bind("<Escape>", lambda e: self.destroy())
+        top = ttk.Frame(self)
+        top.pack(fill="x", padx=8, pady=(8, 2))
+        f = ttk.LabelFrame(top, text="Where: postcode, grid reference, or latitude and longitude", padding=4)
+        f.pack(side="left", fill="y")
+        self.place = tk.StringVar(value=ribbon.last_states.get("BaseMap", ""))
+        self.entry = ttk.Entry(f, textvariable=self.place, width=34)
+        self.entry.pack(side="left", padx=(2, 6))
+        self.entry.bind("<Return>", lambda e: self.find())
+        self.find_tile = self.tile(f, "find", "Find", "Look it up. Only the place is sent.", self.p_find, self.find)
+        f = ttk.LabelFrame(top, text="How big", padding=4)
+        f.pack(side="left", fill="y", padx=6)
+        for n in self.SIZES:
+            self.tile(f, ("half", n), "%d m" % (2 * n), "A square %d m each way" % (2 * n), lambda c, n=n: self.p_size(c, n), lambda n=n: self.size(n))
+        f = ttk.LabelFrame(top, text="Where in the drawing", padding=4)
+        f.pack(side="left", fill="y")
+        self.tile(f, ("true", True), "True place", "At its Ordnance Survey coordinates, as a survey would be. The Traffic Model then knows where it is.", self.p_grid, lambda: self.where(True))
+        self.tile(f, ("true", False), "At 0,0", "The middle of the map at 0,0", self.p_zero, lambda: self.where(False))
+        f = ttk.LabelFrame(self, text="What to bring in", padding=4)
+        f.pack(fill="x", padx=8, pady=2)
+        for k, name, tip, _ in BM.KINDS:
+            self.tile(f, ("kind", k), name, tip, lambda c, k=k: self.p_kind(c, k), lambda k=k: self.tick(k))
+        bottom = ttk.Frame(self)
+        bottom.pack(side="bottom", fill="x", padx=8, pady=(2, 8))
+        self.add_tile = self.tile(bottom, "add", "Add to drawing", "Put what is ticked in the drawing on show. One Undo takes it out.", self.p_add, self.add, w=110)
+        side = ttk.Frame(bottom)
+        side.pack(side="left", fill="x", expand=True, padx=8)
+        self.note = tk.StringVar(value="Type a place and press Find.")
+        self.note_label = ttk.Label(side, textvariable=self.note, wraplength=640, justify="left")
+        self.note_label.pack(anchor="w")
+        ttk.Label(side, text=BM.NOTE[1] + "\n" + BM.NOTE[0], style="Hint.TLabel", wraplength=660, justify="left").pack(anchor="w")
+        self.c = tk.Canvas(self, width=780, height=470, highlightthickness=0, cursor="crosshair")
+        self.c.pack(fill="both", expand=True, padx=8, pady=4)
+        self.drag = None
+        self.c.bind("<Configure>", lambda e: self.paint())
+        self.c.bind("<Button-1>", self.down)
+        self.c.bind("<B1-Motion>", self.move)
+        self.c.bind("<ButtonRelease-1>", self.up)
+        for ev, k in (("<Button-4>", 1.25), ("<Button-5>", 0.8)):
+            self.c.bind(ev, lambda e, k=k: self.zoom(e, k))
+        self.c.bind("<MouseWheel>", lambda e: self.zoom(e, 1.25 if e.delta > 0 else 0.8))
+        theme_tk(self)
+        self.c.configure(background="#15181d")
+        self.show()
+        self.update_idletasks()
+        w, h = self.winfo_reqwidth(), self.winfo_reqheight()
+        y = ribbon.winfo_rooty() + ribbon.winfo_height() + 10
+        if y + h > self.winfo_screenheight() - 40:
+            y = max(0, self.winfo_screenheight() - h - 60)
+        self.geometry("+%d+%d" % (max(0, min(ribbon.winfo_rootx(), self.winfo_screenwidth() - w - 10)), y))
+        self.minsize(w, min(h, 420))
+        self.entry.focus_force()
+
+    # ---- the picture buttons
+    def tile(self, parent, key, title, tip, paint, press, w=58):
+        f = tk.Frame(parent, highlightthickness=3, cursor="hand2")
+        f.pack(side="left", padx=1)
+        c = tk.Canvas(f, width=w, height=40, highlightthickness=0, cursor="hand2")
+        c.pack()
+        lb = tk.Label(f, text=title, font=("TkDefaultFont", 8), cursor="hand2")
+        lb.pack()
+        for x in (f, c, lb):
+            x.bind("<Button-1>", lambda e: press())
+        Tooltip(c, tip)
+        self.tiles[key] = (f, c, lb, paint)
+        return f
+
+    def show(self):
+        t = THEME
+        for key, (f, c, lb, paint) in self.tiles.items():
+            on = key[1] in self.kinds if key[0] == "kind" else getattr(self, key[0]) == key[1] if isinstance(key, tuple) else False
+            able = not self.busy and (key != "add" or bool(self.map and self.kinds))
+            f.configure(highlightbackground=t["accent"] if on else t["bg"], highlightcolor=t["accent"] if on else t["bg"])
+            lb.configure(foreground=t["fg"] if on or key in ("find", "add") and able else t["fg_dim"])
+            self.fg = t["fg"] if able else t["fg_dim"]
+            c.delete("all")
+            paint(c)
+            if key[0] == "kind" and on:                         # a tick, so that it is not shown by colour alone
+                c.create_line(44, 8, 48, 13, 55, 3, fill="#4fd15f", width=3)
+
+    def p_find(self, c):
+        c.create_oval(17, 5, 37, 25, outline=self.fg, width=3)
+        c.create_line(35, 23, 44, 34, fill=self.fg, width=5, capstyle="round")
+
+    def p_size(self, c, n):
+        r = 5 + n / 32
+        c.create_rectangle(29 - r, 20 - r, 29 + r, 20 + r, outline="#4fd1d9", width=2)
+        c.create_line(27, 20, 32, 20, fill=self.fg)
+        c.create_line(29, 17, 29, 23, fill=self.fg)
+
+    def p_grid(self, c):
+        for i in range(4):
+            c.create_line(12, 5 + 10 * i, 46, 5 + 10 * i, fill="#7d8794")
+            c.create_line(14 + 10 * i, 3, 14 + 10 * i, 37, fill="#7d8794")
+        c.create_oval(29, 10, 39, 20, fill="#e5503c", outline="")
+        c.create_polygon(30, 17, 38, 17, 34, 26, fill="#e5503c")
+
+    def p_zero(self, c):
+        c.create_line(14, 36, 14, 6, fill=self.fg, width=2, arrow="last")
+        c.create_line(12, 34, 48, 34, fill=self.fg, width=2, arrow="last")
+        c.create_text(30, 20, text="0,0", fill=self.fg, font=("TkDefaultFont", 9, "bold"))
+
+    def p_add(self, c):
+        c.create_rectangle(22, 6, 58, 36, outline=self.fg, width=2)
+        c.create_line(22, 26, 36, 26, 36, 36, fill=self.fg, width=2)
+        c.create_line(58, 16, 46, 16, 46, 6, fill=self.fg, width=2)
+        c.create_oval(66, 12, 86, 32, fill="#3cbe50", outline="")
+        c.create_line(70, 22, 82, 22, fill="#ffffff", width=3)
+        c.create_line(76, 16, 76, 28, fill="#ffffff", width=3)
+
+    def p_kind(self, c, k):
+        col, W = self.COLOURS, 58
+        road = "#5b626d"
+        if k in ("kerbs", "footways"):
+            c.create_rectangle(0, 14, W, 32, fill=road, outline="")
+            c.create_rectangle(20, 0, 34, 14, fill=road, outline="")
+            for pts in ((0, 14, 14, 14, 20, 8, 20, 0), (W, 14, 40, 14, 34, 8, 34, 0), (0, 32, W, 32)):
+                c.create_line(*pts, fill=THEME["fg"] if k == "kerbs" else "#8b929c", width=3 if k == "kerbs" else 1, smooth=False)
+            if k == "footways":
+                for pts in ((0, 9, 10, 9, 14, 5, 14, 0), (W, 9, 44, 9, 40, 5, 40, 0), (0, 37, W, 37)):
+                    c.create_line(*pts, fill="#28b4c8", width=3)
+        elif k == "centres":
+            c.create_rectangle(0, 10, W, 32, fill=road, outline="")
+            c.create_line(0, 21, W, 21, fill="#ffffff", width=2, dash=(6, 4))
+        elif k == "names":
+            c.create_rectangle(3, 11, 55, 29, fill="#ffffff", outline="#15181d", width=2)
+            c.create_text(29, 20, text="High St", fill="#15181d", font=("TkDefaultFont", 8, "bold"))
+        elif k == "buildings":
+            c.create_polygon(6, 18, 17, 7, 28, 18, fill="#e5503c")
+            c.create_rectangle(8, 18, 26, 37, fill="#c08a5a", outline="")
+            c.create_rectangle(31, 9, 46, 37, fill="#9aa3af", outline="")
+            for x, y in ((11, 22), (19, 22), (34, 13), (40, 13), (34, 21), (40, 21), (34, 29), (40, 29)):
+                c.create_rectangle(x, y, x + 3, y + 5, fill="#ffe98a", outline="")
+        elif k == "walls":
+            for r in range(3):
+                for i in range(-1, 4):
+                    x = 4 + i * 11 + (r % 2) * 5
+                    c.create_rectangle(max(x, 3), 12 + r * 8, min(max(x + 10, 3), 34), 19 + r * 8, fill="#b0603f", outline="")
+            c.create_oval(36, 15, 56, 37, fill="#3f8f3a", outline="")
+        elif k == "trees":
+            c.create_rectangle(26, 24, 31, 38, fill="#8a5a3a", outline="")
+            c.create_oval(15, 3, 42, 28, fill="#3f9f4a", outline="")
+        elif k == "furniture":
+            c.create_line(16, 38, 16, 6, 27, 6, fill=self.fg, width=2)
+            c.create_oval(24, 5, 32, 10, fill="#ffe98a", outline="")
+            c.create_rectangle(38, 20, 46, 38, fill="#e5503c", outline="")
+            c.create_oval(37, 15, 47, 25, fill="#e5503c", outline="")
+        elif k == "parking":
+            c.create_rectangle(16, 5, 42, 35, fill="#2f6fd0", outline="#ffffff", width=2)
+            c.create_text(29, 20, text="P", fill="#ffffff", font=("TkDefaultFont", 15, "bold"))
+        elif k == "green":
+            c.create_rectangle(4, 6, 54, 21, fill="#3f9f4a", outline="")
+            c.create_line(4, 28, 14, 24, 24, 30, 34, 24, 44, 30, 54, 26, fill="#4a86e8", width=4, smooth=True)
+            c.create_line(4, 36, 14, 32, 24, 38, 34, 32, 44, 38, 54, 34, fill="#4a86e8", width=4, smooth=True)
+        else:
+            for x in range(8, 54, 9):
+                c.create_line(x, 10, x, 32, fill="#a0714a", width=4)
+            for y in (15, 27):
+                c.create_line(2, y, 56, y, fill=self.fg, width=2)
+
+    # ---- what is chosen
+    def keep(self):
+        self.ribbon.settings["base_map"] = {"half": self.half, "true": self.true, "kinds": sorted(self.kinds)}
+        save_ribbon_settings(self.ribbon.settings)
+
+    def tick(self, k):
+        self.kinds ^= {k}
+        self.keep()
+        self.show()
+        self.sort()
+
+    def where(self, v):
+        self.true = v
+        self.keep()
+        self.show()
+
+    def size(self, n):
+        if self.busy:
+            return
+        self.half, self.shown = n, None
+        self.keep()
+        self.show()
+        if self.at and n > self.map["r"]:
+            self.look()
+        else:
+            self.sort()
+
+    def say(self, text, bad=False):
+        self.note.set(text)
+        self.note_label.configure(foreground="#ff8a7a" if bad and self.ribbon.theme.get() == "dark" else "#c02020" if bad else THEME["fg"])
+
+    # ---- finding it, out of the window's way
+    def find(self):
+        if self.place.get().strip():
+            self.ribbon.last_states["BaseMap"] = self.place.get()
+            self.look(self.place.get())
+        else:
+            self.say("Type a postcode, a grid reference such as TQ 300 800, or a latitude and longitude.", True)
+
+    def look(self, text=None, at=None):
+        if self.busy:
+            return
+        self.run += 1
+        run, at, r, ribbon = self.run, at or self.at, self.half, self.ribbon
+
+        def end(m, why):
+            if not self.winfo_exists() or run != self.run:
+                return
+            self.busy = False
+            if m:
+                self.map, self.at, self.shown = m, m["at"], None
+                self.say("Click the map to move the middle. Drag it to look around, and turn the wheel to zoom."
+                         + ("" if m["shift"] else " There was too little to line it up with, so it may be a few metres out."))
+            else:
+                self.say(why, True)
+            self.show()
+            self.sort()
+
+        def go():
+            m, why = None, ""
+            try:
+                m = BM.look(*(B_.find(text) if text else at), r)
+            except B_.Trouble as x:
+                why = str(x)
+            except Exception as x:
+                why = "The map could not be read: %s" % x
+            ribbon.after(0, lambda: end(m, why))
+        self.busy = True
+        self.say("Looking at the map. This takes a few seconds...")
+        self.show()
+        threading.Thread(target=go, daemon=True).start()
+
+    def box(self):
+        (e, n), h = self.at, self.half
+        return e - h, n - h, e + h, n + h
+
+    # ---- the map
+    def sort(self):
+        """Work out what is ticked, for the picture and to draw."""
+        self.seen = (BM.items(self.map, self.kinds, self.box()), BM.houses(self.map, self.box()) if "buildings" in self.kinds else []) if self.map else None
+        self.paint()
+
+    def spot(self, p):
+        x, y, k = self.shown
+        return self.c.winfo_width() / 2 + (p[0] - x) * k, self.c.winfo_height() / 2 - (p[1] - y) * k
+
+    def down(self, e): self.drag = [e.x, e.y, False]
+
+    def move(self, e):
+        d = self.drag
+        if self.shown and d and (d[2] or abs(e.x - d[0]) + abs(e.y - d[1]) > 5):
+            x, y, k = self.shown
+            self.shown = x - (e.x - d[0]) / k, y + (e.y - d[1]) / k, k
+            self.drag = [e.x, e.y, True]
+            self.paint()
+
+    def up(self, e):
+        d, self.drag = self.drag, None
+        if self.shown and d and not d[2] and not self.busy:
+            x, y, k = self.shown
+            self.look(at=(x + (e.x - self.c.winfo_width() / 2) / k, y - (e.y - self.c.winfo_height() / 2) / k))
+
+    def zoom(self, e, by):
+        if self.shown:
+            x, y, k = self.shown
+            n = min(max(k * by, 0.4), 40)
+            dx, dy = e.x - self.c.winfo_width() / 2, e.y - self.c.winfo_height() / 2
+            self.shown = x + dx / k - dx / n, y - dy / k + dy / n, n
+            self.paint()
+
+    def paint(self):
+        c, W, H = self.c, self.c.winfo_width(), self.c.winfo_height()
+        c.delete("all")
+        if W < 10 or not self.seen:
+            return
+        if self.shown is None:
+            self.shown = (*self.at, min(W, H) / 2.1 / self.half)
+        k, (things, houses) = self.shown[2], self.seen
+        flat = lambda ps: [v for p in ps for v in self.spot(p)]
+        for r in self.map["roads"]:                             # what is round about, faintly
+            c.create_line(*flat(r["pts"]), fill="#262b33", width=max(1, r["w"] * k), capstyle="round", joinstyle="round")
+        for h in houses:
+            c.create_polygon(*flat(h["ring"]), fill="#4d4138", outline="#a08a74")
+        for key, ts in sorted(things.items(), key=lambda q: q[0] in ("kerbs", "names")):
+            for t in ts:
+                if t[0] == "line":
+                    ps = t[1] + t[1][:1] * t[2]
+                    out = [ps[0][0]]
+                    for (a, b), (q, _) in zip(ps, ps[1:]):
+                        out += BM.bow(a, q, b, 5)[1:]
+                    c.create_line(*flat(out), fill=self.COLOURS[key], width=2 if key == "kerbs" else 1)
+                elif t[0] == "ring":
+                    x, y = self.spot(t[1])
+                    r = max(t[2] * k, 1.5)
+                    c.create_oval(x - r, y - r, x + r, y + r, outline=self.COLOURS[key])
+                elif key == "names" or k > 7:
+                    x, y = self.spot(t[1])
+                    c.create_text(x, y, text=t[4], fill=self.COLOURS[key], anchor="center" if key == "names" else "w", angle=math.degrees(t[2]), font=("TkDefaultFont", 8))
+        x0, y0, x1, y1 = self.box()
+        c.create_rectangle(*self.spot((x0, y1)), *self.spot((x1, y0)), outline="#4fd1d9", width=2, dash=(6, 4))
+        x, y = self.spot(self.at)
+        c.create_line(x - 7, y, x + 7, y, fill="#4fd1d9", width=2)
+        c.create_line(x, y - 7, x, y + 7, fill="#4fd1d9", width=2)
+        n = next((n for n in (5, 10, 20, 50, 100, 200) if n * k > 50), 200)
+        c.create_line(12, H - 12, 12 + n * k, H - 12, fill="#f0f0f0", width=3)
+        c.create_text(12, H - 22, text="%d m" % n, anchor="w", fill="#f0f0f0", font=("TkDefaultFont", 8))
+
+    # ---- into the drawing
+    def add(self):
+        if self.busy or not self.seen or not self.kinds:
+            return
+        ribbon, (things, houses), at, box = self.ribbon, self.seen, self.at, self.box()
+        fit = B_.Fit() if self.true else B_.Fit(0.0, *at)
+        stamp = "%.0f,%.0f,%d,%d" % (*at, self.half, self.true)
+        bridge = ribbon.runner.bridge
+        names = dict((k[0], k[1]) for k in BM.KINDS)
+
+        class Link(cad.Cad):                                    # the Traffic Model's way of asking, over the ribbon's own link
+            def tool(self, name, **args): return bridge.tool(name, **args)
+
+        def end(text, bad=False, then=None):
+            if self.winfo_exists():
+                self.busy = False
+                self.say(text, bad)
+                self.show()
+                if then:
+                    then()
+
+        def ask(*a):                                            # in place of the ribbon's own question, if that is showing
+            if ribbon.units_window and ribbon.units_window.winfo_exists():
+                ribbon.units_window.destroy()
+            ribbon.units_window = UnitsDialog(ribbon, *a)
+
+        def job():
+            try:
+                bridge.tool("cancel")
+                link = Link("", ribbon.connect)
+                docs = bridge.tool("ui_inspect")["session"]["documents"]
+                doc = next((d for d in docs if d.get("active")), None)
+                if not doc:
+                    raise RuntimeError("Open a drawing in CADCraft first")
+                units = int(float(link.lisp('(getvar "insunits")')))
+                if units not in METRIC_UNITS:
+                    drawing, title, n = doc.get("path") or doc.get("title"), doc.get("title") or "this drawing", doc.get("entities") or 0
+
+                    def chosen(drawing, units):
+                        if units:
+                            ribbon.set_units(drawing, units)
+                            self.add()
+                    ribbon.after(0, lambda: end("Say what the drawing's units are, and it will be added.", False,
+                                                lambda: ask(drawing, title, units, n, chosen)))
+                    return
+                S = {4: 1000.0, 5: 100.0, 6: 1.0}[units]
+                there = BM.stamped(link, [BM.LAYERS[k][0] for k in [*things, "note"]], stamp)
+                new = {k: v for k, v in things.items() if BM.LAYERS[k][0] not in there}
+                have = {d[3] for d in B_.drawn(link)} if houses else set()
+                more = [h for h in houses if h["id"] not in have]
+                if not new and not more:
+                    ribbon.after(0, lambda: end("It is all in the drawing already. Nothing was added."))
+                    return
+                link.lisp(BM.code(new, fit, S, stamp, box, more, BM.LAYERS["note"][0] not in there))
+                if not doc.get("entities"):
+                    link.run("zoom", mode="extents")
+                n = sum(len(v) for v in new.values()) + len(more)
+                part = {names.get(k) or names["walls" if k in BM.PARTS["walls"] else "green"] for k in list(things) + ["buildings"] * bool(houses)}
+                kept = " What was there already was left alone." if len(new) < len(things) or len(more) < len(houses) else ""
+                ribbon.after(0, lambda: end("Added to the drawing: %s.%s Undo takes it out." % (", ".join(k[1].lower() for k in BM.KINDS if k[1] in part), kept)))
+            except Exception as x:
+                why = str(x)
+                ribbon.after(0, lambda: end("It was not added. " + why, True))
+                raise
+        self.busy = True
+        self.say("Adding it to the drawing...")
+        self.show()
+        ribbon.runner.submit(job, "Base map")
+
+
 # The original Settings form: tab -> groups (title, column, fields)
 # field: (xml key, label, kind, hint)   kind: text | colour | check | wide
 SETTINGS_TABS = [
@@ -5409,20 +5834,27 @@ class Ribbon(tk.Tk):
         right.pack(side="left", fill="both", expand=True)
         bar = ttk.Frame(right, style="TabBar.TFrame")      # tab names on two lines
         bar.pack(side="top", fill="x")
+        self.make_find(bar)
         nb = ttk.Notebook(right, padding=0, style="Bare.TNotebook")
         nb.pack(side="top", fill="both", expand=True)
+        self.nb = nb
         self.tab_var = tk.IntVar(value=0)
         lines = [ttk.Frame(bar, style="TabBar.TFrame") for _ in range(2)]
         for ln in lines:
             ln.pack(side="top", anchor="w")
-        half = (len(panels) + 1) // 2
-        for k, panel in enumerate(panels):
+        self.entries = Finder.entries(panels, GENERAL_BUTTONS, MENU_BUTTONS)
+        self.by_cmd = {e["cmd"].upper(): e for e in self.entries}
+        half = (len(panels) + 2) // 2
+        for k, panel in enumerate([{"name": FAVOURITES, "rows": []}] + panels):
             name = panel["name"].replace("Miscallaneous", "Miscellaneous")
             ttk.Radiobutton(lines[k >= half], text=name, value=k, variable=self.tab_var,
                             style="Tab.Toolbutton", takefocus=0,
                             command=lambda k=k: self.nb.select(k)).pack(side="left", padx=(0, 1), pady=(0, 1))
             frame = ttk.Frame(nb, padding=1)
             nb.add(frame, text=name)
+            if name == FAVOURITES:
+                self.fav_tab = frame
+                continue
             buttons = [b for row in panel["rows"] for b in row]
             per_row = panel.get("per_row") or len(buttons) or 1
             # one line, or several for big icons; "lines" keeps the panel's own rows
@@ -5435,15 +5867,18 @@ class Ribbon(tk.Tk):
                         ttk.Frame(line, width=8).pack(side="left")
                         continue
                     self.add_button(line, b, panel.get("icon_size", 24))
+        self.found_tab = ttk.Frame(nb, padding=1)           # what the find box finds; it has no name on the tab bar
+        nb.add(self.found_tab)
+        self.show_favourites()
+        nb.select(0 if self.favourites() else 1)            # Signals until there are favourites
         # each tab keeps its own height, so the thin tabs stay thin
-        nb.bind("<<NotebookTabChanged>>", lambda e: (self.tab_var.set(self.nb.index("current")),
-                                                     self.after_idle(self.fit_height)))
-        self.nb = nb
+        nb.bind("<<NotebookTabChanged>>", lambda e: self.tab_changed())
         self.status_var.trace_add("write", lambda *a: self.title("Mini Signals - " + self.status_var.get()))
         self.title("Mini Signals - " + self.status_var.get())
         self.resizable(True, False)
         theme_tk(self)
         self.bind_keys()
+        keys.number_pad(self)
         self.runner.after_run = lambda: self.after(300, self.focus_cadcraft)
         if port_open(connect):
             self.runner.submit(self.runner.prepare, "Connected to CADCraft. Mini Signals loaded.")
@@ -5643,6 +6078,166 @@ class Ribbon(tk.Tk):
         w = self.winfo_width() if self.winfo_ismapped() and self.winfo_width() > 1 else self.winfo_reqwidth()
         self.geometry("%dx%d" % (w, max(h, 40)))
 
+    def tab_changed(self):
+        self.tab_var.set(self.nb.index("current"))
+        if self.nb.select() != str(self.found_tab):
+            self.leave_find()
+        self.after_idle(self.fit_height)
+
+    # --- the find box ----------------------------------------------------
+    FOUND_WIDE, FOUND_HIGH = 4, 2
+
+    def make_find(self, bar):
+        """A box at the right of the tab names. What is typed there shows matching buttons, with their names, in place of the tab."""
+        box = ttk.Frame(bar, style="TabBar.TFrame")
+        box.pack(side="right", padx=(8, 3))
+        self.find_text = tk.StringVar()
+        self.found, self.found_at, self.find_from = [], 0, None
+        icon = tk.Label(box, image=load_image(os.path.join(ICONS, "Find.png"), 18), borderwidth=0)
+        icon.ms_bar = True
+        icon.pack(side="left", padx=(0, 3))
+        self.find_box = e = ttk.Entry(box, textvariable=self.find_text, width=16)
+        e.pack(side="left")
+        # without the window itself in its bindings, what is typed here is not passed on to CADCraft
+        e.bindtags((str(e), "TEntry", "all"))
+        Tooltip(e, "Find a button: type part of its name, or what it is for. Enter uses the first one, the arrow keys choose another "
+                   "and Esc closes. Ctrl+F comes here.")
+        Tooltip(icon, "Find a button (Ctrl+F)")
+        icon.bind("<Button-1>", lambda _e: self.start_find(), add="+")
+        self.find_text.trace_add("write", lambda *_a: self.show_found())
+        for key, step in (("<Left>", -1), ("<Right>", 1), ("<Up>", -self.FOUND_WIDE), ("<Down>", self.FOUND_WIDE)):
+            e.bind(key, lambda _e, n=step: self.move_found(n))
+        for key in ("<Return>", "<KP_Enter>"):
+            e.bind(key, lambda _e: self.use_found())
+        e.bind("<Escape>", lambda _e: self.end_find())
+        for key in ("<Control-f>", "<Control-F>"):
+            self.bind(key, lambda _e: self.start_find())
+
+    def start_find(self):
+        self.find_box.focus_force()
+        self.find_box.selection_range(0, "end")
+        return "break"
+
+    def show_found(self):
+        text = self.find_text.get().strip()
+        if not text:
+            return self.back_from_find()
+        if self.find_from is None:
+            self.find_from = self.nb.index("current")
+        every = Finder.find(self.entries, text)
+        self.found, self.found_at = every[:self.FOUND_WIDE * self.FOUND_HIGH], 0
+        for w in self.found_tab.winfo_children():
+            w.destroy()
+        self.found_buttons = []
+        for i in range(self.FOUND_WIDE):
+            self.found_tab.columnconfigure(i, weight=1, uniform="found")
+        for i, e in enumerate(self.found):
+            btn = self.add_button(self.found_tab, e["button"], 30, side=None)
+            name = e["name"] if len(e["name"]) < 58 else e["name"][:56] + "\u2026"
+            btn.configure(text=" %s\n %s" % (name, e["tab"]), compound="left", justify="left", anchor="w", wraplength=165, width=195, height=38,
+                          font=("TkDefaultFont", 9), highlightthickness=2)
+            btn.ms_icon = "found"
+            btn.grid(row=i // self.FOUND_WIDE, column=i % self.FOUND_WIDE, sticky="nsew", padx=1, pady=1)
+            self.found_buttons.append(btn)
+        more = len(every) - len(self.found)
+        note = "Nothing found. Try another word." if not every else "%d more: type more to narrow it down." % more if more else ""
+        if note:
+            ttk.Label(self.found_tab, text=note, style="Hint.TLabel").grid(row=self.FOUND_HIGH, column=0, columnspan=self.FOUND_WIDE, sticky="w", padx=4)
+        theme_tk(self.found_tab)
+        self.mark_found()
+        self.nb.select(self.found_tab)
+        self.after_idle(self.fit_height)
+
+    def mark_found(self):
+        for i, b in enumerate(self.found_buttons):
+            on = i == self.found_at
+            b.configure(highlightbackground=THEME["accent"] if on else THEME["bg"], highlightcolor=THEME["accent"] if on else THEME["bg"])
+
+    def move_found(self, n):
+        if not self.found:
+            return None                                     # nothing to choose: the arrows move in the text
+        if 0 <= self.found_at + n < len(self.found):
+            self.found_at += n
+            self.mark_found()
+        return "break"
+
+    def use_found(self):
+        if self.found:
+            self.found_buttons[self.found_at].invoke()
+        return "break"
+
+    def end_find(self):
+        """Empty the box, which goes back to the tab that was there, and give the keyboard back to the ribbon."""
+        self.find_text.set("")
+        self.back_from_find()
+        self.leave_find()
+        return "break"
+
+    def back_from_find(self):
+        k, self.find_from, self.found = self.find_from, None, []
+        if k is not None and self.nb.select() == str(self.found_tab):
+            self.nb.select(k)
+
+    def leave_find(self):
+        """A tab or button was pressed: keys typed next are for CADCraft, not for the box."""
+        self.find_from, self.found = None, []
+        if self.find_text.get():
+            self.find_text.set("")
+        try:
+            if self.focus_get() is self.find_box:
+                self.focus_set()
+        except KeyError:                                    # the focus is in a drop-down list
+            pass
+
+    # --- favourites ------------------------------------------------------
+    def favourites(self):
+        """The commands of the favourites, in order, leaving out any that no button has now."""
+        return [c for c in self.settings.get("favourites", []) if isinstance(c, str) and c.upper() in self.by_cmd]
+
+    def show_favourites(self):
+        for w in self.fav_tab.winfo_children():
+            w.destroy()
+        fav, line = self.favourites(), None
+        for i, c in enumerate(fav):
+            if i % 18 == 0:
+                line = ttk.Frame(self.fav_tab)
+                line.pack(side="top", anchor="w")
+            self.add_button(line, self.by_cmd[c.upper()]["button"], 40)
+        if not fav:
+            ttk.Label(self.fav_tab, text="Nothing here yet. Right-click a button on any tab, or one the find box shows, and choose "
+                                         "Add to Favourites.", style="Hint.TLabel", padding=(6, 8)).pack(side="left")
+        theme_tk(self.fav_tab)
+        self.after_idle(self.fit_height)
+
+    def set_favourites(self, fav):
+        self.settings["favourites"] = fav
+        save_ribbon_settings(self.settings)
+        self.show_favourites()
+
+    def button_menu(self, e, cmd):
+        """Right-click on a button: put it in the favourites, take it out or move it."""
+        fav = self.favourites()
+        at = next((i for i, c in enumerate(fav) if c.upper() == cmd.upper()), None)
+        m = tk.Menu(self, tearoff=0)
+
+        def move(to):
+            rest = fav[:at] + fav[at + 1:]
+            self.set_favourites(rest[:to] + [cmd] + rest[to:])
+        if at is None:
+            m.add_command(label="Add to Favourites", command=lambda: self.set_favourites(fav + [cmd]))
+        else:
+            if str(e.widget).startswith(str(self.fav_tab)) and len(fav) > 1:
+                m.add_command(label="Move left", command=lambda: move(at - 1), state="normal" if at else "disabled")
+                m.add_command(label="Move right", command=lambda: move(at + 1), state="normal" if at < len(fav) - 1 else "disabled")
+                m.add_separator()
+            m.add_command(label="Remove from Favourites", command=lambda: self.set_favourites(fav[:at] + fav[at + 1:]))
+        theme_tk(m)
+        self.fav_menu = m                                   # kept, or Python lets it go while it is open
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
     def add_button(self, parent, b, size=24, side="left"):
         cmd = (b.get("cmd") or "").replace("^C^C", "").lstrip("_")
         img = load_image(os.path.join(ICONS, b.get("icon") or ""), size)
@@ -5656,11 +6251,15 @@ class Ribbon(tk.Tk):
                         command=(lambda: self.choose(b)) if b.get("options") else (lambda: self.click(cmd)))
         btn.ms_icon = "white" if b.get("dark") else "normal"   # white icons sit on a dark tile
         btn.image = img
-        btn.pack(side=side, padx=0, pady=0)
+        if side:
+            btn.pack(side=side, padx=0, pady=0)
+        for right in ("<Button-3>",) + (("<Button-2>",) if sys.platform == "darwin" else ()):
+            btn.bind(right, lambda e: self.button_menu(e, cmd))
         if cmd:
             tip = text + ("\n" + b["help"] if b.get("help") and b["help"] != text else "") + \
                   "\nCommand: " + cmd
             Tooltip(btn, tip)
+        return btn
 
     # --- keyboard: the ribbon has the keyboard after a click, so pass keys on --
     def bind_keys(self):
@@ -5848,6 +6447,9 @@ class Ribbon(tk.Tk):
     U64_SAME = {"MPRI", "MSEC", "MHIGHLEVEL", "MPED", "MLLCS", "VLOUVER", "HLOUVER", "BOXSIGN", "MPBU", "MCAM", "MBRACKET"}
 
     def click(self, cmd):
+        if self.find_text.get():
+            self.end_find()
+        self.leave_find()
         u = cmd.upper()
         if u.startswith("U64") and u[3:] in self.U64_SAME:      # the Signals tab's own window, then the Urban 64 command
             u = u[3:]
@@ -5889,6 +6491,8 @@ class Ribbon(tk.Tk):
             self.edit_title_block()
         elif u == "MINISIGSETTINGS":
             SettingsDialog(self)
+        elif u == "MSMANUAL":
+            self.open_manual()
         elif u == "MSINFORMATION":
             messagebox.showinfo("Mini Signals", "Mini Signals %s\nby Deakin Enterprises\n\n"
                                 "Ported to CADCraft.\nSettings: %s" % (VERSION, XML), parent=self)
@@ -5932,6 +6536,14 @@ class Ribbon(tk.Tk):
                 self.runner.run_command(cmd, "(setq *MS-ZZ-OPTS* (list %s %s %s %s))" % (
                     lisp_str(r[0]), r[1] if r[1] else "nil", lisp_str(r[2]), lisp_str(r[3])))
             ZigZagPicker(self, self.last_states.get("ZigZag"), go_zz)
+        elif u == "MSBASEMAP":
+            w = getattr(self, "base_map", None)
+            if w and w.winfo_exists():
+                w.deiconify()
+                w.lift()
+                w.entry.focus_force()
+            else:
+                self.base_map = BaseMapWindow(self)
         elif u == "MSDRAWINGCHECK":
             DrawingCheckWindow(self)
         elif u == "MSTRAFFICMODEL":

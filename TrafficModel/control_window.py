@@ -91,6 +91,7 @@ class Control:
             self.toolbar(js)
             old, self.left = self.left, tk.Frame(self.box, bg=BG)
             self.fill(self.left)
+            self.left.about = self.jid, self.lane, self.mode
             replace(old, self.left, fill="x", before=self.c)
         if self.got and self.got_for != self.key:
             self.tell("The model has changed since this comparison was made. Press Compare again.", AMBER)

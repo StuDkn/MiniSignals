@@ -330,6 +330,9 @@ def pages():
     # the Buildings button: which layers it is for, that a saved page remembers it, and that the checks count hidden buildings too
     line = [[[-40, 0.5], [-40, 10]]]
     b = drive.page({**d, "walls": [["BUILDING_LINE", 6.0, "#b39c8a", line], ["WALL", 2.0, "#9d9389", line]], "routes": [], "cars": []})
+    sq = lambda x: [(x, 0), (x + 8, 0), (x + 8, 8), (x, 8), (x, 0)]
+    w = drive.walled(lambda p: p, "MS_Buildings", 1.0, "#b39c8a", [sq(0), sq(20)], [7.5, 12.0]); assert len(w[5][0]["w"]) == 4 and len(w[5][0]["t"]) == 18, w
+    assert node(drive.page({**d, "walls": [w], "routes": [], "cars": []}), "const a=[segs.length,segs[0][2].high,segs[7][2].high]; walls[0].high=0; raise(); return [...a,segs.length]") == [8, 7.5, 12, 0], "each building has its own height, and the layer can be left out"
     ask = "return [houses.any,houses.on,walls.map(w=>HOUSE.test(w.name)),segs.length]"
     hid = re.sub(r"^const KEPT = .*?;", 'const KEPT = {"walls":[6,2],"eyes":{},"mph":30,"houses":false};', b, flags=re.M)
     assert node(b, ask) == [True, True, [True, False], 2] and node(hid, ask) == [True, False, [True, False], 2]

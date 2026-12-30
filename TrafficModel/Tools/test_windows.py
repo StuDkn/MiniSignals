@@ -32,6 +32,22 @@ def main():
             root.update(); time.sleep(0.01)
         assert not bad, bad[0]
     app.show(); wait(0.3)
+    # the model check is in the panel, not a window of its own; a line opens its item, and the list comes back shorter once it is put right
+    app.goto = app.choose; tops = lambda: [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+    texts = lambda w: [w.itemcget(i, "text") for i in w.find_all() if w.type(i) == "text"] if isinstance(w, tk.Canvas) else [w["text"]] if isinstance(w, tk.Label) else sum(map(texts, w.winfo_children()), [])
+    was, c["flow"] = c["flow"], 0; app.press("check"); wait(0.3); n = len(m.check()); left = "Connector %s has no flow" % m.label("C2")
+    app.light(None)
+    assert not tops() and app.tiles["check"].on and left in texts(app.panel) and not any("linsig" in t.lower() for t in texts(app.panel))
+    app.choose("C2"); wait(0.2); assert "Back to the model check: %d to look at" % n in texts(app.nextbar) and app.nextbar.winfo_manager()
+    c["flow"] = was; app.built = None; app.choose(None); wait(0.2); assert left not in texts(app.panel)
+    app.press("check"); wait(0.2); assert not app.checking and not app.tiles["check"].on
+    # the buildings page: a place to type while nobody knows where the drawing is, and the map and what to add once they do
+    import buildings as B
+    app.press("buildings"); wait(0.3); s = app.site; assert not tops() and app.tiles["buildings"].on and any("match two places" in t for t in texts(app.panel)), texts(app.panel)
+    fit = m.get("J1")["geo"] = B.Fit(0.5, 400000, 300000).keep(); g = B.Fit(*fit); at = g.grid(s.middle()); ring = [(at[0] + x, at[1] + y) for x, y in ((20, 20), (50, 20), (50, 50), (20, 50))]
+    app.built = None; app.show(); s.found(at, [{"id": "w1", "ring": ring, "tag": None, "high": 8.2, "how": "survey"}], [("High St", [at, (at[0] + 50, at[1])])], (1, 0), 100, set()); s.fresh(); wait(0.3)
+    assert len(s.near()) == 1 and "8.2" in texts(app.panel) and any("1 measured" in t for t in texts(app.panel)), texts(app.panel)
+    app.press("buildings"); wait(0.2); assert not app.siting; m.get("J1").pop("geo")
     app.open_signals(); w = app.signals; wait(0.5)
     for tab in ("ig", "late", "streams", "graph", "lanes"):
         w.tab = tab; w.show(); wait(0.2)
