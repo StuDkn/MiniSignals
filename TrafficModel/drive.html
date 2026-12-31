@@ -12,8 +12,9 @@ button:focus-visible,#seek:focus-visible{outline:2px solid #ffe100;outline-offse
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
 .panel{position:fixed;background:#23272ee8;border:1px solid #4a515c;border-radius:12px}
 #info{left:14px;top:14px;padding:10px 16px;max-width:min(420px,60vw)}#info b{font-size:32px;line-height:1.05}#info span{color:#aab3bf}
+#own i{font-style:normal;font-size:22px;color:#3cdc64;margin-left:6px}#keys{font-size:12px;color:#aab3bf}
 #move{font-weight:600}#stage{color:#aab3bf;font-size:13px}#ctl{font-size:13px;font-weight:600}
-#bar{left:50%;bottom:44px;transform:translateX(-50%);padding:8px 10px;width:min(1064px,calc(100vw - 20px))}
+#bar{left:50%;bottom:44px;transform:translateX(-50%);padding:8px 10px;width:min(1132px,calc(100vw - 20px))}
 #row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px}#row button{width:62px;height:54px;font-size:11px}#row i{width:1px;background:#4a515c;margin:4px}
 #row b{display:block;font-size:17px;line-height:26px}
 #seek{width:100%;display:block;accent-color:#4fd1d9;margin:2px 0}
@@ -23,7 +24,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 #two{flex:1;min-height:0;display:flex;gap:20px}#map{flex:1.5;min-width:0;background:#2f353e;border-radius:12px;position:relative}#map canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 #lists{flex:1;min-width:260px;overflow:auto;padding:3px}#lists h2{font-size:15px;margin:8px 0 6px;color:#aab3bf;font-weight:600}
 .arm{display:flex;align-items:center;gap:10px;width:100%;padding:8px 12px;margin-bottom:6px;text-align:left}.arm svg{margin:0;flex:none}.arm small{margin-left:auto;color:#aab3bf;white-space:nowrap}
-#go{width:100%;height:58px;font-size:18px;font-weight:600;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:12px}#go svg{margin:0}#go:not(:disabled){background:#1d6d75;border-color:#4fd1d9}
+#go{width:100%;height:58px;font-size:18px;font-weight:600;margin-top:8px;display:flex;align-items:center;justify-content:center;gap:12px}#go svg{margin:0}#soar{width:100%;height:42px;margin-top:8px}#go:not(:disabled){background:#1d6d75;border-color:#4fd1d9}
 #seen{margin-top:6px;font-size:13px}#seen div{display:flex;gap:7px;align-items:center}#seen i,.key i{width:11px;height:11px;border-radius:50%;flex:none;display:inline-block}
 #save{left:50%;bottom:180px;transform:translateX(-50%);width:min(470px,calc(100vw - 28px));padding:14px 16px;z-index:3}#save header{display:flex;align-items:center;margin-bottom:8px}#save h1{font-size:18px;margin:0;flex:1}#save header button,#stop{padding:5px 12px}
 #save .kind{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;width:100%;padding:10px 14px;margin-top:8px;text-align:left}#save svg{width:34px;height:34px}#save b{display:block;font-size:16px}#save small{color:#c4cad2}#save p{margin:8px 0 0}
@@ -39,18 +40,18 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke
 [hidden]{display:none!important}
 @media print{html{background:#fff!important}section{break-inside:avoid}input{-moz-appearance:textfield;appearance:textfield!important}body{overflow:visible;height:auto;background:#fff;color:#000}html{height:auto}body>*:not(#checks){display:none!important}#checks{position:static;width:auto;border:0;background:#fff;overflow:visible;padding:0}
 #checks button{display:none}#checks small,#checks h3{color:#444}#checks input,#checks select{background:#fff;border:0;-webkit-appearance:none;appearance:none}.item{border-color:#ccc;break-inside:avoid}.item b{print-color-adjust:exact;-webkit-print-color-adjust:exact}#live{display:none}}
-@media(max-width:1090px){#row button{width:52px}}
+@media(max-width:1160px){#row button{width:52px}}
 @media(max-width:720px){#two{flex-direction:column}#lists{min-width:0}#row button{width:48px;height:48px;font-size:9px}}
 </style></head><body>
 <canvas id="gl"></canvas>
-<div id="info" class="panel"><div><b id="mph">0</b> <span>mph</span></div><div id="move"></div><div id="ctl"></div><div id="stage"></div><div id="seen" hidden></div></div>
+<div id="info" class="panel"><div id="own"><b id="mph">0</b> <span>mph</span> <i id="left_">◀</i><i id="right_">▶</i></div><div id="move"></div><div id="keys" hidden>Move: W A S D or arrows. Up, down: E Q. Faster: Shift.<br>Look: drag. Slide: right drag. Nearer: wheel. Back to your vehicle: double-click.</div><div id="ctl"></div><div id="stage"></div><div id="seen" hidden></div></div>
 <div id="bar" class="panel"><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Move through the drive"><canvas id="strip" hidden></canvas><div id="row"></div></div>
 <div id="note"></div>
 <div id="checks" class="panel" hidden></div>
 <div id="save" class="panel" role="dialog" aria-label="Save" hidden></div>
 <div id="pick" class="panel"><h1 id="name"></h1><p>Choose where you come from and where you go, on the plan or from the lists.</p>
 <div id="two"><div id="map"><canvas id="plan"></canvas></div><div id="lists"><h2>From</h2><div id="from"></div><h2>To</h2><div id="to"></div>
-<button id="go" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5l6.300 1M20.600 10.500l-6.300 1M12 14.500V21"/></svg><span>Drive</span></button></div></div></div>
+<button id="go" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.4 10.5l6.300 1M20.600 10.500l-6.300 1M12 14.500V21"/></svg><span>Drive</span></button><button id="soar"><span>Or fly round the whole model</span></button></div></div></div>
 <script>
 "use strict";
 const D = /*DATA*/null;
@@ -71,6 +72,9 @@ const cars = D.cars.map(([n, r, born, k, kind]) => { let s = 0; return {n, r: D.
 for (const c of cars) {                             // a drive starts when its vehicle is on the road that is drawn, not in a queue that is longer than it
   const on = c.k.findIndex(x => x >= 2 - c.r.z); c.start = Math.max(on < 0 ? c.born : c.born + on * D.dt, c.born, 0);
 }
+// when it is indicating: 1 to the left, -1 to the right, 0 for not. Each flashes in its own time, at about 85 a minute
+const signalling = (c, x) => { const q = (c.r.turns || []).find(q => q[1] <= x && x < q[2]); return q ? q[0] : 0; };
+const blink = (c, t) => (((t * 1.42 + c.n * .37) % 1) + 1) % 1 < .55;
 const over = c => c.born + (c.k.length - 1) * D.dt;
 function where(c, t) {                              // how far along it is, and how fast; smooth between the half seconds
   const f = (t - c.born) / D.dt, k = c.k, n = k.length;
@@ -306,6 +310,14 @@ function unpack(p) {                                // a vehicle's part: its own
   return [solid, tail];
 }
 for (const k in VEH) { const [a, b] = unpack(VEH[k].body); shapes[k] = a; if (b.v.length) shapes[k + " tail"] = b; shapes[k + " wheel"] = unpack(VEH[k].wheel)[0]; }
+// the indicators on the left of each: [forward, left, up, which way it faces: 1 forwards, -1 back, 0 to the side], its half height and half width
+const LAMP = {compact: [[-.2, .73, .655, 1], [-1.17, .92, 1.105, 0], [-3.86, .73, .905, -1]], hatch: [[-.225, .73, .655, 1], [-1.32, .92, 1.055, 0], [-4, .73, .915, -1]],
+  estate: [[-.23, .76, .655, 1], [-1.59, .96, 1.055, 0], [-4.66, .76, .915, -1]], saloon: [[-.235, .76, .655, 1], [-1.55, .94, 1.055, 0], [-4.5, .74, .9, -1]],
+  suv: [[-.225, .79, .785, 1], [-1.455, .98, 1.225, 0], [-4.43, .77, 1.035, -1]], van: [[-.205, .86, .885, 1], [-.97, 1.1, 1.375, 0], [-5.53, .86, 1.15, -1]],
+  single: [[-.165, .99, .715, 1], [-6.03, 1.29, .52, 0], [-11.93, 1, 1, -1]], decker: [[-.31, 1.02, .7, 1], [-.55, 1.225, .65, 0], [-11.98, 1.09, 1.23, -1]],
+  cab: [[-.315, 1.02, .7, 1], [-.43, 1.2, .73, 0]], trailer: [[-1.95, 1.27, 1.13, 0], [-4.95, 1.27, 1.13, 0], [-13.55, .65, .81, -1]]};
+const FLASH = [1, .55, .05];
+for (const k in LAMP) for (const e of [1, -1]) shape(k + " lamp" + e, s => { for (const [x, y, z, f] of LAMP[k]) s.ball(x, y * e, z, f ? .025 : .055, f ? .075 : .02, f ? .05 : .03, "paint", 10); });
 shape("bonnet", s => {                              // what a car's driver sees of it: a curved bonnet, over the dashboard
   const at = (u, e) => { const f = Math.abs(e), y = .87 * e * (1 - .1 * u * u); return [-1.15 + 1.1 * u, y, .905 - .1 * u * u - .1 * u ** 8 - .035 * f * f - .4 * Math.max(0, (f - .86) / .14) ** 2 + .012 * Math.exp(-(((f - .52) / .05) ** 2))]; };
   const put = (u, e) => { const p = at(u, e), a = at(u + .01, e), b = at(u, e + .01), v = a.map((q, i) => q - p[i]), w = b.map((q, i) => q - p[i]), n = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]], l = Math.hypot(...n); s.v.push(...p, ...n.map(q => q / l), 1, 1, 1, .8); };
@@ -579,7 +591,9 @@ function frame() {
   const mid = me ? me.front : [0, 0], dir = me ? me.a : HALF;
   if (me && st.view === "driver") { eye = me.p; yaw = me.a + st.yaw; pitch = clamp(-.02 + st.pitch, -1.2, 1.2); }
   else if (me && st.view === "behind") { yaw = dir + st.yaw; pitch = clamp(-.2 + st.pitch, -1.4, -.03); const b = 5 + KIND[st.me.kind][0] * 1.1; eye = [mid[0] - Math.cos(yaw) * Math.cos(pitch) * b * 1.2, mid[1] - Math.sin(yaw) * Math.cos(pitch) * b * 1.2, 1.6 - Math.sin(pitch) * b * 1.3]; }
+  else if (st.view === "fly") { eye = st.fly.p; yaw = st.fly.yaw; pitch = st.fly.pitch; }
   else { yaw = (st.north ?? (st.north = dir)) + st.yaw; pitch = -clamp(st.up, .12, 1.5); eye = [mid[0] - Math.cos(yaw) * Math.cos(pitch) * st.far, mid[1] - Math.sin(yaw) * Math.cos(pitch) * st.far, 1 - Math.sin(pitch) * st.far]; }
+  st.cam = {p: [...eye], yaw, pitch};
   held = null; gl.viewport(0, 0, w, h); gl.clearColor(.78, .85, .91, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const V = camera(eye, yaw, pitch, fov); gl.uniformMatrix4fv(U.V, false, V); gl.uniform3fv(U.eye, eye); gl.uniform1f(U.mode, 0); gl.uniform1f(U.a, 1); gl.uniform3f(U.paint, 1, 1, 1);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
@@ -590,6 +604,7 @@ function frame() {
   { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], 0, q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
   gl.uniform1f(U.a, 1); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   draw(mesh.still); draw(fence); showStreet(V, eye, fov);
+  const flashes = [];
   for (const [c, v] of seen) {
     const mine = c === st.me && st.view === "driver";
     if (mine) { if (c.kind === "car") { const [x, y, a] = v.b[0][1]; draw(mesh.bonnet, x, y, 0, a, 0, 1, c.paint); } continue; }
@@ -598,6 +613,11 @@ function frame() {
       draw(mesh[k], x, y, 0, a, 0, 1, b === "trailer" ? CURTAIN[c.n % CURTAIN.length] : c.paint);
       if (Math.hypot(x - eye[0], y - eye[1]) < 250) for (const [f, l, out] of V.wheels) draw(mesh[k + " wheel"], x + cs * f - sn * l, y + sn * f + cs * l, V.r, out > 0 ? a : a + Math.PI, 0, 1, null, 0, -out * (v.x / V.r % (2 * Math.PI)));
       if (mesh[k + " tail"]) { gl.uniform1f(U.mode, 1); draw(mesh[k + " tail"], x, y, 0, a, 0, 1, v.slow ? [1, .14, .1] : [.5, .04, .04], 1); gl.uniform1f(U.mode, 0); }
+      const e = signalling(c, v.x);
+      if (e && blink(c, t)) {
+        gl.uniform1f(U.mode, 1); draw(mesh[k + " lamp" + e], x, y, 0, a, 0, 1, FLASH, 1); gl.uniform1f(U.mode, 0);
+        for (const [f, l, z, way] of LAMP[k]) flashes.push([x + cs * f - sn * l * e, y + sn * f + cs * l * e, z, way ? a + (way < 0 ? Math.PI : 0) : a + e * HALF]);
+      }
     }
   }
   for (const q of folk) person(q, (part, p, a, roll, pitch, size, col) => draw(mesh[part], ...p, a, roll, size, col, 0, pitch));
@@ -611,6 +631,7 @@ function frame() {
   showSigns(V, eye);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false); gl.uniform1f(U.mode, 2); gl.uniform1f(U.a, .75);
   for (const l of glow) { const d = Math.hypot(eye[0] - l.p[0], eye[1] - l.p[1]); draw(mesh.disc, l.p[0] + Math.cos(l.a) * .2, l.p[1] + Math.sin(l.a) * .2, l.p[2], l.a, 0, l.r * (1.9 + Math.min(d / 45, 3)), l.col, 1); }
+  for (const [x, y, z, a] of flashes) { const d = Math.hypot(eye[0] - x, eye[1] - y); if ((eye[0] - x) * Math.cos(a) + (eye[1] - y) * Math.sin(a) > 0) draw(mesh.disc, x + Math.cos(a) * .06, y + Math.sin(a) * .06, z, a, 0, .13 + Math.min(d / 260, .3), FLASH, 1); }
   gl.depthMask(true); gl.uniform1f(U.mode, 1); gl.uniform1f(U.a, 1);
   if (me && st.checks) {                            // a ring round each head, seen through whatever hides it
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -619,6 +640,21 @@ function frame() {
   gl.uniform1f(U.mode, 0); st.frames++;
   if (me) hud(me);
 }
+const KEYS = {KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyD: [1, 1], ArrowRight: [1, 1], KeyA: [1, -1], ArrowLeft: [1, -1], KeyE: [2, 1], PageUp: [2, 1], KeyQ: [2, -1], PageDown: [2, -1]}, down = new Set();
+function fly(d) {                                   // move the free camera for d seconds: faster the higher it is, easing in and out
+  const f = st.fly, want = [0, 0, 0], quick = (6 + f.p[2] * .7) * (down.has("ShiftLeft") || down.has("ShiftRight") ? 4 : 1), k = 1 - Math.exp(-d * 9);
+  for (const q of down) if (KEYS[q]) want[KEYS[q][0]] += KEYS[q][1];
+  const n = Math.max(Math.hypot(...want), 1); for (let i = 0; i < 3; i++) f.v[i] += (clamp(want[i], -1, 1) / n * quick - f.v[i]) * k;
+  shift(f.v[0] * d, f.v[1] * d, f.v[2] * d);
+}
+function shift(ahead, right, up) {                  // the free camera, by metres the way it looks, to its right and up; never into the ground or out of sight
+  const f = st.fly, c = Math.cos(f.yaw), s = Math.sin(f.yaw), cp = Math.cos(f.pitch), far = D.size + 300;
+  f.p = [clamp(f.p[0] + c * cp * ahead + s * right, -far, far), clamp(f.p[1] + s * cp * ahead - c * right, -far, far), clamp(f.p[2] + Math.sin(f.pitch) * ahead + up, .5, 500)];
+}
+function flyFrom() {                                // take off from what is on the screen, or from behind the vehicle if that is its driver's view
+  const q = st.cam || {p: [0, 0, 30], yaw: 0, pitch: -.5}, inside = st.view === "driver"; st.fly = {p: [...q.p], yaw: q.yaw, pitch: q.pitch, v: [0, 0, 0]};
+  if (inside) { shift(-12, 0, 0); st.fly.p[2] = 4.5; st.fly.pitch = -.2; }
+}
 let shadeBox = null;
 const CURTAIN = [D.trailer, "#f2f4f6", "#c8a24a", "#9fb4c8", D.trailer].map(hex);
 function boxShade() { const o = {}; for (const [k, L, w] of [["car", 4.4, .9], ["van", 5.6, 1], ["bus", 12, 1.28], ["cab", 5.8, 1.2], ["trailer", 13.5, 1.28]]) { const g = new Shape(); for (const e of [0, .12, .24]) g.poly([[.1 + e, -w - e, 0], [.1 + e, w + e, 0], [-L - e, w + e, 0], [-L - e, -w - e, 0]], [0, 0, 0], [0, 0, 1]); o[k] = load(g.v); } const g = new Shape(); for (const r of [.15, .2, .25]) g.poly(ring(16, a => [r * Math.cos(a), r * .85 * Math.sin(a), 0]), [0, 0, 0], [0, 0, 1]); o.man = load(g.v); return o; }
@@ -626,7 +662,8 @@ function hud(me) {
   $("mph").textContent = Math.round(Math.max(me.v.v, 0) * 2.23694);
   $("stage").textContent = D.J.map((J, i) => { const k = mod(st.t, J.C); let on = ""; for (const s of J.stages || []) { if (mod(k - s[0], J.C) < s[1]) on = s[2]; } return `J${J.no} ${on ? "stage " + on : Object.keys(J.on).length ? "changing" : "no signals"}`; }).slice(0, 4).join("   ");
   if (st.checks) { const h = now.map(q => `<div><i style="background:${STATE[q.state][0]}"></i>${esc(q.name)} ${esc(q.h.ph)}: ${STATE[q.state][1]}${esc(q.by)}</div>`).join("") || "<div>Past the signals</div>"; if ($("seen").innerHTML !== h && st.said !== h) { st.said = h; $("seen").innerHTML = h; } }
-  const a = st.me.start, b = Math.min(over(st.me), D.T); if (document.activeElement !== $("seek") || st.play) $("seek").value = 1000 * (st.t - a) / Math.max(b - a, .1);
+  const e = st.view === "fly" ? 0 : signalling(st.me, me.v.x), lit = e && blink(st.me, st.t); $("left_").style.visibility = lit && e > 0 ? "" : "hidden"; $("right_").style.visibility = lit && e < 0 ? "" : "hidden";
+  const [a, b] = reach(); if (document.activeElement !== $("seek") || st.play) $("seek").value = 1000 * (st.t - a) / Math.max(b - a, .1);
 }
 // ---- the checks ----
 const STATE = {seen: ["#3cdc64", "seen"], traffic: ["#ff9f2e", "hidden by "], wall: ["#ff4f3d", "hidden by "], side: ["#7d8792", "out of view to the side"]};
@@ -676,7 +713,7 @@ function showAt(i, d) {                             // stop where the driver's e
 let last = 0;
 function tick(now) {
   const d = Math.min((now - last) / 1000, .1); last = now;
-  if (st.me && $("pick").hidden && !st.film) { if (st.play) { st.t += d * st.speed; const e = Math.min(over(st.me), D.T); if (st.t >= e) { st.t = e; play(false); } } frame(); }
+  if (st.me && $("pick").hidden && !st.film) { if (st.view === "fly") fly(d); if (st.play) { st.t += d * st.speed; const e = reach()[1]; if (st.t >= e) { st.t = e; play(false); } } frame(); }
   requestAnimationFrame(tick);
 }
 
@@ -688,6 +725,7 @@ const PIC = {
   checks: '<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.800"/><circle cx="12" cy="12" r="1.800"/><circle cx="12" cy="17" r="1.800"/><path d="M2 8l3 2M2 16l3-2M22 8l-3 2M22 16l-3-2"/>',
   save: '<path d="M4 4h12l4 4v12H4zM8 4v5h7V4M7 20v-7h10v7"/>', page: '<path d="M5 2h9l5 5v15H5zM14 2v5h5M9.500 12L7.500 14.500l2 2.500M14.500 12l2 2.500-2 2.500"/>', film: '<rect x="2" y="6" width="13" height="12" rx="2"/><path d="M15 11l7-4v10l-7-4"/>',
   houses: '<path d="M2 21h20M4 21V9l5-4 5 4v12M14 12h6v9M8 21v-4h2v4M7.500 11.500h3M17 15v.1M17 18v.1"/>', photo: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
+  fly: '<path d="M21 3L3 10l7 4 4 7zM10 14l5-5"/>',
   map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'};
 const svg = (k, turn) => `<svg viewBox="0 0 24 24"${turn == null ? "" : ` style="transform:rotate(${turn}deg)"`}>${PIC[k] || k}</svg>`, B = {};
 function button(k, html, word, tip, fn) { const b = document.createElement("button"); b.innerHTML = html + word; b.title = tip; b.onclick = () => { fn(); b.blur(); }; $("row").append(b); B[k] = b; }
@@ -696,35 +734,44 @@ button("map", svg("map"), "Choose", "Choose another movement (M)", choose); gap(
 button("restart", svg("restart"), "Again", "Drive it again from the start (R)", () => ride(st.me)); button("play", svg("pause"), "Pause", "Play or pause (Space)", () => play());
 button("next", svg("next"), "Next", "The next vehicle that makes this movement (N)", next); gap();
 for (const s of [1, 2, 4]) button("x" + s, `<b>${s}x</b>`, "speed", s === 1 ? "True speed" : s + " times true speed", () => speed(s)); gap();
-for (const [k, w, tip] of [["driver", "Driver", "From the driver's eye (V)"], ["behind", "Behind", "From behind the vehicle (V)"], ["above", "Above", "From above: turn the wheel to go nearer (V)"]]) button(k, svg(k), w, tip, () => view(k));
+for (const [k, w, tip] of [["driver", "Driver", "From the driver's eye (V)"], ["behind", "Behind", "From behind the vehicle (V)"], ["above", "Above", "From above: turn the wheel to go nearer (V)"], ["fly", "Fly", "Fly anywhere while the traffic runs: W A S D or the arrows move, E and Q go up and down, Shift is faster, and drag to look (F)"]]) button(k, svg(k), w, tip, () => view(k));
 gap(); button("checks", svg("checks"), "Checks", "Check that drivers can see the signals (C)", () => checks());
 button("houses", svg("houses"), "Buildings", houses.any ? "Show or hide the buildings (B). The checks still count them" : "Nothing in this drawing is on a layer with BUILD in its name", () => build());
 B.houses.disabled = !houses.any; B.houses.classList.toggle("on", houses.any && houses.on); gap();
 button("photo", svg("photo"), "Picture", "", () => savePicture());
 button("save", svg("save"), "Save", "Save this as a web page, a video or a picture (S)", () => saving());
 function build(on = !houses.on) { if (!houses.any) return; houses.on = on; B.houses.classList.toggle("on", on); buildWalls(); if (st.checks) panel(); }
-function play(on = !st.play) { B.photo.disabled = on; B.photo.title = on ? "Pause first, then save what you see as a picture (P)" : "Save what you see as a picture (P)"; if (on && st.me && st.t >= Math.min(over(st.me), D.T) - .05) st.t = st.me.start; st.play = on; B.play.innerHTML = svg(on ? "pause" : "play") + (on ? "Pause" : "Play"); B.play.classList.toggle("on", on); }
+function play(on = !st.play) { B.photo.disabled = on; B.photo.title = on ? "Pause first, then save what you see as a picture (P)" : "Save what you see as a picture (P)"; if (on && st.me && st.t >= reach()[1] - .05) st.t = st.view === "fly" ? 0 : st.me.start; st.play = on; B.play.innerHTML = svg(on ? "pause" : "play") + (on ? "Pause" : "Play"); B.play.classList.toggle("on", on); }
 function speed(s) { st.speed = s; for (const k of [1, 2, 4]) B["x" + k].classList.toggle("on", k === s); }
-function view(v) { st.view = v; st.yaw = st.pitch = 0; st.north = null; for (const k of ["driver", "behind", "above"]) B[k].classList.toggle("on", k === v); }
+const reach = () => st.view === "fly" ? [0, D.T] : span();      // what the bar covers: all the traffic when flying, or else the one drive
+function caption() { const f = st.view === "fly"; $("own").hidden = f; $("keys").hidden = !f; $("move").textContent = f ? "Flying" : st.me ? `${st.me.r.n[1]} to ${st.me.r.n[3]}, in ${KINDNAME[st.me.kind]}` : ""; }
+function view(v) {
+  if (v === "fly" && st.view !== "fly") flyFrom(); else if (v !== "fly" && st.view === "fly" && st.me) st.t = clamp(st.t, ...span());
+  down.clear(); st.view = v; caption(); st.yaw = st.pitch = 0; st.north = null; for (const k of ["driver", "behind", "above", "fly"]) B[k].classList.toggle("on", k === v); }
 function mine(a = st.from, b = st.to) { return cars.filter(c => c.r.n[0] === a && c.r.n[2] === b && c.born >= 0 && Math.min(over(c), D.T) - c.start > 5).sort((p, q) => p.born - q.born); }
-function ride(c) { st.me = c; st.t = c.start; st.yaw = st.pitch = 0; st.north = null; $("pick").hidden = true; $("move").textContent = `${c.r.n[1]} to ${c.r.n[3]}, in ${KINDNAME[c.kind]}`; const m = mine(c.r.n[0], c.r.n[2]); B.next.disabled = m.length < 2; if (st.checks) { set.kind = c.kind; again(); } play(true); }
+function ride(c) { st.me = c; st.t = c.start; st.yaw = st.pitch = 0; st.north = null; $("pick").hidden = true; caption(); const m = mine(c.r.n[0], c.r.n[2]); B.next.disabled = m.length < 2; if (st.checks) { set.kind = c.kind; again(); } play(true); }
 function next() { const m = mine(st.me.r.n[0], st.me.r.n[2]); ride(m[(m.indexOf(st.me) + 1) % m.length]); }
 function choose() { play(false); saving(false); $("pick").hidden = false; plan(); }
-$("seek").oninput = e => { if (st.me) { const a = st.me.start, b = Math.min(over(st.me), D.T); st.t = a + (b - a) * e.target.value / 1000; } };
+$("seek").oninput = e => { if (st.me) { const [a, b] = reach(); st.t = a + (b - a) * e.target.value / 1000; } };
 addEventListener("keydown", e => {
   if (st.film) { if (e.key === "Escape") st.film = null; return; }
   if (!$("save").hidden && e.key === "Escape") return saving(false);
   if (/^(SELECT|INPUT)$/.test(e.target.tagName) && e.target !== $("seek")) return;
   if (!$("pick").hidden) { if (e.key === "Escape" && st.me) $("pick").hidden = true; return; }
-  const go = {" ": () => play(), r: () => ride(st.me), n: next, m: choose, c: () => checks(), b: () => build(), p: () => { if (!st.play) savePicture(); }, s: () => saving(), v: () => view({driver: "behind", behind: "above", above: "driver"}[st.view]), ArrowLeft: () => st.t = Math.max(st.t - 5, st.me.start), ArrowRight: () => st.t = Math.min(st.t + 5, over(st.me), D.T)}[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (st.view === "fly" && !e.ctrlKey && !e.metaKey && !e.altKey && (KEYS[e.code] || e.key === "Shift")) { down.add(e.code); if (KEYS[e.code]) e.preventDefault(); $("seek").blur(); return; }
+  const go = {f: () => view(st.view === "fly" ? "behind" : "fly"), " ": () => play(), r: () => ride(st.me), n: next, m: choose, c: () => checks(), b: () => build(), p: () => { if (!st.play) savePicture(); }, s: () => saving(), v: () => view({driver: "behind", behind: "above", above: "fly", fly: "driver"}[st.view]), ArrowLeft: () => st.t = Math.max(st.t - 5, st.me.start), ArrowRight: () => st.t = Math.min(st.t + 5, over(st.me), D.T)}[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (go && !e.ctrlKey && !e.metaKey && !(e.key === " " && e.target.tagName === "BUTTON")) { e.preventDefault(); $("seek").blur(); go(); }
 });
-let drag = null;
-cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; };
-cv.onpointermove = e => { if (!drag) return; const x = e.clientX - drag[0], y = e.clientY - drag[1]; drag = [e.clientX, e.clientY]; if (st.view === "above") { st.yaw -= x * .005; st.up = clamp(st.up + y * .005, .12, 1.5); } else { st.yaw += x * .003 * (st.view === "driver" ? 1 : -1); st.pitch = clamp(st.pitch + y * .003 * (st.view === "driver" ? 1 : -1), -1.1, 1.1); } };
+addEventListener("keyup", e => down.delete(e.code)); addEventListener("blur", () => down.clear());
+cv.oncontextmenu = e => { if (st.view === "fly") e.preventDefault(); };
+let drag = null, slide = false;
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; slide = e.button > 0; if (e.button === 1) e.preventDefault(); cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; };
+cv.onpointermove = e => { if (!drag) return; const x = e.clientX - drag[0], y = e.clientY - drag[1]; drag = [e.clientX, e.clientY];
+  if (st.view === "fly") { const f = st.fly, k = (2 + f.p[2]) * .003; if (slide) shift(0, -x * k, y * k); else { f.yaw += x * .003; f.pitch = clamp(f.pitch + y * .003, -1.5, 1.2); } }
+  else if (st.view === "above") { st.yaw -= x * .005; st.up = clamp(st.up + y * .005, .12, 1.5); } else { st.yaw += x * .003 * (st.view === "driver" ? 1 : -1); st.pitch = clamp(st.pitch + y * .003 * (st.view === "driver" ? 1 : -1), -1.1, 1.1); } };
 cv.onpointerup = cv.onpointercancel = () => { drag = null; cv.style.cursor = ""; };
-cv.ondblclick = () => { st.yaw = st.pitch = 0; };
-cv.onwheel = e => { e.preventDefault(); if (st.view === "above") st.far = clamp(st.far * Math.exp(e.deltaY * .001), 15, 600); };
+cv.ondblclick = () => { if (st.view === "fly") { view("behind"); frame(); view("fly"); } st.yaw = st.pitch = 0; };
+cv.onwheel = e => { e.preventDefault(); if (st.view === "fly") shift(-e.deltaY * (3 + st.fly.p[2]) * .0012, 0, 0); if (st.view === "above") st.far = clamp(st.far * Math.exp(e.deltaY * .001), 15, 600); };
 
 // ---- saving it ----
 const FILM = {w: 1920, h: 1080, fps: 30, rate: 8e6};
@@ -736,7 +783,7 @@ function saving(on = $("save").hidden, words = "") {
   play(false); const [a, b] = span();
   p.innerHTML = `<header><h1>Save</h1><button id="sshut">Close</button></header>` +
     `<button class="kind" id="spage">${svg("page")}<span><b>Web page (HTML)</b><small>Every movement, to drive in any web browser. Keeps the heights and speed set in Checks.</small></span></button>` +
-    `<button class="kind" id="sfilm">${svg("film")}<span><b>Video (MP4)</b><small>This drive from start to end: ${esc(B[st.view].textContent)} view, ${st.speed}x speed${st.checks ? ", with the signal checks" : ""}. ${clock((b - a) / st.speed)} long.</small></span></button>` +
+    `<button class="kind" id="sfilm">${svg("film")}<span><b>Video (MP4)</b><small>This drive from start to end: ${st.view === "fly" ? "seen from where you are now" : esc(B[st.view].textContent) + " view"}, ${st.speed}x speed${st.checks ? ", with the signal checks" : ""}. ${clock((b - a) / st.speed)} long.</small></span></button>` +
     `<button class="kind" id="sphoto">${svg("photo")}<span><b>Picture (PNG)</b><small>What you see now, without the buttons.</small></span></button>` +
     (words ? `<p role="status">${esc(words)}</p>` : KEPT ? "" : `<p><small>This page is a temporary copy, so save it if you want to keep it.</small></p>`);
   $("sshut").onclick = () => saving(false); $("spage").onclick = savePage; $("sfilm").onclick = saveFilm; $("sphoto").onclick = savePicture;
@@ -764,7 +811,7 @@ async function savePicture() {                      // the view as it is on the 
   const c = document.createElement("canvas"), w = c.width = 1920, h = c.height = clamp(Math.round(w * cv.clientHeight / Math.max(cv.clientWidth, 1)), 700, 3840);
   st.film = {w, h}; try { frame(); const g = c.getContext("2d", {alpha: false}); g.drawImage(cv, 0, 0); captions(g, w, h); } finally { st.film = null; } frame();
   try {
-    const at = clock(st.t - st.me.start), where = await place(fileName(`${D.title ? D.title + ", " : ""}${st.me.r.n[1]} to ${st.me.r.n[3]}, ${st.view} view at ${at}`) + ".png", "image/png", "PNG picture"); if (!where) return;
+    const at = clock(st.t - reach()[0]), where = await place(fileName(`${D.title ? D.title + ", " : ""}${st.me.r.n[1]} to ${st.me.r.n[3]}, ${st.view} view at ${at}`) + ".png", "image/png", "PNG picture"); if (!where) return;
     const b = await new Promise(ok => c.toBlob(ok, "image/png")); if (!b) throw Error("this browser could not make it"); saving(true, await store(where, [b], "image/png"));
   } catch (e) { saving(true, "The picture could not be saved: " + e.message); }
 }
@@ -784,10 +831,11 @@ async function packer(cv2) {                        // the first way of packing 
 const turnOver = () => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });   // unlike a timer, not slowed in a hidden tab
 function captions(g, W = FILM.w, H = FILM.h) {                              // the words of the page, drawn on the picture
   const say = (s, x, y, size, col, bold) => { g.font = `${bold ? 700 : 400} ${size}px system-ui,"Segoe UI",sans-serif`; g.fillStyle = col; g.fillText(s, x, y); return g.measureText(s).width; };
-  const seen = st.checks ? now : [], move = $("move").textContent, stage = $("stage").textContent, ctl = $("ctl").textContent, up = ctl ? 28 : 0; g.textBaseline = "alphabetic"; g.textAlign = "left";
+  const seen = st.checks ? now : [], move = $("move").textContent, stage = $("stage").textContent, ctl = $("ctl").textContent, up = (ctl ? 28 : 0) - (st.view === "fly" ? 52 : 0), top = st.view === "fly" ? -52 : 0; g.textBaseline = "alphabetic"; g.textAlign = "left";
   g.font = '700 23px system-ui,"Segoe UI",sans-serif'; let w = g.measureText(move).width; g.font = '400 20px system-ui,"Segoe UI",sans-serif'; w = Math.max(w, g.measureText(stage).width, g.measureText(ctl).width * 1.08, ...seen.map(q => 24 + g.measureText(`${q.name} ${q.h.ph}: ${STATE[q.state][1]}${q.by}`).width));
   g.fillStyle = "#23272ee8"; g.beginPath(); g.roundRect(22, 22, w + 48, 136 + up + seen.length * 28, 16); g.fill();
-  const n = say($("mph").textContent, 46, 76, 48, "#fff", true); say("mph", 56 + n, 76, 22, "#aab3bf"); say(move, 46, 110, 23, "#e8ebef", true); say(ctl, 46, 138, 20, D.control[1], true); say(stage, 46, 140 + up, 20, "#aab3bf");
+  if (!top) { const n = say($("mph").textContent, 46, 76, 48, "#fff", true); say("mph", 56 + n, 76, 22, "#aab3bf"); for (const [k, x] of [["left_", 116], ["right_", 146]]) if (!$(k).style.visibility) say($(k).textContent, x + n, 74, 28, "#3cdc64"); }
+  say(move, 46, 110 + top, 23, "#e8ebef", true); say(ctl, 46, 138 + top, 20, D.control[1], true); say(stage, 46, 140 + up, 20, "#aab3bf");
   seen.forEach((q, i) => { g.fillStyle = STATE[q.state][0]; g.beginPath(); g.arc(55, 163 + up + i * 28, 8, 0, 7); g.fill(); say(`${q.name} ${q.h.ph}: ${STATE[q.state][1]}${q.by}`, 70, 170 + up + i * 28, 20, "#e8ebef"); });
   g.fillStyle = "#23272ecc"; g.fillRect(0, H - 38, W, 38); g.textAlign = "center"; const words = $("note").textContent; g.font = '400 18px system-ui,"Segoe UI",sans-serif'; say(words, W / 2, H - 13, Math.min(18, 18 * (W - 40) / g.measureText(words).width), "#d6dbe2");
 }
@@ -833,11 +881,16 @@ function list() {
   const make = (html, on, fn, off) => { const b = document.createElement("button"); b.className = "arm" + (on ? " on" : ""); b.innerHTML = html; b.disabled = !!off; b.onclick = fn; return b; };
   put("from", [...arms.values()].map(a => make(svg('<path d="M3 12h13M11 7l5 5-5 5M21 4v16"/>') + esc(a.name), st.from === a.id, () => { st.from = a.id; st.to = null; list(); plan(); })));
   const seen = new Map(); for (const r of D.routes) if (r.n[0] === st.from && !seen.has(r.n[2])) seen.set(r.n[2], r);
-  put("to", [...seen.values()].sort((p, q) => q.n[4] - p.n[4]).map(r => { const n = mine(st.from, r.n[2]).length; return make(svg(TURN, r.n[5] > 1 ? 0 : -r.n[4]) + esc(r.n[3]) + `<small>${r.n[5] > 1 ? "through " + r.n[5] + " junctions" : turnWord(r.n[4])}, ${n ? n + (n === 1 ? " vehicle" : " vehicles") : "no vehicles"}</small>`, st.to === r.n[2], () => { st.to = r.n[2]; list(); plan(); }, !n); }));
+  put("to", [...seen.values()].sort((p, q) => q.n[4] - p.n[4]).map(r => { const n = mine(st.from, r.n[2]).length; return make(svg(TURN, r.n[5] > 1 ? 0 : -r.n[4]) + esc(r.n[3]) + `<small>${r.n[5] > 1 ? "through " + r.n[5] + " junctions" : turnWord(r.n[4])}, ${r.n[6] ? "no flow, so one car is added" : n ? n + (n === 1 ? " vehicle" : " vehicles") : "no vehicles"}</small>`, st.to === r.n[2], () => { st.to = r.n[2]; list(); plan(); }, !n); }));
   if (!st.from) $("to").textContent = "Choose where you come from first.";
   $("go").disabled = !st.to || !mine().length;
 }
 $("go").onclick = () => { const m = mine(), warm = m.filter(c => c.born >= 60); const pool = warm.length ? warm : m; ride(pool.find(c => c.kind === "car") || pool[0]); };
+$("soar").onclick = () => {                         // no need to choose a way first: start above the middle, looking north
+  const t = Math.min(60, D.T / 4), c = cars.filter(c => c.born >= 0).sort((p, q) => Math.abs(p.start - t) - Math.abs(q.start - t))[0];
+  ride(c); view("fly"); st.t = t; const n = clamp(D.size, 60, 700); st.fly = {p: [0, -n * .55, n * .4], yaw: HALF, pitch: -.63, v: [0, 0, 0]};
+};
+$("soar").disabled = !cars.some(c => c.born >= 0);
 let to = null;
 function plan() {
   const c = $("plan"), r = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; c.width = W * r; c.height = H * r;

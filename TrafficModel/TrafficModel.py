@@ -107,7 +107,10 @@ class Tile(tk.Canvas):
         if self.paint:
             self.paint(self, self.w_ + 4, self.h_ + 2 - text_h)
         if self.name:
-            self.create_text(self.w_ / 2 + 2, self.h_ - 5, text=self.name, fill=FG, font=(FONT, 8))
+            t = self.create_text(self.w_ / 2 + 2, self.h_ - 5, text=self.name, fill=FG, font=(FONT, 8))
+            x0, _, x1, _ = self.bbox(t)
+            if x1 - x0 > self.w_ + 4:                            # Windows' letters are wider
+                self.itemconfigure(t, font=(FONT, 7))
 
 
 def paint_shapes(c, shapes, win, pick=None):
@@ -197,7 +200,8 @@ class App:
               ("weave", "Weaving", "Mark a connector as lane changing between junctions, or clear it"), None,
               ("zone", "Zone", "Where traffic enters and leaves the model. Click beside the outer end of an arm: it joins the nearest entry and exit."),
               ("ped", "Crossing", "A signalled pedestrian crossing: click one kerb, then the other. Its walking time is measured."),
-              ("junction", "Junction", "Add a junction label. New arms join the nearest junction."), None,
+              ("junction", "Junction", "Add a junction label. New arms join the nearest junction."),
+              ("split", "Split Arm", "Cut an arm in two to put a junction in the middle of it. Its connectors stay at both ends. Do the other side of the road beside it, and both share the junction."), None,
               ("AM", "AM peak", "Show the morning peak: its own flows, stages and timings"),
               ("PM", "PM peak", "Show the evening peak: its own flows, stages and timings"),
               ("OP", "Off peak", "Show the off peak: its own flows, stages and timings"), None,
@@ -224,10 +228,11 @@ class App:
         self.pick = None                          # (tool, what to do with the points) while picking
         self.pick_mode, self.prompt = None, ""
         self.tool, self.online, self.signals, self.flows, self.anim, self.control = None, None, None, None, None, None
+        self.giving = None                        # the movement being offered to give way to
         self.checking = False                     # the model check is in the panel, in place of the checklist
         self.siting, self.site = False, None      # the Buildings page is there instead
         self.check_at = 0.0                       # how far down it is scrolled
-        self.count, self.width, self.way, self.flare, self.route = 2, 3.25, "in", 30.0, "auto"
+        self.count, self.width, self.way, self.flare, self.route, self.room = 2, 3.25, "in", 30.0, "auto", 20.0
         self.rows, self.reported = [], None                      # the model as it was when its report was last saved
         self.waiting, self.built, self.choices = set(), None, None    # numbers being stepped; what the panel and choices show
         root.title("Traffic Model")
@@ -252,7 +257,7 @@ class App:
                     tk.Frame(f, bg="#4a515c", width=1).pack(side="left", fill="y", padx=5, pady=6)
                     continue
                 k = t[0]
-                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62 if row is self.TOOLS[0] else 48 if row is self.TOOLS[2] else 54)
+                self.tiles[k] = Tile(f, k, t[1], t[2], lambda k=k: self.press(k), w=50 if k in PERIODS else 62 if row is self.TOOLS[0] else 48 if row is self.TOOLS[2] else 52)
                 self.tiles[k].pack(side="left", padx=2, pady=2)
         # set heights, so that no button moves while it is being used
         self.strip = tk.Frame(self.root, bg=BG, height=84)
@@ -265,6 +270,8 @@ class App:
         self.canvas.bind("<Configure>", lambda e: self.picture())
         self.canvas.bind("<Button-1>", self.canvas_click)
         self.unproject = None
+        self.root.bind("<Left>", lambda e: self.step_key(e, -1))
+        self.root.bind("<Right>", lambda e: self.step_key(e, 1))
         self.panel = tk.Frame(self.root, bg=BG)
         self.status = tk.Label(self.root, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", padx=8, pady=3)
         self.status.pack(fill="x", side="bottom")
@@ -283,7 +290,7 @@ class App:
 
     def options(self):
         """The choices for the tool in use, as pictures."""
-        now = (self.tool, self.pick_mode, self.way, self.count, self.flare, self.route)
+        now = (self.tool, self.pick_mode, self.way, self.count, self.flare, self.route, self.room)
         if now == self.choices:
             return
         self.choices = now
@@ -326,6 +333,15 @@ class App:
                     c.create_rectangle(w / 2 - 12, 4, w / 2, h - 2, fill="#8b929c", outline="")
                     c.create_polygon(w / 2 + 1, 4, w / 2 + 13, 4, w / 2 + 13, b - 5, w / 2 + 1, b + 3, fill="#ffe98a")
                 Tile(g, None, "%d m" % n, "", lambda n=n: self.option("flare", float(n)), paint, 50, 60, self.flare == n).pack(side="left", padx=1)
+        if t == "split":
+            g = cell("Gap left for the junction")
+            for n in (10, 15, 20, 30, 40):
+                def paint(c, w, h, n=n):
+                    b = 2 + n * 0.3
+                    for y in ((2, h / 2 - b), (h / 2 + b, h - 2)):
+                        c.create_rectangle(w / 2 - 8, y[0], w / 2 + 8, y[1], fill="#8b929c", outline="")
+                    c.create_line(w / 2, h / 2 + b, w / 2, h / 2 - b, fill="#4fd1d9", width=2)
+                Tile(g, None, "%d m" % n, "", lambda n=n: self.option("room", float(n)), paint, 50, 60, self.room == n).pack(side="left", padx=1)
         if self.pick_mode:
             g = cell("In CADCraft")
             if self.pick_mode == "points":
@@ -472,7 +488,11 @@ class App:
             self.checklist()
         self.panel.about = s
         listing = (self.checking or self.siting) and not self.selection
-        self.canvas.configure(height=110 if listing and (self.siting or self.root.winfo_height() < 800) else 240)     # room for the list in a short window
+        high = 110 if listing and (self.siting or self.root.winfo_height() < 800) else 240      # room for the list in a short window
+        if self.selection and old.winfo_ismapped():              # and for every button of the item shown
+            self.panel.update_idletasks()
+            high = max(110, min(high, self.canvas.winfo_height() + old.winfo_height() - self.panel.winfo_reqheight()))
+        self.canvas.configure(height=high)
         replace(old, self.panel, fill="both", expand=True, padx=8, pady=6)
         self.built = s, self.checking, self.siting, v.items
         for n in ("check", "buildings"):
@@ -599,10 +619,10 @@ class App:
         x = 18 + len(self.rows) * 23
         c.create_text(x, 15, anchor="w", fill=FG, font=(FONT, 9), text=self.cut("Next: %s. %s" % (now[1], now[3]) if now else "All done", max(c.winfo_width() - x - 8, 60)))
 
-    def title(self, s, close=False):
+    def title(self, s, close=False, wrap=560):
         f = tk.Frame(self.panel, bg=BG)
         f.pack(fill="x", pady=(0, 4))
-        tk.Label(f, text=s, bg=BG, fg=FG, font=(FONT, 10, "bold" if close else "normal"), wraplength=560, justify="left").pack(side="left")
+        tk.Label(f, text=s, bg=BG, fg=FG, font=(FONT, 10, "bold" if close else "normal"), wraplength=wrap, justify="left").pack(side="left")
         if close:
             Tile(f, None, "", "Back to the model check" if self.checking else "Back to the buildings" if self.siting else "Show the whole model", lambda: self.choose(None),
                  lambda c, w, h: (c.create_line(7, 7, w - 7, h - 7, fill=FG, width=2), c.create_line(7, h - 7, w - 7, 7, fill=FG, width=2)),
@@ -613,6 +633,55 @@ class App:
         f = tk.Frame(self.panel, bg=BG)
         f.pack(fill="x", pady=2)
         return f
+
+    def arrows(self, parent, words, step, tips, side="left"):
+        """Back and forward buttons with where they are now between them."""
+        f = tk.Frame(parent, bg=BG)
+        f.pack(side=side, padx=4)
+        def arrow(d):
+            return lambda c, w, h: c.create_polygon(w / 2 + 6 * d, h / 2, w / 2 - 5 * d, h / 2 - 8, w / 2 - 5 * d, h / 2 + 8, fill="#4fd1d9")
+        Tile(f, None, "", tips[0], lambda: step(-1), arrow(-1), 28, 24).pack(side="left")
+        tk.Label(f, text=words, bg=BG, fg=FG, font=(FONT, 9), padx=6).pack(side="left")
+        Tile(f, None, "", tips[1], lambda: step(1), arrow(1), 28, 24).pack(side="left")
+        return f
+
+    def step_conn(self, d):
+        """To the connector before or after the selected one, round to the other end from the last."""
+        ids = [c["id"] for c in self.view.order()]
+        if ids:
+            self.choose(ids[(ids.index(self.selection) + d) % len(ids)] if self.selection in ids else ids[0 if d > 0 else -1])
+
+    def step_key(self, e, d):
+        """The arrow keys do the same, unless something is being typed."""
+        i = self.view.get(self.selection or "")
+        if i and i["k"] == "conn" and not isinstance(self.root.focus_get(), tk.Entry):
+            self.step_give(d) if self.giving else self.step_conn(d)
+
+    def step_give(self, d):
+        ids = [o["id"] for o in self.view.meets(self.view.get(self.selection))]
+        self.giving = ids[(ids.index(self.giving) + d) % len(ids)] if self.giving in ids else ids[0] if ids else None
+        self.built = None
+        self.show()
+
+    def give_row(self, c):
+        """Choosing what a movement gives way to, one after another, without a click on the drawing."""
+        v = self.view
+        ids = [o["id"] for o in v.meets(c)]
+        if self.giving not in ids:
+            self.giving = None
+            return
+        r, on = self.row(), self.giving in c["gw"]
+        self.arrows(r, "%s  (%d of %d)" % (v.label(self.giving), ids.index(self.giving) + 1, len(ids)), self.step_give,
+                    ("The movement before, of those that meet this one", "The next movement that meets this one"))
+        def put():
+            self.stop()
+            self.set_giveway(c["id"], self.giving, None)
+        Tile(r, "giveway", "Gives way" if on else "Give way", "Stop giving way to it" if on else "Give way to the movement shown in red", put, on=on, w=62).pack(side="left", padx=4)
+        def done():
+            self.giving = self.built = None
+            self.stop()
+            self.show()
+        Tile(r, "finish", "Done", "Close this", done, w=50).pack(side="left")
 
     def group(self, parent, title):
         f = tk.Frame(parent, bg=BG)
@@ -667,6 +736,12 @@ class App:
                  on=not l["short"], w=52).pack(side="left", padx=1)
             Tile(g, "short", "Short", "A flare fed by the lane beside it", lambda: self.edit(lambda m: m.set_short(ref, self.flare), "Lane %s is short" % n),
                  on=bool(l["short"]), w=52).pack(side="left", padx=1)
+        if arm["dir"] == "in" and not join and not l["sig"] and v.priority(arm["id"]):
+            sides = v.side_roads(arm["id"])
+            side = arm["id"] in sides
+            g = self.group(r, "Arm %d here is the" % arm["no"])
+            Tile(g, "main_road", "Main road", "The other roads give way to it", lambda: self.priority(arm["id"], "main"), on=bool(sides) and not side, w=62).pack(side="left", padx=1)
+            Tile(g, "priority", "Side road", "It gives way to the main road. The road opposite does too", lambda: self.priority(arm["id"], "side"), on=side, w=62).pack(side="left", padx=1)
         r = self.row()
         if l["sig"]:
             self.letters(r, "Phase", l["ph"], lambda p: self.set_lane(ref, "ph", p, "Phase of lane " + n))
@@ -709,26 +784,54 @@ class App:
                 m.get(arm["id"])["name"] = s
                 m.touch(arm["id"])
             self.edit(fn, "Name of arm %d" % arm["no"])
-        self.entry(r, "Name of arm %d" % arm["no"], arm["name"], name).pack(side="left", anchor="n", padx=(0, 12))
+        self.entry(r, "Name of arm %d" % arm["no"], arm["name"], name, 15).pack(side="left", anchor="n", padx=(0, 10))
         def drop():
             self.edit(lambda m: m.remove(arm["id"]), "Deleted arm %d" % arm["no"])
-        Tile(r, "delete", "Whole arm", "Delete arm %d with its lanes and connectors" % arm["no"], drop, w=62).pack(side="right")
-        if arm["dir"] == "in":
-            on = bool(arm.get("join"))
-            Tile(r, "join", "Only joins", "Arm %d has no signal or stop line: its lanes only lead on to others. Press again to give it signals." % arm["no"],
-                 lambda: self.edit(lambda m: m.set_join(arm["id"], not on), "Arm %d %s" % (arm["no"], "has signals again: give its lanes their phase letters" if on else "only joins lanes")),
-                 on=on, w=62).pack(side="right", padx=(0, 6))
+        Tile(r, "delete", "Whole arm", "Delete arm %d with its lanes and connectors" % arm["no"], drop, w=58).pack(side="right")
+        on = bool(arm.get("join"))
+        Tile(r, "join", "Only joins", "Arm %d has no signal or stop line: its lanes only lead on to others, such as between two links. Press again to make it %s." % (
+             arm["no"], "an exit" if arm["dir"] == "out" or arm.get("exit") else "one with signals"),
+             lambda: self.edit(lambda m: m.set_join(arm["id"], not on), "Arm %d %s" % (arm["no"], "only joins lanes. Connect it to the next link" if not on else
+                               "is an exit again" if arm.get("exit") else "has signals again: give its lanes their phase letters")),
+             on=on, w=58).pack(side="right", padx=(0, 4))
+        g = self.group(r, "Move")
+        end = "its end" if on else "its stop line" if arm["dir"] == "in" else "where it starts"
+        Tile(g, "stop_line", "End" if on else "Stop line" if arm["dir"] == "in" else "Start", "Move %s forwards or back: click the new place on the drawing. Settings and connectors stay." % end,
+             lambda: self.move_end(self.selection, end), w=58, h=54).pack(side="left", padx=1)
+        Tile(g, "redraw", "Redraw", "Draw arm %d again along a new line. Its lanes, settings and connectors stay." % arm["no"], lambda: self.redraw_arm(arm["id"], end), w=58, h=54).pack(side="left", padx=1)
+        if not on:
+            to = "an entry" if arm["dir"] == "out" else "an exit"
+            g = self.group(r, "Swap to " + to)
+            Tile(g, "swap_turn", "Turn round", "Arm %d becomes %s on the same piece of road, with its traffic running the other way. Its connectors are deleted, as they no longer fit." % (
+                 arm["no"], to), lambda: self.swap(arm["id"]), w=62, h=54).pack(side="left", padx=1)
+            Tile(g, "swap_far", "Other end", "Arm %d becomes %s the junction at its other end. Its traffic runs the same way, and the connectors that lead on to it stay." % (
+                 arm["no"], "an entry to" if arm["dir"] == "out" else "an exit from"), lambda: self.swap(arm["id"], True), w=62, h=54).pack(side="left", padx=1)
         js = self.view.kind("junc")
         if len(js) > 1:
             g = self.group(r, "Junction")
-            for j in js:
+            wide = 4 if len(js) > 4 else 2                        # in rows, so that any number fits
+            high = max(50 // -(-len(js) // wide), 14)
+            box = tk.Frame(g, bg=BG)
+            box.pack()
+            for n, j in enumerate(js):
                 def put(j=j):
                     def fn(m):
                         m.get(arm["id"])["j"] = j["id"]
                         m.touch(arm["id"])
                     self.edit(fn, "Arm %d is at junction %d" % (arm["no"], j["no"]))
-                Tile(g, None, "J%d" % j["no"], j["name"], put, lambda c, w, h: c.create_image(w / 2, h / 2, image=self.small("junction")),
-                     38, 40, on=arm["j"] == j["id"]).pack(side="left", padx=1)
+                Tile(box, None, "", "%s: J%d" % (j["name"], j["no"]), put, lambda c, w, h, j=j: c.create_text(w / 2, h / 2, text="J%d" % j["no"], fill=FG, font=(FONT, 9)),
+                     25, min(high, 25) - 2, on=arm["j"] == j["id"]).grid(row=n // wide, column=n % wide, padx=1, pady=1)
+
+    def swap(self, aid, far=False):
+        test = copy.deepcopy(self.view)
+        try:
+            n = test.swap(aid, far)
+        except ValueError as e:
+            return self.message(str(e), True)
+        a = test.get(aid)
+        self.edit(lambda m: m.swap(aid, far), "Arm %d is now an %s %s %s%s%s" % (
+            a["no"], *(("entry", "to") if a["dir"] == "in" else ("exit", "from")), test.get(a["j"])["name"],
+            ". %d connector%s deleted" % (n, "s" * (n > 1)) if n else "", ". Give its lanes their phase letters" if a["lanes"][0]["sig"] else ""))
 
     def arm_panel(self, a):
         self.title("Arm %d %s: %d lane%s %s the junction. Click a lane in the picture for its settings." %
@@ -741,7 +844,10 @@ class App:
         m_, sec = v.cruise(c)
         turn = {"L": "left turn", "R": "right turn", "A": "ahead", "U": "U-turn"}[v.turn(c)]
         on = ", %.1f s with its lanes" % v.drive(c)[1] if v.lane(c["b"])[0]["dir"] == "in" else ""
-        self.title("%s: %s, %.1f m%s, %.1f s to drive%s" % (v.label(c["id"]), turn, m_, ", radius %.1f m" % r if r else "", sec, on), True)
+        f = self.title("%s: %s, %.1f m%s, %.1f s to drive%s" % (v.label(c["id"]), turn, m_, ", radius %.1f m" % r if r else "", sec, on), True, 450)
+        ids = [o["id"] for o in v.order()]
+        self.arrows(f, "%d of %d" % (ids.index(c["id"]) + 1, len(ids)), self.step_conn, ("The connector before this one. The left arrow key does the same.",
+                    "The next connector: each lane's from left to right, then the next lane. The right arrow key does the same."), "right")
         def put(key, x, say):
             def fn(m):
                 m.get(c["id"])[key] = x
@@ -766,24 +872,35 @@ class App:
              on=bool(c.get("via")), w=62).pack(side="left", padx=1)
         r = self.row()
         g = self.group(r, "Gives way to (click one to remove it)")
-        for o in c["gw"]:
+        box = tk.Frame(g, bg=BG)                                  # three to a line
+        box.pack(side="left")
+        for n, o in enumerate(c["gw"]):
             def drop(o=o):
                 def fn(m):
                     m.get(c["id"])["gw"].remove(o)
                     m.touch(c["id"])
                 self.edit(fn, "Give way removed")
-            Tile(g, None, "", v.label(o), drop, lambda k, w, h, o=o: (k.create_image(18, h / 2, image=self.small("giveway")),
-                 k.create_text(34, h / 2, text=v.label(o), fill=FG, font=(FONT, 9), anchor="w")), 120, 30).pack(side="left", padx=1)
-        Tile(g, "giveway", "Add", "Click the movement this one gives way to", lambda: self.giveway_from(c["id"]), w=56).pack(side="left", padx=1)
+            Tile(box, None, "", v.label(o), drop, lambda k, w, h, o=o: (k.create_image(18, h / 2, image=self.small("giveway")),
+                 k.create_text(34, h / 2, text=v.label(o), fill=FG, font=(FONT, 9), anchor="w")), 120, 30).grid(row=n // 3, column=n % 3, padx=1, pady=1)
+        Tile(g, "giveway", "Add", "Go through the movements that meet this one, or click one on the drawing", lambda: self.giveway_from(c["id"]), w=56).pack(side="left", padx=1)
         ops = [o for o in v.opposers(c) if o["id"] not in c["gw"]]
         if ops:
             def all_(m):
                 m.get(c["id"])["gw"] += [o["id"] for o in ops]
                 m.touch(c["id"])
-            Tile(g, "check", "Suggested", "Gives way to the oncoming movements it crosses: " + ", ".join(v.label(o["id"]) for o in ops),
+            Tile(g, "check", "Suggested", ("Gives way to what goes round the roundabout in front of it: " if v.circling(c) else "Gives way to the movements it crosses or joins: ") + ", ".join(v.label(o["id"]) for o in ops),
                  lambda: self.edit(all_, "Give way added"), w=62).pack(side="left", padx=1)
-        if c["gw"]:
-            tk.Label(r, text="Starts from intercept %d and slope %.2f" % v.giveway(c), bg=BG, fg=DIM, font=(FONT, 8)).pack(side="left", pady=(20, 0))
+        if v.circling(c) and v.ring_left(v.lane(c["a"])[0]["j"]):
+            Tile(g, "roundabout", "Roundabout", "Every entry to this roundabout gives way to what goes round in front of it. Entries with no phase letter lose their signals.",
+                 lambda: self.whole_ring(v.lane(c["a"])[0]["j"]), w=68).pack(side="left", padx=1)
+        aid = c["a"].split(".")[0]
+        if v.priority(aid) and v.side_roads(aid) and (any(v.owing(o) for o in v.kind("conn") if o["a"].split(".")[0] in v.crossroads(aid)) or v.lane(c["a"])[1]["sig"]):
+            Tile(g, "priority", "Junction", "For a junction without signals: the side road gives way to the main road, and right turns to what they cross. Lanes here with no phase letter lose their signals.",
+                 lambda: self.priority(aid), w=62).pack(side="left", padx=1)
+        if self.giving:
+            self.give_row(c)
+        if c["gw"] and not self.giving:
+            tk.Label(self.row(), text="Gap acceptance starts from intercept %d and slope %.2f" % v.giveway(c), bg=BG, fg=DIM, font=(FONT, 8)).pack(side="left")
 
     def zone_panel(self, z):
         v = self.view
@@ -855,6 +972,11 @@ class App:
                 pts += [p for a in v.kind("arm") if a["j"] == aid for p in a["pts"][:1]]
             pad = 6 * v.S
             box = [(min(p[0] for p in pts) - pad, min(p[1] for p in pts) - pad), (max(p[0] for p in pts) + pad, max(p[1] for p in pts) + pad)]
+        if i and i["k"] == "conn":                                # over the others, which often run along the same way
+            strip = lambda o, rgb, w: {"t": "line", "tag": "", "pts": v.path(o)[0], "rgb": rgb, "w": w * v.S, "closed": False}
+            shapes = shapes + [strip(o, (255, 150, 60), 0.5) for o in map(v.get, i["gw"]) if o and o["id"] != self.giving]
+            shapes += [strip(v.get(self.giving), (255, 80, 70), 0.9)] if self.giving and v.get(self.giving) else []
+            shapes += [strip(i, (255, 225, 0), 0.8)]
         self.unproject = paint_shapes(c, shapes, box, s)
 
     def canvas_click(self, e):
@@ -865,6 +987,8 @@ class App:
         e = self.root.focus_get() if iid != self.selection else None
         if e and str(e).startswith(str(self.panel)) and getattr(e, "unsaved", None) and e.unsaved():
             e.put()                               # typed, but Enter not pressed yet
+        if iid != self.selection:
+            self.giving = None
         self.selection = iid
         self.show()
 
@@ -966,6 +1090,8 @@ class App:
         elif k == "ped":
             self.ask("two", ["Click the middle of the crossing at one kerb", "Click it at the other kerb"], True,
                      lambda p: self.edit(lambda m: m.add_ped(p[0], p[1]), "Crossing added", k))
+        elif k == "split":
+            self.ask("one", ["Click a lane where the middle of the new junction goes"], False, lambda p: self.on_item(p[0], ("lane",), lambda s: self.split(s, p[0])))
         elif k == "junction":
             self.ask("one", ["Click where the junction's label goes"], False, lambda p: self.edit(lambda m: m.add_junction(p[0]), "Junction added", k))
         elif k == "delete":
@@ -1060,15 +1186,72 @@ class App:
         self.light(None)
         self.ask("points", self.PATH, False, lambda via: self.edit(lambda m: m.set_via(cid, via), "Path drawn"))
 
+    def split(self, ref, p):
+        aid, test = ref.split(".")[0], copy.deepcopy(self.view)
+        try:
+            new, jid, made = test.split(aid, p, self.room)
+        except ValueError as e:
+            return self.again(str(e))
+        a, j = test.get(aid), test.get(jid)
+        self.edit(lambda m: m.split(aid, p, self.room), "Arm %d split: arm %d leads up to %s%s" % (a["no"], test.get(new)["no"], "a new junction, " * made + "J%d" % j["no"],
+                  ". Click the other side of the road too, if it has one" if made else ", shared with the other side of the road"), "split")
+
+    def move_end(self, ref, end):
+        self.light(None)
+        def done(p):
+            test = copy.deepcopy(self.view)
+            try:
+                far, lost = test.move_end(ref, p[0])
+            except ValueError as e:
+                return self.message(str(e), True)
+            a = test.get(ref.split(".")[0])
+            way = ("forwards" if far > 0 else "back") if a["dir"] == "in" else "closer to the junction" if far > 0 else "further from the junction"
+            self.edit(lambda m: m.move_end(ref, p[0]), "Arm %d: moved %s %.1f m %s%s" % (a["no"], end, abs(far), way, self.paths(lost)))
+        self.ask("one", ["Click where the exit should start" if end == "where it starts" else "Click where %s should be" % end.replace("its", "the")], True, done)
+
+    @staticmethod
+    def paths(lost): return ". %d hand drawn path%s automatic again" % (lost, " is" if lost == 1 else "s are") if lost else ""
+
+    def redraw_arm(self, aid, end):
+        self.light(None)
+        a = self.view.get(aid)
+        def done(p):
+            test = copy.deepcopy(self.view)
+            try:
+                lost = test.redraw_arm(aid, p)
+            except ValueError as e:
+                return self.message(str(e), True)
+            self.edit(lambda m: m.redraw_arm(aid, p), "Arm %d redrawn%s" % (a["no"], self.paths(lost)))
+        edge = "the nearside edge of its first full length lane" if a["lanes"][0]["short"] else "the nearside kerb"
+        self.ask("points", ["Arm %d: click %s at %s" % (a["no"], edge, end), "Click along the road, away from the junction",
+                            "Click further along to follow a bend, or press Enter to finish"], True, done)
+
     def giveway(self, p):
         ids = [self.view.hit(x, ("conn",)) for x in p]
         if len(ids) < 2 or None in ids or ids[0] == ids[1]:
             return self.again("Click two different connectors: the one giving way, then the other.")
         self.set_giveway(ids[0], ids[1], "giveway")
 
+    def whole_ring(self, jid):
+        n, dark = copy.deepcopy(self.view).give_ways(jid)
+        self.edit(lambda m: m.give_ways(jid), "%d movements give way at the roundabout%s" % (
+            n, ". Signals taken off lane%s %s, which had no phase" % ("s" * (len(dark) > 1), ", ".join(map(self.view.label, dark))) if dark else ""))
+
+    def priority(self, aid, pri=None):
+        n, dark = copy.deepcopy(self.view).set_priority(aid, pri)
+        self.edit(lambda m: m.set_priority(aid, pri), "%s%d movement%s give%s way%s" % (
+            "Arm %d is the %s road. " % (self.view.get(aid)["no"], pri) if pri else "", n, "s" * (n != 1), "s" * (n == 1),
+            ". Signals taken off lane%s %s, which had no phase" % ("s" * (len(dark) > 1), ", ".join(map(self.view.label, dark))) if dark else ""))
+
     def giveway_from(self, cid):
         self.light(None)
-        self.ask("one", ["Click the movement this one gives way to"], False, lambda p: self.on_conn(p, lambda o: self.set_giveway(cid, o, None)))
+        c = self.view.get(cid)
+        ids = [o["id"] for o in self.view.meets(c)]
+        want = [o["id"] for o in self.view.opposers(c)]
+        self.giving = next((i for i in want + ids if i in ids and i not in c["gw"]), ids[0] if ids else None)
+        self.built = None
+        self.show()
+        self.ask("one", ["Step through with the arrows, or click the movement this one gives way to"], False, lambda p: self.on_conn(p, lambda o: self.set_giveway(cid, o, None)))
 
     def on_conn(self, p, fn):
         o = self.view.hit(p[0], ("conn",))

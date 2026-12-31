@@ -654,8 +654,12 @@ class Animate:
                 self.driving = not done
                 self.note.configure(text=words, fg="#ffe98a" if good else "#ff9a8a")
         def failed(e): app.post(say, "The 3D drive could not be made: %s" % (getattr(e, "strerror", None) or e), False, True)
+        minutes = self.minutes
         def build(drawn):
+            nonlocal g
             try:
+                if g.get("unused"):                              # a car each for the ways that have no flow, so that they can be driven too
+                    g = {**sim.run(net.m, js[0], minutes, tour=g["unused"]), "added": g["unused"]}
                 path = drive.temporary(drive.page(drive.scene(net, js, g, drawn, name)))
                 if drive.browse(path):
                     app.post(say, "The 3D drive opens in your web browser. To keep it, press Save there.", True, True)

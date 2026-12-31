@@ -219,11 +219,11 @@ def plan(f, m, title, box, extra=(), tall=300, size=13):
 def picture(pdf, net, jid, stage, x, y, w, h):
     """One stage: the junction's lanes, with what runs in green."""
     m = net.m
-    x0, y0, x1, y1 = G.view(net, jid)
+    x0, y0, x1, y1 = G.view(net, jid, True)
     k = min((w - 6) / (x1 - x0), (h - 6) / (y1 - y0))
     P = lambda p: (x + w / 2 + (p[0] - (x0 + x1) / 2) * k, y + h / 2 + (p[1] - (y0 + y1) / 2) * k)
     pdf.clip(x, y, w, h)
-    for e in G.outlines(net, jid):
+    for e in G.outlines(net, jid, True):
         pdf.fill([P(p) for p in e], ROAD)
         pdf.line([P(p) for p in e], 0.4, (255, 255, 255), closed=True)
     ph = net.phases(jid)

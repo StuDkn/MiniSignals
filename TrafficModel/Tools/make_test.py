@@ -1,6 +1,6 @@
 """Draws a sample crossroads through the real CADCraft link, for testing.
    python3 Tools/make_test.py 127.0.0.1:7997 [cli]"""
-import os, sys, time
+import math, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cad, model as M
 
@@ -26,6 +26,49 @@ def sample(S=1.0, o=(0.0, 0.0)):
     m.add_ped(P((-10, 9.5))[0], P((-10, -9.5))[0])["ph"] = "D"
     for p in ((-88, 0), (88, 0), (-2, -84)):
         m.add_zone(P(p)[0])
+    return m
+
+
+def roundabout(S=1.0, flow=100):
+    """Four single lane arms with no signals, west, north, east then south, and the way round for every movement but a U-turn.
+    Arm 2k + 1 is the entry and 2k + 2 the exit of the k-th."""
+    m, R = M.Model(S), 14.0
+    m.add_junction((40 * S, 40 * S))
+    spin = lambda p, k: (lambda c, s: ((p[0] * c + p[1] * s) * S, (p[1] * c - p[0] * s) * S))(*((1, 0), (0, 1), (-1, 0), (0, -1))[k])
+    for k in range(4):
+        m.add_arm([spin(p, k) for p in ((-24, 5), (-90, 5))], "in", [3.5], o0=-1.75)
+        m.add_arm([spin(p, k) for p in ((-24, -5), (-90, -5))], "out", [3.5], o0=-1.75)
+        for x in ("A%d" % (2 * k + 1), "A%d" % (2 * k + 2)):
+            m.lane(x + ".1")[1]["sig"] = False
+        m.lane("A%d.1" % (2 * k + 1))[1]["sat"] = "inf"
+    for k in range(4):
+        for z in (1, 2, 3):
+            c = m.add_conn("A%d.1" % (2 * k + 1), "A%d.1" % (2 * ((k + z) % 4) + 2)); c["flow"] = flow
+            on = [(R * math.cos(math.radians(a)), R * math.sin(math.radians(a))) for a in range(155, 180 - 90 * z + 24, -25)]
+            m.set_via(c["id"], [spin(p, k) for p in on])
+    return m
+
+
+def tee(S=1.0, main=300, side=60, turn=0.0, cross=False):
+    """A side road (arm 5 in, 6 out) from the south onto a main road, west (1 in, 2 out) to east (3 in, 4 out), with no signals and no give ways
+    yet. turn: degrees to turn the lot; cross: a crossroads, with arms 7 and 8 to the north."""
+    m = M.Model(S)
+    m.add_junction((30 * S, 30 * S))
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    P = lambda *ps: [((x * c - y * s) * S, (x * s + y * c) * S) for x, y in ps]
+    ways = [((-10, 1.75), (-90, 1.75), (-10, -1.75), (-90, -1.75)), ((10, -1.75), (90, -1.75), (10, 1.75), (90, 1.75)), ((-1.75, -10), (-1.75, -80), (1.75, -10), (1.75, -80))]
+    for a, b, d, e in ways + [((1.75, 10), (1.75, 80), (-1.75, 10), (-1.75, 80))] * cross:
+        m.add_arm(P(a, b), "in", [3.5], o0=-1.75)
+        m.add_arm(P(d, e), "out", [3.5], o0=-1.75)
+    for a in m.kind("arm"):
+        a["lanes"][0]["sig"] = False
+        if a["dir"] == "in":
+            a["lanes"][0]["sat"] = "inf"
+    n = 3 + cross
+    for i in range(n):
+        for k in range(n):
+            if i != k:
+                m.add_conn("A%d.1" % (2 * i + 1), "A%d.1" % (2 * k + 2))["flow"] = main if {i, k} == {0, 1} else side
     return m
 
 

@@ -87,6 +87,13 @@ def _(p):
 def _(p):
     p.line([(24, 3), (24, 38)], T, 3); p.head(24, 42, 270, T, 6); p.dash(p.curve((4, 26), (22, 26), (44, 10)), O, 3, 4, 5)
     p.poly([(28, 24), (46, 24), (37, 40)], W, None); p.line([(28, 24), (46, 24), (37, 40), (28, 24)], R, 2.4)
+@icon("priority")
+def _(p):
+    p.rect(0, 8, 48, 24, ROAD); p.rect(16, 24, 32, 48, ROAD); p.line([(3, 16), (42, 16)], T, 3.4); p.head(45, 16, 0, T, 7); p.dash([(16, 26), (32, 26)], W, 2.6, 3.4, 2.4)
+    p.poly([(32, 31), (47, 31), (39.5, 45)], W, None); p.line([(32, 31), (47, 31), (39.5, 45), (32, 31)], R, 2.2)
+@icon("main_road")
+def _(p):
+    p.rect(0, 14, 48, 34, ROAD); p.line([(3, 24), (40, 24)], T, 4.5); p.head(45, 24, 0, T, 9)
 @icon("weave")
 def _(p):
     for y in (12, 34): p.line([(4, y), (40, y)], T, 2.6); p.head(43, y, 0, T, 5.5)
@@ -110,6 +117,11 @@ def _(p):
 def arc_arrow(p, a0, a1, col, r=15, w=4.5, head=1):
     pts = [(24 + r * math.cos(math.radians(a)), 24 - r * math.sin(math.radians(a))) for a in range(a0, a1, 5 if a1 > a0 else -5)]
     p.line(pts, col, w); x, y = pts[-1]; p.head(x, y, a1 + (90 if a1 > a0 else -90), col, 8.5)
+@icon("roundabout")
+def _(p):
+    p.dot(24, 24, 19, ROAD); p.dot(24, 24, 7, EXIT)
+    for a in (100, 220, 340): arc_arrow(p, a, a - 80, T, 13, 3)
+    p.poly([(31, 31), (47, 31), (39, 45)], W, None); p.line([(31, 31), (47, 31), (39, 45), (31, 31)], R, 2.2)
 @icon("undo")
 def _(p): arc_arrow(p, -20, 185, B)
 @icon("redo")
@@ -393,6 +405,26 @@ def _(p):
     p.line([(24, 38), (24, 27)], G, 3); p.head(24, 25, 90, G, 6); p.line([(24, 34), (31, 34)], G, 3); p.head(32, 34, 0, G, 5)
     p.line([(32, 10), (32, 17)], "#ff3b30", 3); p.line([(27, 18), (37, 18)], "#ff3b30", 3)
     p.dot(11, 35, 7, Y, D); p.d.pieslice([4 * K, 28 * K, 18 * K, 42 * K], 0, 180, fill=B, outline=D, width=K)
+@icon("split")                                                 # an arm cut in two, the traffic going over the gap
+def _(p):
+    p.rect(17, 1, 31, 15, ROAD, W); p.rect(17, 33, 31, 47, ROAD, W); p.line([(17, 33), (31, 33)], W, 3)
+    p.line([(24, 32), (24, 20)], T, 3); p.head(24, 17, 90, T, 6); p.dash([(3, 24), (17, 24)], O, 2.4, 3, 3); p.dash([(31, 24), (45, 24)], O, 2.4, 3, 3)
+@icon("stop_line")                                             # the stop line, forwards or back along the lane
+def _(p):
+    p.rect(4, 11, 44, 37, ROAD); p.line([(4, 11), (44, 11)], W, 1.2); p.line([(4, 37), (44, 37)], W, 1.2); p.line([(24, 11), (24, 37)], W, 4)
+    p.line([(28, 24), (36, 24)], G, 3.4); p.head(39, 24, 0, G, 6); p.line([(20, 24), (12, 24)], G, 3.4); p.head(9, 24, 180, G, 6)
+@icon("redraw")                                                # the arm on a new line
+def _(p):
+    p.dash([(5, 34), (43, 34)], "#7d8794", 3, 4, 4); q = p.curve((5, 33), (26, 32), (42, 13)); p.line(q, ROAD, 11); p.line(q, W, 1.6)
+    for x, y in ((6, 33), (26, 27), (41, 14)): p.dot(x, y, 3.4, "#4fe3ec", D)
+@icon("swap_turn")                                             # the same road, its traffic turned round
+def _(p):
+    p.rect(4, 11, 44, 37, ROAD); p.line([(4, 11), (44, 11)], W, 1.2); p.line([(4, 37), (44, 37)], W, 1.2)
+    p.line([(9, 18), (33, 18)], "#7d8794", 3); p.head(37, 18, 0, "#7d8794", 7); p.line([(39, 30), (15, 30)], G, 3.4); p.head(11, 30, 180, G, 7)
+@icon("swap_far")                                              # the traffic runs on; the stop line moves to the far end
+def _(p):
+    p.rect(4, 11, 44, 37, ROAD); p.line([(4, 11), (44, 11)], W, 1.2); p.line([(4, 37), (44, 37)], W, 1.2)
+    p.dash([(9, 12), (9, 36)], "#7d8794", 3, 4, 3); p.line([(40, 11), (40, 37)], W, 4); p.line([(14, 24), (30, 24)], G, 3.4); p.head(34, 24, 0, G, 7)
 @icon("pick")
 def _(p): p.poly([(12, 5), (12, 38), (20, 31), (26, 43), (32, 40), (26, 28), (37, 28)], W, D)
 @icon("save")

@@ -26,10 +26,10 @@ class Flows:
         self.note = tk.Label(t, bg=BG, fg="#ffe98a", font=(FONT, 9), anchor="w", justify="left", height=2, wraplength=940)
         self.note.pack(fill="x", padx=10, pady=(4, 0))
         self.side = tk.Canvas(t, bg=DARK, width=360, highlightthickness=1, highlightbackground="#4a515c")
-        self.side.pack(side="right", fill="y", padx=8, pady=8)
+        self.side.pack(side="right", fill="both", expand=True, padx=8, pady=8)
         self.side.bind("<Configure>", lambda e: self.picture())
         self.box = tk.Frame(t, bg=BG)
-        self.box.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=8)
+        self.box.pack(side="left", fill="y", padx=(8, 0), pady=8)
         self.fresh()
 
     def alive(self): return bool(self.top.winfo_exists())
@@ -200,6 +200,15 @@ class Flows:
         self.app.edit(fn, "Flows put on the connectors")
 
     # -- the picture: the way the chosen traffic goes
+    @staticmethod
+    def route(m, conns):
+        """One line for the whole of a route: the lane in, then each connector and the lane after it, to the far end of the exit."""
+        ks = [m.get(i) for i in conns]
+        way = m.lane_way(ks[0]["a"])
+        for k, after in zip(ks, [n["a"] for n in ks[1:]] + [ks[-1]["b"]]):       # it may move over into a short lane
+            way = way + m.path(k)[0] + m.lane_way(after)
+        return M.clean(way)
+
     def picture(self):
         c, m = self.side, self.app.view
         c.delete("all")
@@ -207,7 +216,8 @@ class Flows:
             return
         if self.drawn is None:
             self.drawn = [x for i in sorted(m.items, key=lambda i: "PAZJC".find(i[0])) if m.get(i)["k"] == "arm" for x in m.shapes(i) if x["t"] != "text"]
-        ends = [M.at(M.clean(a["pts"]), min(M.length(a["pts"]), 45 * m.S))[0] for a in m.kind("arm")]
+        far = 45 * m.S if len(m.kind("junc")) < 2 else 1e9      # one junction fills the picture; linked ones are shown with their arms whole
+        ends = [M.at(M.clean(a["pts"]), min(M.length(a["pts"]), far))[0] for a in m.kind("arm")]
         ends += [tuple(a["pts"][0]) for a in m.kind("arm")]
         pad = 8 * m.S
         box = [(min(p[0] for p in ends) - pad, min(p[1] for p in ends) - pad), (max(p[0] for p in ends) + pad, max(p[1] for p in ends) + pad)]
@@ -218,9 +228,10 @@ class Flows:
         for i in m.kind("conn"):
             if i["id"] not in on:
                 c.create_line(*[v for p in m.path(i)[0] for v in P(p)], fill="#59616d")
-        for i in on:
-            path = m.path(m.get(i))[0]
-            c.create_line(*[v for p in path for v in P(p)], fill="#4fd1d9", width=4, arrow="last")
+        ways = [self.route(m, r) for r in self.ways.get(self.pair, ())]
+        for w, col in ((7, DARK), (4, "#4fd1d9")):               # from where it comes in to where it leaves, lanes and all
+            for way in ways:
+                c.create_line(*[v for p in way for v in P(p)], fill=col, width=w, arrow="last" if w == 4 else "none", arrowshape=(14, 16, 7), joinstyle="round")
         for i in on:
             x, y = P(M.at(m.path(m.get(i))[0], 0.45 * M.length(m.path(m.get(i))[0]))[0])
             t = c.create_text(x, y, text="%g" % m.get(i)["flow"], fill="#101214", font=(FONT, 9, "bold"))

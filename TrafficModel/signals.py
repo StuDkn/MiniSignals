@@ -1059,37 +1059,41 @@ class Net:
 
 
 # ---- small pictures of a junction ---------------------------------------------
-def mine(net, jid):
-    """The connectors that leave the junction's own stop lines, and the arms its pictures show: its own, but not those that only
+def mine(net, jid, used=False):
+    """used: only the movements that have phases, and their arms, if any have. The connectors that leave the junction's own stop lines, and the arms its pictures show: its own, but not those that only
     join lanes, nor exits that only take traffic from another junction, as round a signalled roundabout."""
     m = net.m
     own = [a for a in m.kind("arm") if a["j"] == jid and not a.get("join")]
     lines = {a["id"] for a in own if a["dir"] == "in"}
     go = [x["c"] for x in net.conns.values() if x["c"]["a"].split(".")[0] in lines]
     fed = {c["b"].split(".")[0] for c in go}
+    lit = [c for c in go if m.lane(c["a"])[1]["ph"]] if used else []
+    if lit:
+        arms = {r.split(".")[0] for c in lit for r in (c["a"], c["b"])}
+        return lit, [a for a in own if a["id"] in arms and (a["dir"] == "out" or any(c["a"].startswith(a["id"] + ".") for c in lit))]
     return go, [a for a in own if a["dir"] == "in" or a["id"] in fed or not m.conns(to=a["id"])]
 
 
-def view(net, jid):
-    """The part of the drawing round a junction's stop lines, with the whole of every movement from them."""
+def view(net, jid, used=False):
+    """The part of the drawing round a junction's stop lines, with the whole of every movement from them. used: as in mine()."""
     m, pts = net.m, []
-    go, arms = mine(net, jid)
+    go, arms = mine(net, jid, used)
     for a in arms:
         ax = M.clean(a["pts"])
         pts += [M.at(M.offset(ax, o * m.side(a)), s * m.S)[0] for o in (m.band(a, 0)[0], m.band(a, len(a["lanes"]) - 1)[1]) for s in (0, 9)]
     for c in go:
         pts += track(net, c["id"])
     for w in m.kind("ped"):
-        if w["j"] == jid:
+        if w["j"] == jid and (w["ph"] or not used):
             pts += [tuple(p) for p in w["pts"]]
     pts = pts or [tuple(m.get(jid)["pos"])]
     pad = 2.5 * m.S
     return min(p[0] for p in pts) - pad, min(p[1] for p in pts) - pad, max(p[0] for p in pts) + pad, max(p[1] for p in pts) + pad
 
 
-def outlines(net, jid):
+def outlines(net, jid, used=False):
     """The lanes in a junction's pictures: 10 m of each of its own, and of those its traffic goes on to."""
-    m, (go, arms) = net.m, mine(net, jid)
+    m, (go, arms) = net.m, mine(net, jid, used)
     own = {a["id"] for a in arms}
     on = sorted({c["b"].split(".")[0] for c in go} - own)
     return [e for a in arms for e in stubs(m, a)] + [e for i in on for e in stubs(m, m.get(i), m.get(i)["dir"] == "in")]

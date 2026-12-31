@@ -32,7 +32,29 @@ which gets shorter as you put things right. Press **Check** again for the checkl
    press **Draw it** on a connector you already have; **Automatic** puts it back. Lengths, radii, intergreens and the animation follow it.
    For lanes that only lead on to others, such as a slip road that widens before its stop lines, press **Only joins** on the arm, or
    choose it while tracing. They need no signal, phase or give way, are drawn without a stop line, and hold no traffic back.
-4. **Give Way**: click the movement that gives way, then the one it gives way to.
+   It works on an exit arm too, for the piece between two links: from a set of signals to a roundabout, say.
+   Press it, then connect the arm on to the next lane.
+   Drawn an exit that should be an entry, or the other way about? Click the arm. Under **Swap to an entry** (or **an exit**), **Turn round**
+   sends its traffic the other way on the same piece of road, and deletes its connectors, as they no longer fit. **Other end** keeps the
+   traffic running the same way and the connectors that lead on to it, and makes the arm an entry to the junction at its far end: for an
+   exit from one junction that should be a link up to the next one's stop line.
+   To move a stop line, click its lane, press **Stop line** and click the new place on the drawing. The whole arm's stop line moves, with any
+   stagger, short lanes and detectors, and it stops you where there would be no room left before the lanes it leads to. On an exit the button
+   is **Start**. **Redraw** gives an arm a new line: click the nearside kerb at the stop line, then along the road. Both keep the arm's
+   settings, flows and connectors. Paths drawn by hand are kept too where they still fit. Crossings stay where they are.
+   To put a junction in the middle of an arm, press **Split Arm**, choose the gap to leave, and click the lane where the middle of the
+   junction goes. The arm becomes two, each lane goes straight over the gap with its flow, and the connectors at both ends stay. Click the
+   other side of the road as well, and both share the new junction. It has no signals until you give it some. Then add the side road.
+   Click a connector for its settings. Where several lie on top of each other, the ◀ ▶ buttons beside its name, or the left and right
+   arrow keys, go through them all in order: each lane's from left to right, then the next lane.
+4. **Give Way**: click the movement that gives way, then the one it gives way to. Or click a connector and press **Add**: ◀ ▶ then go
+   through the movements that meet it, with the one offered in red, and **Give way** adds or removes it. **Suggested** picks them for you.
+   At a roundabout without signals, **Roundabout** sets every entry in one press, to give way to what goes round in front of it. It also
+   takes the signals off entries that have no phase letter.
+   A T junction without signals works the same way: click one of its connectors and press **Junction**. The road with no way straight on
+   is the side road. It gives way to the main road, and right turns give way to what they cross. If that is not the side road, as at a
+   crossroads or where the main road bends, set the lane's **Control** to None and press **Main road** or **Side road**. The road
+   opposite follows. **Suggested** does the same for one movement.
 5. **Zone** and **Crossing** finish the layout. **Check** lists what is missing.
 6. **Flows** takes a table of the traffic from each zone to each other one. Or type the flow of each turn on its connector.
 
@@ -182,11 +204,18 @@ Some browsers ask where to save. The others put the file in your downloads.
 
 ![Driving up to a red light](docs/drive.png)
 
-- **Choose where you come from and where you go**, on the plan or from the lists, and press **Drive**. You ride in one of the animation's own
+- **Choose where you come from and where you go**, on the plan or from the lists, and press **Drive**. A way with no flow gets one car of its own, so that
+  you can still drive it. You ride in one of the animation's own
   vehicles, so you queue, stop at red and wait for gaps as it does. **Next** takes the next vehicle that makes the same movement.
-- Look from the **Driver**'s eye, from **Behind** or from **Above**. Drag to look around, and double-click to look ahead again. From above, turn
+- Look from the **Driver**'s eye, from **Behind**, from **Above**, or **Fly**. Drag to look around, and double-click to look ahead again. From above, turn
   the wheel to go nearer.
-- Keys: Space plays and pauses, the left and right arrows move 5 seconds, V changes the view, N is Next, R starts again, M chooses again, C opens the
+- **Fly** moves the camera anywhere while the traffic runs, or while it is paused. W A S D or the arrows move, E and Q go up and down, and Shift is
+  faster. Drag to look, drag with the right button to slide, and turn the wheel to go nearer. Double-click to go back to your vehicle. The bar then
+  covers the whole run, not just your drive. **Or fly round the whole model**, on the first page, starts there without choosing a movement.
+- **Indicators** flash on vehicles that turn, from 35 m before the stop line until they are round. At a roundabout they go as the Highway Code says:
+  left for the first exit, right to go right round, and left past the exit before yours. In your own vehicle a green arrow shows by the speed.
+  A bend with no other way to go needs none. They do not show changes of lane.
+- Keys: Space plays and pauses, the left and right arrows move 5 seconds, V changes the view, F flies and stops flying, N is Next, R starts again, M chooses again, C opens the
   checks, B shows or hides the buildings, P saves a picture when paused and S saves.
 - **Buildings** shows or hides whatever is on a layer with BUILD in its name. To bring in the real ones, see [Real buildings](#real-buildings). Walls, hedges, fences and hoardings stay. The checks still count
   buildings while they are hidden: to leave them out of the checks too, set their height to 0 there. A saved page remembers your choice.
@@ -253,7 +282,8 @@ It is an illustration, and the report's figures are the ones to use:
 - Vehicles leave a queue at the lane's saturation flow, and turn in gaps set to match the slope and intercept below. Tests that
   overload each approach in turn let through within about 15% of the calculated capacity, or 30% on small shared lanes with right turns.
 - Its average delay comes out about a quarter lower than the calculated one, which allows for a whole hour of ups and downs in the traffic.
-- Vehicles approach at 30 mph and slow down for bends. Their back wheels follow the same line as the front ones, so it does not show whether
+- Vehicles approach at 30 mph and slow down for bends. Round a roundabout without signals they drive at what its bends allow, up to 20 mph:
+  about 15 mph on a small one, and less when it is busy. Their back wheels follow the same line as the front ones, so it does not show whether
   a long vehicle can make a turn.
 - Vehicles choose their way at each junction from its own turning flows, so a single vehicle is not following one route from the matrix.
 - Now and then two vehicles brush past each other where paths cross; it is not a safety check.

@@ -68,7 +68,15 @@ def steps(m, reported=False):
     same = [c for c, ops in turns if any(letter(c) in ("", letter(o)) for o in ops)]
     together = [set(q) for j in m.kind("junc") for s in G.streams(G.plan(j)) for q in s["stages"]]
     meet = [c for c, ops in turns if any({letter(c), letter(o)} <= q for o in ops for q in together)]
-    if left:
+    owing = [c for c in conns if m.owing(c)]
+    entering = [c for c in owing if m.circling(c)] or owing
+    split = m.undecided()
+    if entering and not split:
+        ring = bool(m.circling(entering[0]))
+        add("giveway", "Give way", TODO, ("Onto the roundabout: %s. Press Roundabout" if ring else "Without signals: %s. Press Junction") % some([m.label(c["id"]) for c in entering], 2), entering[0]["id"])
+    elif split:
+        add("giveway", "Give way", TODO, "Say which is the side road: %s" % some(["%s or %s" % tuple(m.label(x["a"]) for x in q) for q in split], 2), split[0][0]["a"])
+    elif left:
         show = same or meet or left
         names = some([m.label(x["id"]) for x in show], 2)
         add("giveway", "Give way", TODO if same and not lack else EXTRA,
@@ -76,7 +84,7 @@ def steps(m, reported=False):
             ("Needed by right turn " if same else "Runs with oncoming traffic, no give way: " if meet else "Kept apart by its phases: ") + names, show[0]["id"])
     else:
         n = sum(bool(c["gw"]) for c in conns)
-        add("giveway", "Give way", DONE if n else EXTRA, "%s in gaps" % many(n, "movement") if n else "For right turns in gaps, if there are any")
+        add("giveway", "Give way", DONE if n else EXTRA, "%s in gaps" % many(n, "movement") if n else "For right turns in gaps, side roads and roundabouts, if there are any")
 
     net = G.Net(m)
     js = [j for j in m.kind("junc") if net.phases(j["id"])]

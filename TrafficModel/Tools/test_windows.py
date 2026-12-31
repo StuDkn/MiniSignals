@@ -48,6 +48,32 @@ def main():
     app.built = None; app.show(); s.found(at, [{"id": "w1", "ring": ring, "tag": None, "high": 8.2, "how": "survey"}], [("High St", [at, (at[0] + 50, at[1])])], (1, 0), 100, set()); s.fresh(); wait(0.3)
     assert len(s.near()) == 1 and "8.2" in texts(app.panel) and any("1 measured" in t for t in texts(app.panel)), texts(app.panel)
     app.press("buildings"); wait(0.2); assert not app.siting; m.get("J1").pop("geo")
+    # back and forward through the connectors, and through what one may give way to; an exit can be made to only join
+    import make_test
+    tiles = lambda w: sum((([x] if isinstance(x, TM.Tile) else []) + tiles(x) for x in w.winfo_children()), [])
+    press = lambda n: next(t for t in tiles(app.panel) if t.name == n).cmd()
+    q, keep = make_test.roundabout(), (app.edit, m); app.view = app.model = q; app.cad = type("Cad", (), {"prompt": "", "stop_pick": lambda s: None})()
+    app.edit = lambda fn, label, again=None: (fn(q), q.__dict__.pop("drawn", None), setattr(app, "built", None), app.show())
+    ids = [c["id"] for c in q.order()]; app.choose(ids[0]); wait(0.2); seen = []
+    for _ in ids: seen.append(app.selection); app.step_conn(1)
+    assert seen == ids and app.selection == ids[0]; app.step_conn(-1); assert app.selection == ids[-1] and "12 of 12" in texts(app.panel)
+    want = {o["id"] for o in q.opposers(q.get(ids[-1]))}; press("Add"); wait(0.2); got = app.giving; assert got in want
+    press("Give way"); wait(0.2); assert q.get(ids[-1])["gw"] == [got] and app.giving == got; press("Gives way"); wait(0.2); assert not q.get(ids[-1])["gw"]
+    app.step_give(1); assert app.giving != got; app.step_give(-1); assert app.giving == got; press("Done"); assert app.giving is None
+    press("Roundabout"); wait(0.2); assert all(len(c["gw"]) == 3 for c in q.kind("conn")) and not any(t.name == "Roundabout" for t in tiles(app.panel))
+    app.choose("A2"); wait(0.2); press("Only joins"); wait(0.2); assert q.get("A2")["join"] and q.get("A2")["dir"] == "in"; press("Only joins"); assert q.get("A2")["dir"] == "out"
+    press("Turn round"); wait(0.2); assert q.get("A2")["dir"] == "in" and not q.conns(to="A2"); press("Turn round"); assert q.get("A2")["dir"] == "out"
+    app.choose("A1.1"); wait(0.2); asked = []; app.ask = lambda mode, prompts, snap, done: asked.append((mode, done)); e, u = q.lane_end("A1.1", True); press("Stop line")
+    asked[-1][1]([TM.M.add(e, u, -5)]); assert asked[-1][0] == "one" and abs(TM.M.dist(q.lane_end("A1.1", True)[0], e) - 5) < 0.01; press("Redraw"); n = len(q.conns()); pts = [tuple(p) for p in q.get("A1")["pts"]]
+    asked[-1][1]([TM.M.add(pts[0], u, 5), pts[-1]]); assert asked[-1][0] == "points" and len(q.conns()) == n and TM.M.dist(q.lane_end("A1.1", True)[0], TM.M.add(e, TM.M.left(u), -1.75)) < 0.01; del app.ask
+    app.tool, app.pick_mode = "split", "one"; app.options(); wait(0.2); assert {"10 m", "20 m", "40 m"} <= {t.name for t in tiles(app.strip)}; app.room = 15.0
+    n = len(q.conns()); app.split("A1.1", TM.M.at(q.get("A1")["pts"], TM.M.length(q.get("A1")["pts"]) / 2)[0]); wait(0.2); assert len(q.kind("junc")) == 2 and len(q.conns()) == n + 1
+    app.tool = app.pick_mode = None; app.room = 20.0; app.options()
+    q = make_test.tee(cross=True); app.view = app.model = q; app.built = None; app.choose("A5.1"); wait(0.2); press("Side road"); wait(0.2)      # give way lines
+    assert q.side_roads("A1") == {"A5", "A7"} and not any(q.owing(c) for c in q.kind("conn")); press("Main road"); wait(0.2); assert q.side_roads("A1") == {"A1", "A3"}
+    q = make_test.tee(); app.view = app.model = q; app.built = None; app.choose(q.conns("A5.1")[0]["id"]); wait(0.2); press("Junction"); wait(0.2)
+    assert sum(bool(c["gw"]) for c in q.kind("conn")) == 3 and not any(t.name == "Junction" for t in tiles(app.panel))
+    app.cad = None; app.edit, app.view = keep; app.model = m; app.pick = app.pick_mode = app.built = None; app.choose(None); wait(0.2)
     app.open_signals(); w = app.signals; wait(0.5)
     for tab in ("ig", "late", "streams", "graph", "lanes"):
         w.tab = tab; w.show(); wait(0.2)
@@ -59,7 +85,10 @@ def main():
     w.pick_pair(("A", "B")); wait(0.2)
     w.toggle(0, "B", w.net.clash(w.apart, ["A"], "B")); wait(0.5)
     assert p["stages"][0] == ["A", "B"] and ("A", "B") not in w.ig, (p["stages"], w.ig)
-    w.top.destroy(); app.open_flows(); wait(0.5); app.flows.top.destroy()
+    w.top.destroy(); app.open_flows(); wait(0.5); f = app.flows
+    k, rs = next((k, rs) for k, rs in f.ways.items() if rs); way = f.route(m, rs[0]); first, last = m.get(rs[0][0])["a"], m.get(rs[0][-1])["b"]     # the whole way, lanes and all
+    assert abs(TM.M.length(way) / m.S - m.lane_len(first) - m.lane_len(last) - sum(m.cruise(m.get(c))[0] for c in rs[0])) < 1 and TM.M.dist(way[-1], m.lane_end(last, True)[0]) < 0.01
+    f.choose(k); wait(0.2); f.top.destroy()
     app.open_animate(); a, end = app.anim, time.time() + 20
     while not a.got and time.time() < end: wait(0.1)
     assert a.got and len(a.got["cars"]) > 50; wait(1)

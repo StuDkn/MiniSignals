@@ -309,6 +309,20 @@ def pages():
     d = drive.scene(net, js, g, NONE, "A </script> & <b>")
     p = drive.page(d)
     assert p.count("</script>") == 1 and "/*DATA*/null" not in p and "http" not in re.sub(r'const D = .*', "", p), "one file that asks for nothing from elsewhere"
+    if shutil.which("node"):                                     # all of the page's script is good, not only the sums that are run below
+        with tempfile.TemporaryDirectory() as f:
+            q = os.path.join(f, "page.js")
+            with open(q, "w", encoding="utf-8") as h:
+                h.write(p[p.index("<script>") + 8:p.rindex("</script>")])
+            r = subprocess.run([shutil.which("node"), "--check", q], capture_output=True, text=True, encoding="utf-8")
+            assert not r.returncode, r.stderr
+    # turning vehicles indicate, the right way, from before the stop line until they are round; those going ahead do not
+    turns = {t: [m.turn(net.conns[i]["c"]) for i in t.split(">")] for t in g["routes"]}
+    assert {"L", "A", "R"} <= {w for q in turns.values() for w in q}
+    for t, q in turns.items():
+        got = g["routes"][t]["turns"]
+        assert [x[0] for x in got] == [1 if w == "L" else -1 for w in q if w != "A"] and all(a < b for _, a, b in got), (t, q, got)
+        assert q[0] == "A" or got[0][1] == -M.INDICATE and got[0][2] > 5
     names = {"BUILDING_LINE": 6.0, "BUILDING_TEXT": None, "WALL": 2.0, "WALL_ID": None, "Hedge": 2.0, "KERB": None, "RAILINGS": None}
     for n, high in names.items():
         k = next((k for k in drive.BLOCKS if k[0] in n.upper()), None)
@@ -352,6 +366,8 @@ def pages():
     for a, b, k in zip(got[0], want, ask):
         assert len(a) == len(b) and all(M.dist(x[:2], y[:2]) < 0.03 and drive.turn_of(x[2], y[2]) < 0.03 for x, y in zip(a, b)), (k, a, b)
     assert got[1] == [sim.light(J["periods"][x], J["C"], t) for x, t in lights] and len(set(got[1])) > 2
+    t = next(t for t, q in turns.items() if q[0] == "R"); r_ = list(g["routes"]).index(t)
+    assert node(p, "const c={n:3,r:D.routes[%d]};let on=0;for(let t=0;t<60;t+=.01)on+=blink(c,t)/6000;return [[-60,-20,0,5].map(x=>signalling(c,x)),on]" % r_)[0] == [0, -1, -1, -1]
     # someone's place moves no faster than they walk, and they ease into and out of a walk
     got_ = node(p, "const o=[];for(let t=20;t<80;t+=.05){const a=new Map([...walkers(t)].map(q=>[q.n,q]));for(const q of walkers(t+.05)){const b=a.get(q.n);if(b)o.push([Math.hypot(q.p[0]-b.p[0],q.p[1]-b.p[1])/.05,Math.abs(q.go-b.go),q.go])}}return [o.length,Math.max(...o.map(q=>q[0]))/D.walk,Math.max(...o.map(q=>q[1])),Math.min(...o.map(q=>q[2])),Math.max(...o.map(q=>q[2]))]")
     assert got_[0] > 100 and got_[1] < 1.6 and got_[2] < 0.5 and got_[3] >= 0 and 0.99 < got_[4] < 1.01, got_

@@ -585,18 +585,23 @@ def scene(net, js, g, drawn, title=""):
         """An arm's name; for an unnamed way out, the name of the way in beside it."""
         if a["name"]:
             return a["name"]
+        def beside(b): return M.dist(M.clean(b["pts"])[0], M.clean(a["pts"])[0])
         p = M.clean(a["pts"])
         u = M.unit(M.sub(p[1], p[0]))
         by = [(M.dist(q[0], p[0]), b["name"]) for b in m.kind("arm") for q in [M.clean(b["pts"])]
               if b["j"] == a["j"] and b["dir"] != a["dir"] and b["name"] and M.dot(M.unit(M.sub(q[1], q[0])), u) > 0.7]
         near = min(by, default=(1e18, ""))
-        return near[1] if near[0] < 15 * S else "Arm %d" % a["no"]
+        if near[0] < 15 * S:
+            return near[1]
+        two = min([(beside(b), b["no"]) for b in m.kind("arm") for q in [M.clean(b["pts"])] if b["j"] == a["j"] and b["dir"] != a["dir"] and not b["name"]
+                   and M.dot(M.unit(M.sub(q[1], q[0])), u) > 0.7], default=(1e18, 0))       # one road, whose two directions are arms of their own
+        return "Arm %d" % a["no"] if two[0] > 15 * S else "Arm %d/%d" % tuple(sorted((a["no"], two[1])))
     for t in trips:
         cs = [net.conns[i]["c"] for i in t.split(">")]
         a, b = m.lane(cs[0]["a"])[0], m.lane(cs[-1]["b"])[0]
         p = net.conns[t.split(">")[0]]["path"], net.conns[t.split(">")[-1]]["path"]
         u, v = M.sub(p[0][1], p[0][0]), M.sub(p[1][-1], p[1][-2])
-        names[t] = [a["id"], label(a), b["id"], label(b), round(math.degrees(math.atan2(M.cross(u, v), M.dot(u, v)))), len(cs)]
+        names[t] = [a["id"], label(a), b["id"], label(b), round(math.degrees(math.atan2(M.cross(u, v), M.dot(u, v)))), len(cs), int(t.split(">") in g.get("added", []))]
     ways, lane_no = [], {}
     for a in m.kind("arm"):                                      # the middle of each lane that comes to a stop line, from far back up to it
         if a["j"] in js and a["dir"] == "in" and not a.get("join"):
@@ -616,7 +621,7 @@ def scene(net, js, g, drawn, title=""):
         "title": title, "control": V.control_words(g), "T": g["T"], "dt": g["dt"], "kinds": {k: v[:2] for k, v in sim.KINDS.items()}, "paint": V.PAINT, "trailer": V.TRAILER,
         "ground": G.pack(), "grass": GRASS, "size": round(max(x1 - x0, y1 - y0) / S),
         "kerbs": [[r2(p) for p in q] for q in kerbs],
-        "routes": [{"p": [r2(at(p)) for p in g["routes"][t]["pts"]], "z": round(g["routes"][t]["zero"], 3), "n": names[t],
+        "routes": [{"p": [r2(at(p)) for p in g["routes"][t]["pts"]], "z": round(g["routes"][t]["zero"], 3), "n": names[t], "turns": g["routes"][t].get("turns", []),
                     "w": [lane_no.get(net.conns[i]["c"]["a"], -1) for i in t.split(">")]} for t in trips],
         "cars": [[c[0], num[c[1]], c[2], [round(c[3][0] * 100)] + [round(b * 100) - round(a * 100) for a, b in zip(c[3], c[3][1:])], c[4]] for c in g["cars"]],
         "J": [{"no": g["J"][j]["no"], "C": g["J"][j]["C"], "on": g["J"][j]["periods"], "stages": g["J"][j]["stages"]} for j in J],

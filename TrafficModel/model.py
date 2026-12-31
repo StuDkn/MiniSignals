@@ -9,10 +9,13 @@ from that line to the nearside edge of lane 1, measured to the driver's right.
 Lanes are numbered from the nearside. Traffic drives on the left.
 """
 import copy
+import functools
 import math
 
 PCU = 5.75                 # metres of queue for each PCU
 SPEED = 30.0               # mph, for cruise times
+INDICATE = 35.0                                                  # metres before the stop line that a driver starts to indicate
+RING_SIDE, RING_TOP = 3.0, 20.0    # round a roundabout: m/s2 sideways that drivers put up with, and mph at the most
 WALK = 1.2                 # m/s, for crossing times
 YELLOW, BLUE, GREEN = (255, 214, 0), (70, 150, 240), (60, 190, 80)
 GREY, EXITGREY, JOINGREY, DARK, WHITE = (205, 208, 212), (178, 196, 184), (176, 192, 212), (20, 22, 26), (255, 255, 255)
@@ -336,8 +339,21 @@ class Model:
     def set_join(self, aid, on=True):
         """An arm that only joins lanes: no signal, stop line or limit, so traffic runs straight on from it."""
         arm = self.get(aid)
-        if arm["dir"] != "in":
-            raise ValueError("Traffic already leaves by arm %d without a signal." % arm["no"])
+        if arm["dir"] == "out" and on:                           # an exit that leads on to another link: kept the way round of one that feeds
+            arm["exit"] = arm["dir"] = "in"
+            self.flip(arm)
+            for z in self.kind("zone"):
+                if z["out"] == aid:
+                    z["out"] = ""
+                    self.touch(z["id"], False)
+        elif not on and arm.get("exit"):                         # and back to an exit
+            if any(self.lane(c["b"])[0]["dir"] == "out" for c in self.conns(frm=aid)):
+                raise ValueError("Arm %d leads on to an exit. Delete the connector between them first." % arm["no"])
+            arm.pop("join", None)
+            arm.pop("exit")
+            arm["dir"] = "out"
+            self.flip(arm)
+            return self.touch(aid)
         if on and any(l["short"] for l in arm["lanes"]):
             raise ValueError("Arm %d has a short lane, which needs a stop line. Make it long or delete it first." % arm["no"])
         arm.pop("join", None)
@@ -351,6 +367,184 @@ class Model:
                 c["gw"] = []
             self.follow(arm)
         self.touch(aid)
+
+    def swap(self, aid, far=False):
+        """An exit becomes an entry, or an entry an exit, on the same piece of road. Its traffic turns round; far: it runs the way it
+        did, and the arm belongs to the junction at its other end. Returns how many connectors no longer fitted and were deleted."""
+        arm = self.get(aid)
+        if arm.get("join"):
+            raise ValueError("Arm %d only joins lanes. Press Only joins to end that first." % arm["no"])
+        if any(l["short"] for l in arm["lanes"]):
+            raise ValueError("Arm %d has a short lane, which an exit cannot have. Make it long or delete it first." % arm["no"])
+        into = arm["dir"] == "out"
+        mine = self.conns(frm=aid) + self.conns(to=aid)
+        # traffic that still runs the same way keeps its connectors, except from one exit to another
+        drop = mine if not far else [] if into else [c for c in mine if self.lane(c["b" if c["a"].startswith(aid + ".") else "a"])[0]["dir"] == "out"]
+        for c in drop:
+            self.remove(c["id"])
+        now, was = ("in", "out") if into else ("out", "in")
+        for z in self.kind("zone"):
+            if z[was] == aid:                                    # the zone stays at the outer end, unless its other half is taken
+                z[was] = ""
+                if not far and not z[now]:
+                    z[now] = aid
+                self.touch(z["id"], False)
+        arm["dir"] = now
+        arm.pop("pri", None)
+        if far:
+            self.flip(arm)
+            from_ = {self.lane(c["a"])[0]["j"] for c in self.conns(to=aid)}
+            others = [(min([dist(a["pts"][0], arm["pts"][0]) for a in self.kind("arm") if a["j"] == j["id"] and a is not arm] or
+                           [dist(j["pos"], arm["pts"][0])]), j["id"]) for j in self.kind("junc")]
+            arm["j"] = from_.pop() if not into and len(from_) == 1 else min(others)[1]
+        else:                                                    # the same ground, counted from the nearside of the other direction
+            arm["o0"] = round(-(arm["o0"] + sum(l["w"] for l in arm["lanes"])), 6)
+            arm["lanes"].reverse()
+            kerb = any(l["near"] for l in arm["lanes"])
+            for i, l in enumerate(arm["lanes"]):
+                l["near"], l["back"] = kerb and i == 0, 0.0
+        beside = [l["sig"] for a in self.kind("arm") if a is not arm and a["j"] == arm["j"] and a["dir"] == "in" and not a.get("join") for l in a["lanes"]]
+        sig = into and (any(beside) or not beside)               # signals, unless the junction has none
+        for l in arm["lanes"]:
+            l["sig"], l["sat"], l["ph"], l["ar"] = sig, "calc" if sig else "inf", "", ""
+        if not into:                                             # nothing gives way on leaving an exit, or to what does
+            left_ = {c["id"] for c in self.conns(frm=aid)}
+            for c in self.kind("conn"):
+                gw = [] if c["id"] in left_ else [o for o in c["gw"] if o not in left_]
+                if gw != c["gw"]:
+                    c["gw"] = gw
+                    self.touch(c["id"])
+        self.touch(aid)
+        return len(drop)
+
+    def split(self, aid, p, gap=20.0):
+        """Cut an arm in two at a point, with room between for a junction. What led on to the arm still does, and what led on from it. The
+        part traffic comes to first gets a stop line at the new junction, and each lane goes straight over to the rest of the arm, with
+        its flow. The other side of the road, split beside it, shares that junction. Returns (the new arm, the junction, whether it was made)."""
+        arm, S = self.get(aid), self.S
+        axis = clean(arm["pts"])
+        L, s = length(axis), near(axis, p)[1]
+        def middle(j):                                           # of what goes over a junction
+            q = [e for c in self.kind("conn") if self.lane(c["a"])[0]["j"] == j["id"] and self.lane(c["a"])[0]["dir"] == "in"
+                 for e in (self.lane_end(c["a"], True)[0], self.lane_end(c["b"], False)[0])]
+            return (sum(x for x, _ in q) / len(q), sum(y for _, y in q) / len(q)) if q else None
+        by = [(dist(q, p), j["id"], q) for j in self.kind("junc") for q in [middle(j)] if q and dist(q, p) < 20 * S]
+        jid, made = min(by)[1] if by else None, not by
+        if by:
+            s = near(axis, min(by)[2])[1]                        # in line with the side split before
+        into, half = arm["dir"] == "in", gap * S / 2
+        short = max([l["back"] + l["short"] + 5 * l["w"] for l in arm["lanes"] if l["short"]] or [0.0]) * S
+        if L < 2 * half + 20 * S:
+            raise ValueError("Arm %d is %.0f m long. A gap of %.0f m would leave less than 10 m at each end." % (arm["no"], L / S, gap))
+        if s - half < 10 * S or L - s - half < 10 * S:
+            raise ValueError("That is too close to the end of arm %d. Click where at least 10 m is left either side of the %.0f m gap." % (arm["no"], gap))
+        if into and s - half < short:
+            raise ValueError("The gap would cut through the short lane of arm %d. Click further from its stop line." % arm["no"])
+        inner, outer = cut(axis, 0.0, s - half), cut(axis, s + half, L)
+        new = copy.deepcopy(arm)
+        for k in ("join", "exit", "pri"):
+            new.pop(k, None)
+        new.update(id=self.new_id("A"), no=self.next_no("arm"), dir="in")
+        while new["lanes"][0]["short"]:                          # short lanes stay at their own stop line
+            new["o0"] += new["lanes"].pop(0)["w"]
+        new["lanes"] = [{**new_lane(l["id"], l["w"], False, l["near"]), "gr": l["gr"]} for l in new["lanes"] if not l["short"]]
+        new["lanes"][0]["near"] = any(l["near"] for l in arm["lanes"])
+        first, rest = (outer, inner) if into else (inner[::-1], outer)
+        new["pts"], arm["pts"] = [list(q) for q in first], [list(q) for q in rest]
+        jid = jid or self.add_junction(add(at(axis, s)[0], (18 * S, 14 * S)))["id"]
+        new["j"] = jid
+        if not into:
+            arm["j"] = jid
+        self.put(new)
+        before = self.conns(to=aid)
+        for c in before:
+            c["b"] = new["id"] + "." + c["b"].split(".")[1]
+            self.touch(c["id"])
+        for z in self.kind("zone"):
+            if into and z["in"] == aid:
+                z["in"] = new["id"]
+                self.touch(z["id"], False)
+        for l in new["lanes"]:
+            old = "%s.%d" % (aid, l["id"])
+            i = self.lane(old)[2]
+            feeds = [old] + ["%s.%d" % (aid, o["id"]) for k, o in enumerate(arm["lanes"]) if o["short"] and k + o["feed"] == i]
+            some = [c for r in feeds for c in self.conns(frm=r)] if into else [c for c in before if c["b"] == "%s.%d" % (new["id"], l["id"])]
+            c = self.add_conn("%s.%d" % (new["id"], l["id"]), old)
+            c["mph"], c["flow"] = SPEED, sum(x["flow"] for x in some)
+            flows = {n: sum(x.get("flows", {}).get(n, 0) for x in some) for n in {n for x in some for n in x.get("flows", {})}}
+            if flows:
+                c["flows"] = flows
+        self.touch(aid)
+        return new["id"], jid, made
+
+    def move_end(self, ref, p):
+        """Move an arm's stop line (or where an exit starts) forwards or back along the road, so that the lane clicked for ends beside p.
+        Returns (metres forwards, how many hand drawn paths had to go back to automatic ones)."""
+        arm, S = self.get(ref.split(".")[0]), self.S
+        r, axis = self.lane(ref), clean(arm["pts"])
+        s = near(axis, p)[1] - (r[1]["back"] * S if r and arm["dir"] == "in" else 0.0)
+        left_ = length(axis) - s
+        need = max([l["back"] + l["short"] + 5 * l["w"] for l in arm["lanes"] if l["short"]] or [10.0])
+        if left_ < need * S:
+            raise ValueError("That would leave arm %d only %.0f m long. It needs %.0f m." % (arm["no"], max(left_, 0.0) / S, need))
+        cs = self.conns(frm=arm["id"]) if arm["dir"] == "in" else self.conns(to=arm["id"])
+        def clear(c):                                            # metres ahead from one lane to the next, as each of them runs
+            (a, u), (b, v) = self.lane_end(c["a"], True), self.lane_end(c["b"], False)
+            return min(dot(sub(b, a), u), dot(sub(b, a), v)) / S
+        was = {c["id"]: clear(c) for c in cs}
+        old = arm["pts"]
+        arm["pts"] = [list(q) for q in (cut(axis, s, length(axis)) if s >= 0 else [add(axis[0], unit(sub(axis[1], axis[0])), s)] + axis[1:])]
+        for c in cs:
+            if clear(c) < min(was[c["id"]], 1.0) - 1e-6:
+                arm["pts"] = old
+                raise ValueError("That is too far forward: %s would have no room left. Click further back." % self.label(c["id"]))
+        return -s / S, self.settle(arm)
+
+    def redraw_arm(self, aid, pts):
+        """Give an arm a new line, from its stop line (or where an exit starts) along the nearside of its full length lanes. Everything else
+        about it stays. Returns how many hand drawn paths had to go back to automatic ones."""
+        arm, pts = self.get(aid), clean(pts)
+        need = max([l["back"] + l["short"] + 5 * l["w"] for l in arm["lanes"] if l["short"]] or [10.0])
+        if len(pts) < 2 or length(pts) < need * self.S:
+            raise ValueError("Arm %d needs to be at least %.0f m long. Click further along the road." % (arm["no"], need))
+        into = arm["dir"] == "in"
+        ends = [self.lane_end(c["b"], False)[0] if into else self.lane_end(c["a"], True)[0] for c in (self.conns(frm=aid) if into else self.conns(to=aid))]
+        if ends and sum(dist(pts[0], e) for e in ends) > sum(dist(pts[-1], e) for e in ends):
+            raise ValueError("Arm %d was drawn from its far end. Start at the junction, then click along the road away from it." % arm["no"])
+        arm["pts"] = [list(p) for p in pts]
+        arm["o0"] = 0.0
+        for l in arm["lanes"]:                                   # a short lane on the nearside lies outside the line
+            if not l["short"]:
+                break
+            arm["o0"] -= l["w"]
+        return self.settle(arm)
+
+    def settle(self, arm):
+        """After an arm's ends move: hand drawn paths lose the points they have already passed, or go back to automatic if they no longer fit."""
+        lost = 0
+        for c in self.conns(frm=arm["id"]) + self.conns(to=arm["id"]):
+            via = [tuple(p) for p in c.get("via") or ()]
+            if not via:
+                continue
+            (a, u), (b, v) = self.lane_end(c["a"], True), self.lane_end(c["b"], False)
+            while via and dot(sub(via[0], a), u) < self.S:
+                via.pop(0)
+            while via and dot(sub(b, via[-1]), v) < self.S:
+                via.pop()
+            try:
+                self.set_via(c["id"], via)
+            except ValueError:
+                self.set_via(c["id"])
+            lost += not c.get("via")
+        self.touch(arm["id"])
+        return lost
+
+    @staticmethod
+    def flip(arm):
+        """An arm's line starts at the stop line of an entry, and at the junction it leaves for an exit."""
+        arm["pts"] = [list(p) for p in arm["pts"][::-1]]
+        for l in arm["lanes"]:
+            l["back"] = 0.0
 
     def follow(self, arm):
         """An arm that only joins lanes belongs to the junction it leads to, so that it shares its cycle."""
@@ -392,7 +586,7 @@ class Model:
                 raise ValueError("Lane %s comes towards this stop line, so traffic cannot join it here. Connect to an exit lane, "
                                  "or to a lane that leads on to the next stop line." % self.label(b))
         if ra[0]["dir"] == "out" and rb[0]["dir"] == "out":
-            raise ValueError("Both lanes lead away from the junction. Start from an entry lane.")
+            raise ValueError("Both lanes are exits. If traffic goes straight on from lane %s to the next link, click it and press Only joins, then connect them." % self.label(a))
         if self.conns(a, b):
             raise ValueError("Those lanes are already connected.")
         c = self.put({"k": "conn", "id": self.new_id("C"), "a": a, "b": b, "flow": 0, "gw": [],
@@ -439,6 +633,22 @@ class Model:
             p, u = at(mid, l["back"] * self.S if down else length(mid))
             return p, neg(u)
         return at(mid, length(mid) if down else 0.0)
+
+    def lane_way(self, ref):
+        """The middle of a lane from end to end, the way traffic runs along it; a short lane's starts in the long one that feeds it."""
+        arm, l, i = self.lane(ref)
+        S, axis = self.S, clean(arm["pts"])
+        def mid(i): return offset(axis, sum(self.band(arm, i)) / 2 * self.side(arm))
+        way = mid(i)
+        L = length(way)
+        if l["short"] and 0 <= i + l["feed"] < len(arm["lanes"]):                # along the long lane, then across into the short one
+            f = mid(i + l["feed"])
+            s1 = min((l["back"] + l["short"]) * S, L * 0.98)
+            s2 = min(s1 + 5 * l["w"] * S, length(f) * 0.99)
+            way = cut(way, l["back"] * S, s1) + cut(f, s2, length(f))
+        elif arm["dir"] == "in":
+            way = cut(way, l["back"] * S, L)
+        return clean(way[::-1] if arm["dir"] == "in" else way)
 
     def hit(self, p, kinds=("junc", "zone", "conn", "lane", "ped")):
         """What is at a point: an item id, or a lane such as A3.2."""
@@ -522,9 +732,29 @@ class Model:
 
     def turn(self, c):
         """'L', 'A', 'R' or 'U', from the way the lanes point."""
-        u, v = self.lane_end(c["a"], True)[1], self.lane_end(c["b"], False)[1]
-        a = math.degrees(math.atan2(cross(u, v), dot(u, v)))
+        a = self.bend(c)
         return "A" if abs(a) < 35 else "U" if abs(a) > 155 else "L" if a > 0 else "R"
+
+    def bend(self, c):
+        """Degrees a connector turns through, to the left if more than 0."""
+        u, v = self.lane_end(c["a"], True)[1], self.lane_end(c["b"], False)[1]
+        return math.degrees(math.atan2(cross(u, v), dot(u, v)))
+
+    def indicates(self, c):
+        """When a driver making this movement indicates: [(1 left or -1 right, metres from the stop line, to metres)]. A road that only
+        bends needs none, nor does going ahead, unless it leaves the way that is more nearly straight on."""
+        L, t, arm = self.cruise(c)[0], self.turn(c), self.lane(c["a"])[0]
+        off = max(L - 18.0, L / 2)                               # past the exit before, at a roundabout
+        if self.round(c) or self.circling(c):
+            return [(1, -INDICATE, L + 2)] if t == "L" else [(1, off, L + 2)] if t == "A" else [(-1, -INDICATE, off), (1, off, L + 2)]
+        to = lambda o: o["b"].split(".")[0]
+        others = [o for o in self.conns(frm=arm["id"]) if to(o) != to(c)]
+        if t == "A":
+            a, rest = self.bend(c), [abs(self.bend(o)) for o in others if self.turn(o) == "A"]
+            if not rest or abs(a) < min(rest) + 12:
+                return []
+            return [(1 if a > 0 else -1, -INDICATE, L + 2)]
+        return [] if arm.get("join") and not others else [(1 if t == "L" else -1, -INDICATE, L + 2)]
 
     def cruise(self, c):
         """Length of a connector in metres and the time to drive it in seconds."""
@@ -589,7 +819,8 @@ class Model:
                 if a["dir"] == "out" and not in_:
                     say(1, ref, n + " has nothing connected to it")
                 if l["sig"] and not l["ph"]:
-                    say(1, ref, n + " is signalled but has no phase")
+                    ring = any(self.circling(c) for c in out_)
+                    say(1, ref, n + (" joins a roundabout and is signalled, but has no phase. If it only gives way, set its Control to None" if ring else " is signalled but has no phase"))
                 if not 2.0 <= l["w"] <= 5.5:
                     say(1, ref, n + " is %.2f m wide: check the width" % l["w"])
                 if not l["short"]:
@@ -604,11 +835,16 @@ class Model:
                     say(1, a["id"], "Arm %d has no zone at its outer end" % a["no"])
         for c in self.kind("conn"):
             t = self.turn(c)
-            if t == "R" and not c["gw"] and self.lane(c["a"])[1]["sig"] and self.opposers(c):
+            if t == "R" and not c["gw"] and not self.circling(c) and self.lane(c["a"])[1]["sig"] and self.opposers(c):
                 say(0, c["id"], "%s turns right across %s: use Give Way unless its phase runs alone" %
                     (self.label(c["a"]), ", ".join(self.label(o["a"]) for o in self.opposers(c))))
+            if rest := self.owing(c):
+                say(1, c["id"], "%s %s without giving way to %s" % (self.label(c["id"]), "joins a roundabout" if self.circling(c) else "crosses or joins others",
+                                                                    ", ".join(self.label(o["id"]) for o in rest)))
             if not c["flow"]:
                 say(0, c["id"], "Connector " + self.label(c["id"]) + " has no flow")
+        for c, o in self.undecided():
+            say(1, c["id"], "%s and %s meet and neither gives way: click the side road's lane and press Side road" % (self.label(c["id"]), self.label(o["id"])))
         for p in self.kind("ped"):
             if not p["ph"]:
                 say(1, p["id"], "Crossing P%d has no phase" % p["no"])
@@ -617,8 +853,162 @@ class Model:
                 say(2, z["id"], "Zone %s is not joined to an arm" % z["letter"])
         return sorted(out, key=lambda r: -r[0])
 
+    def round(self, c):
+        """Whether a connector goes round a roundabout: it bears left as it goes in, then bends back to the right."""
+        return self.lane(c["a"])[0]["dir"] == "in" and swings(tuple(self.path(c)[0]))
+
+    def circling(self, c):
+        """At the entry to a roundabout: the movements going round in front of this one, for it to give way to."""
+        arm, j = c["a"].split(".")[0], self.lane(c["a"])[0]["j"]
+        if self.lane(c["a"])[0]["dir"] != "in" or self.lane(c["a"])[0].get("join"):
+            return []
+        out = []
+        for o in self.kind("conn"):
+            a = self.lane(o["a"])[0]
+            if a["id"] != arm and a["j"] == j and self.round(o):
+                k = first_touch(tuple(self.path(c)[0]), tuple(self.path(o)[0]), TOUCH * self.S)
+                if k and k[1] > k[0]:                            # it has come further: this one is still coming in
+                    out.append(o)
+        return out
+
+    def give_ways(self, jid):
+        """Every entry to a junction's roundabout gives way to what goes round in front of it. One with signals but no phase
+        becomes an entry without them. Returns (movements that give way, lanes that lost their signals)."""
+        n, dark = 0, []
+        for c in self.order():
+            arm, l, _ = self.lane(c["a"])
+            ring = self.circling(c) if arm["j"] == jid and not l["ph"] else ()
+            if ring:
+                if l["sig"]:
+                    l["sig"], l["sat"] = False, "typed" if l["sat"] == "typed" else "inf"
+                    dark.append(c["a"])
+                    self.touch(arm["id"])
+                n += 1
+                c["gw"] += [o["id"] for o in ring if o["id"] not in c["gw"]]
+                self.touch(c["id"])
+        return n, dark
+
+    def ring_speed(self, c):
+        """m/s at which a vehicle drives a movement at a roundabout: what its bends allow, each judged over a few car lengths and
+        averaged over the way round. Drivers smooth out the kinks, and do not go all round at the speed of its tightest metre."""
+        p = tuple(self.path(c)[0])
+        L, secs = length(p) / self.S, 0.0
+        n = max(int(L / 2), 1)
+        for i in range(n):
+            a, b = max((i + 0.5) * L / n - 6, 0.0), min((i + 0.5) * L / n + 6, L)
+            us = [at(p, (a + (b - a) * k / 12) * self.S)[1] for k in range(13)]
+            turn = abs(sum(math.atan2(cross(u, v), dot(u, v)) for u, v in zip(us, us[1:])))
+            secs += L / n / min(math.sqrt(RING_SIDE * (b - a) / max(turn, 1e-6)), RING_TOP * 0.44704)
+        return L / secs
+
+    def ring_left(self, jid):
+        """Whether give_ways() would change anything."""
+        return any(self.lane(c["a"])[1]["sig"] or any(o["id"] not in c["gw"] for o in self.circling(c)) for c in self.kind("conn")
+                   if self.lane(c["a"])[0]["j"] == jid and not self.lane(c["a"])[1]["ph"] and self.circling(c))
+
+    # -- junctions without signals, where a side road gives way
+    def touching(self, c):
+        """The movements from other arms of the same junction that meet or cross this one."""
+        arm, mine = self.lane(c["a"])[0], tuple(self.path(c)[0])
+        return [o for o in self.kind("conn") for a in [self.lane(o["a"])[0]] if a is not arm and a["dir"] == "in" and a["j"] == arm["j"] and
+                (o["b"] == c["b"] or first_touch(mine, tuple(self.path(o)[0]), TOUCH * self.S))]
+
+    def crossroads(self, aid):
+        """The arms whose movements meet, starting from one of them: {arm: its movements}. Empty at a roundabout, or if it meets no other."""
+        arms, new = {}, [aid]
+        while new:
+            a = new.pop()
+            if a not in arms and self.get(a)["dir"] == "in" and not self.get(a).get("join"):
+                arms[a] = self.conns(frm=a)
+                if any(self.round(c) for c in arms[a]):
+                    return {}
+                new += [o["a"].split(".")[0] for c in arms[a] for o in self.touching(c)]
+        return arms if len(arms) > 1 else {}
+
+    def side_roads(self, aid):
+        """Which arms are side roads where this one is, going by "pri" where someone has chosen ("main" or "side"; the road opposite
+        is the same), or else those with no way straight on when another arm has one. At a crossroads it is for someone to choose."""
+        arms = self.crossroads(aid)
+        set_ = {a: self.get(a)["pri"] for a in arms if self.get(a).get("pri")}
+        way = {a: self.lane_end(cs[0]["a"], True)[1] for a, cs in arms.items() if cs}
+        for a in way:
+            set_.setdefault(a, next((self.get(o)["pri"] for o in way if self.get(o).get("pri") and dot(way[a], way[o]) < -0.7), None))
+        least = {a: min(abs(self.bend(c)) for c in arms[a]) for a in way}
+        best = min(least.values(), default=0)
+        return {a for a in way if (set_[a] or ("side" if least[a] > best + 30 else "main")) == "side"}
+
+    def owing(self, c):
+        """For a movement without signals: those it should give way to but does not."""
+        a, l, _ = self.lane(c["a"])
+        return [] if l["sig"] or a["dir"] != "in" or a.get("join") else [o for o in self.opposers(c) if o["id"] not in c["gw"]]
+
+    def beside(self, a, b):
+        """Whether an arm in and an arm out are the two directions of one road."""
+        (p, u), (q, v) = self.lane_end("%s.%d" % (a, self.get(a)["lanes"][0]["id"]), True), self.lane_end("%s.%d" % (b, self.get(b)["lanes"][0]["id"]), False)
+        return dot(u, v) < -0.7 and dist(p, q) < 15 * self.S
+
+    def undecided(self):
+        """[(movement, another)] that cross without signals, and neither gives way: nobody has said which is the main road. One for each pair of arms."""
+        out, dark = {}, [c for c in self.order() if not self.lane(c["a"])[1]["sig"] and self.lane(c["a"])[0]["dir"] == "in" and not self.lane(c["a"])[0].get("join")]
+        for c in dark:
+            for o in self.touching(c) if not self.round(c) else ():
+                k = frozenset(x["a"].split(".")[0] for x in (c, o))
+                if o in dark and not self.round(o) and k not in out and o["id"] not in c["gw"] and c["id"] not in o["gw"] and not self.owing(c) and not self.owing(o):
+                    out[k] = c, o
+        return list(out.values())
+
+    def priority(self, aid):
+        """Whether this arm is at a junction that could be worked by give way lines: other arms meet it there, and none has a phase."""
+        arms = self.crossroads(aid)
+        return bool(arms) and not any(l["ph"] for a in arms for l in self.get(a)["lanes"])
+
+    def set_priority(self, aid, pri=None):
+        """Work an arm's junction by give way lines: the side roads give way to the main road, and right turns to what they cross.
+        pri: "main" or "side", to say which this arm is; then the give ways there are made afresh. Returns (movements that give way, lanes that lost their signals)."""
+        arms, n, dark = self.crossroads(aid), 0, []
+        if pri:
+            self.get(aid)["pri"] = pri
+            u, side, other = self.lane_end(aid + ".%d" % self.get(aid)["lanes"][0]["id"], True)[1], self.side_roads(aid), "main" if pri == "side" else "side"
+            if len(side) in (0, len(arms)):                      # there has to be some of each: the roads across it are the other kind
+                for a in arms:
+                    if a != aid and abs(dot(u, self.lane_end(a + ".%d" % self.get(a)["lanes"][0]["id"], True)[1])) < 0.7:
+                        self.get(a)["pri"] = other
+        for a in arms:
+            for i, l in enumerate(self.get(a)["lanes"]):
+                if l["sig"] and not l["ph"]:
+                    l["sig"], l["sat"] = False, "typed" if l["sat"] == "typed" else "inf"
+                    dark.append("%s.%d" % (a, l["id"]))
+            self.touch(a)
+        here = {c["id"] for cs in arms.values() for c in cs}
+        for cs in arms.values():
+            for c in cs:
+                want = [o["id"] for o in self.opposers(c)]
+                c["gw"] = [i for i in c["gw"] if not pri or i not in here] + [i for i in want if pri or i not in c["gw"]]
+                n += bool(c["gw"])
+                self.touch(c["id"])
+        return n, dark
+
+    def meets(self, c):
+        """The movements from other arms that come together with this one or cross it, and any it gives way to already."""
+        mine, (arm, _, _) = tuple(self.path(c)[0]), self.lane(c["a"])
+        return [o for o in self.order() if o["id"] in c["gw"] or self.lane(o["a"])[0]["dir"] == "in" and self.lane(o["a"])[0]["j"] == arm["j"] and
+                self.lane(o["a"])[0] is not arm and first_touch(mine, tuple(self.path(o)[0]), TOUCH * self.S)]
+
+    def order(self):
+        """The connectors in the order of their arms and lanes, each lane's from left to right."""
+        def key(c):
+            a, _, i = self.lane(c["a"])
+            b, _, k = self.lane(c["b"])
+            return a["no"], i, "LARU".index(self.turn(c)), b["no"], k
+        return sorted((c for c in self.kind("conn") if self.lane(c["a"]) and self.lane(c["b"])), key=key)
+
     def opposers(self, c):
-        """Movements from the opposite direction whose paths cross this one."""
+        """Movements this one would give way to: from the opposite direction, crossing it, or going round a roundabout as it comes in.
+        Without signals, also the main road's from a side road, and any with signals."""
+        ring = self.circling(c)
+        arm = c["a"].split(".")[0]
+        if ring or self.round(c) and any(o["a"].split(".")[0] != arm and self.round(o) for o in self.kind("conn") if self.lane(o["a"])[0]["j"] == self.lane(c["a"])[0]["j"]):
+            return ring
         u, mine = self.lane_end(c["a"], True)[1], self.path(c)[0]
         out = []
         for o in self.kind("conn"):
@@ -629,6 +1019,15 @@ class Model:
             if dot(u, self.lane_end(o["a"], True)[1]) < -0.7 and self.turn(o) != "R" and \
                     (o["b"] == c["b"] or crosses(mine, self.path(o)[0])):
                 out.append(o)
+        if not self.lane(c["a"])[1]["sig"] and self.lane(c["a"])[0]["dir"] == "in" and not self.lane(c["a"])[0].get("join"):
+            near = self.touching(c)
+            side = self.side_roads(arm) if near else ()
+            of = lambda o: o["a"].split(".")[0]
+            if arm not in side:
+                out = [o for o in out if of(o) not in side]
+            off = lambda o: any(self.beside(a, o["b"].split(".")[0]) for a in side)      # it leaves the main road
+            out += [o for o in near if o not in out and (self.lane(o["a"])[1]["sig"] or arm in side and of(o) not in side or
+                    side and arm not in side and of(o) not in side and self.turn(c) == "R" and off(c) and not (off(o) and self.turn(o) == "R"))]      # where the main road bends
         return out
 
     # -- reading it back from the drawing
@@ -876,6 +1275,36 @@ def near(pts, p):
             best = (d, s + t, cross(u, sub(p, a)))
         s += L
     return best
+
+
+TOUCH = 1.5                         # metres between two paths that come together
+
+
+@functools.lru_cache(4096)
+def swings(pts):
+    """Whether a path turns at least 15 degrees left, then 30 back to the right."""
+    L = length(pts)
+    n = max(int(len(pts) / 2), 12)
+    us = [at(pts, L * (i + 0.5) / n)[1] for i in range(n)]
+    way = top = 0.0
+    for a, b in zip(us, us[1:]):
+        way += math.degrees(math.atan2(cross(a, b), dot(a, b)))
+        top = max(top, way)
+        if top >= 15 and way <= top - 30:
+            return True
+    return False
+
+
+@functools.lru_cache(8192)
+def first_touch(a, b, gap):
+    """(distance along a, distance along b) where path a first comes within gap of path b, or None."""
+    L = length(a)
+    n = max(int(L / gap * 2), 1)
+    for i in range(n + 1):
+        d, s, _ = near(b, at(a, L * i / n)[0])
+        if d < gap:
+            return L * i / n, min(max(s, 0.0), length(b))
+    return None
 
 
 def crosses(a, b):

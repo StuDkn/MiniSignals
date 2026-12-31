@@ -39,6 +39,7 @@ HARD = 4.5                         # the hardest a car brakes, unless it would t
 KINDS = {"car": (4.4, 1.8, 1.0, 2.3), "van": (5.6, 2.0, 1.0, 2.0),           # length and width in metres, PCU,
          "bus": (12.0, 2.55, 2.0, 1.4), "hgv": (16.5, 2.55, 2.3, 1.2)}        # and m/s2 when moving off
 ACC = KINDS["car"][3]
+EASE = 1.0                        # m/s2 that one going round a roundabout will slow by for one coming in ahead of it
 SPARE = M.PCU - KINDS["car"][0]    # metres between vehicles in a queue
 NEAR = 100.0                       # cars start at least this far back
 FAR = 250.0                        # and no further than this
@@ -56,20 +57,10 @@ class Route:
         S, c = m.S, x["c"]
         self.id, self.ref, self.exit = cid, c["a"], c["b"]
         lane = net.lanes[self.ref]
-        arm, l, i = m.lane(self.ref)
+        arm, l, _ = m.lane(self.ref)
         self.feed = lane.get("feeder") or self.ref
-        mid = lambda i: M.offset(M.clean(arm["pts"]), sum(m.band(arm, i)) / 2 * m.side(arm))
-        way = mid(i)
-        L = M.length(way)
-        if lane.get("feeder"):                                   # along the long lane, then across into the short one
-            f = mid(i + l["feed"])
-            s1 = min((l["back"] + l["short"]) * S, L * 0.98)
-            s2 = min(s1 + 5 * l["w"] * S, M.length(f) * 0.99)
-            way = M.cut(way, l["back"] * S, s1) + M.cut(f, s2, M.length(f))
-        else:
-            way = M.cut(way, l["back"] * S, L)
+        way = m.lane_way(self.ref)
         self.join = -(l["short"] + 4.0) if lane.get("feeder") else 0.0      # the lanes are one before this
-        way = M.clean(way[::-1])
         self.before = M.length(way) / S
         barm, _, bi = m.lane(c["b"])
         out = M.offset(M.clean(barm["pts"]), sum(m.band(barm, bi)) / 2 * m.side(barm))
@@ -84,9 +75,12 @@ class Route:
         r = m.path(c)[1]
         self.fast = M.SPEED * 0.44704
         self.slow = min(self.fast, max(math.sqrt(SIDE * r), 3.0)) if r else self.fast
+        self.ring = m.round(c) or bool(m.circling(c))            # at a roundabout
+        if self.ring:
+            self.slow = min(self.fast, max(m.ring_speed(c), 3.0))
         self.join_only = bool(arm.get("join"))                   # no stop line: a queue ahead reaches straight back past its end
         self.sig, self.gives = lane["sig"], [o for o in c["gw"] if o in net.conns]
-        self.wait, self.room, self.free = 0.0, 0, 0
+        self.wait, self.room, self.free, self.nose = 0.0, 0, 0, 0.0
         self.q = c["flow"] * m.grow()
 
     def limit(self, x):
@@ -99,7 +93,7 @@ class Route:
 class Car:
     """A vehicle of any kind."""
     __slots__ = ("kind", "len", "space", "pcu", "acc", "n", "r", "x", "v", "past", "go", "held", "aside", "late", "born", "first", "kept", "stopped",
-                 "nx", "end", "off", "jump", "top", "at", "trip", "tails", "part", "still")
+                 "nx", "end", "off", "jump", "top", "at", "trip", "tails", "part", "still", "tour")
 
     def __init__(self, n, r, x, v, born, kind="car"):
         self.kind, (self.len, _, self.pcu, self.acc) = kind, KINDS[kind]
@@ -109,6 +103,7 @@ class Car:
         self.go = not r.gives                                    # free to cross the traffic it gives way to
         self.held = self.aside = self.stopped = self.still = False            # waiting for a gap; out of the others' way; stuck behind one
         self.late, self.at, self.trip, self.tails = 0.0, 0.0, [r.id], []       # at: where this leg's stop line is along the trip
+        self.tour = []                                           # the connectors it must still take, if that is not left to chance
         self.nx, self.end, self.off, self.jump, self.top, self.part = None, 1e9, 1e9, 1e9, r.fast, 1e9
 
     def ago(self, k):
@@ -127,6 +122,8 @@ class Tail:
     def __init__(self, c, shift): self.c, self.shift, self.len, self.acc = c, shift, c.len, c.acc
     x = property(lambda self: self.c.x + self.shift)
     v = property(lambda self: self.c.v)
+    n = property(lambda self: self.c.n)
+    space = property(lambda self: self.c.space)
     stopped = property(lambda self: self.c.stopped)
 
 
@@ -159,9 +156,10 @@ def reach(d, v, top, acc=ACC):
 
 
 class Sim:
-    def __init__(self, m, jid, minutes=15, seed=1, flows=None, anim=None, ctrl=None, level=1.0):
+    def __init__(self, m, jid, minutes=15, seed=1, flows=None, anim=None, ctrl=None, level=1.0, tour=()):
         """flows: {connector: PCU/hr} to use in place of the model's own; anim: the same for the junction's settings;
-        ctrl: how all the junctions are controlled, "fixed", "va" or "plan", whatever is set; level: the share of the flows to use."""
+        ctrl: how all the junctions are controlled, "fixed", "va" or "plan", whatever is set; level: the share of the flows to use;
+        tour: ways, as lists of connectors, to send one car along each, besides the flows."""
         net = self.net = G.Net(m)
         self.m, self.T, self.seed = m, int(minutes * 60), seed
         self.js = js = group(net, jid)
@@ -210,10 +208,23 @@ class Sim:
                 if a is b or a.j != b.j or a.ref.split(".")[0] == b.ref.split(".")[0]:
                     continue
                 k = G.crossings(a.path, b.path)
+                if b.id in a.gives and not a.sig or a.id in b.gives and not b.sig:           # side by side round a roundabout, they may never quite cross
+                    p = M.first_touch(tuple(a.path), tuple(b.path), M.TOUCH * m.S)
+                    if p and (not k or k[0][1] > p[0] + 3 * m.S):
+                        k = [(None, *p)]
                 if k:
                     self.meet[a.id, b.id] = (k[0][1] / m.S, k[0][2] / m.S)
                 elif a.exit == b.exit:
                     self.meet[a.id, b.id] = (a.len, b.len)
+        self.along = {}                                          # a: [(b, where each metre of b is along a)], where they go round together
+        circles = [r for r in R.values() if m.round(net.conns[r.id]["c"])]
+        self.prior = {r.id for r in R.values() if not r.sig and r.gives and r not in circles and not any(R[o] in circles for o in r.gives)}
+        for a in circles and R.values():
+            for b in R.values():
+                if a.j == b.j and a.ref.split(".")[0] != b.ref.split(".")[0] and (a in circles or b in circles) and (a.id, b.id) in self.meet:
+                    q = self.together_on(a, b)
+                    if q:
+                        self.along.setdefault(a.id, []).append((b, q))
         self.near = {}                                           # the same, but where a would first touch something on b
         for (a, b), (x, y) in self.meet.items():
             p = min(self.beside(R[a], R[b]), x)
@@ -232,6 +243,7 @@ class Sim:
                 tf = 3600.0 / f0                                 # the gap and follow-on times that give the same line
                 self.gap[r.id] = (tf * (a1 + 0.5) - 0.5, tf)     # less the time a car takes to pass by
                 at = [min(self.beside(r, R[o]), self.meet[r.id, o][0]) for o in r.gives if (r.id, o) in self.meet]
+                r.nose = min(at, default=0.0)
                 if r.sig and at:
                     r.wait = max(min(at) - 0.5, 0.0)
                     r.room = min(int(round(l.get("store", G.STORE))), int(r.wait / M.PCU + 0.8) or 1)
@@ -283,6 +295,11 @@ class Sim:
                 rnd.shuffle(deck)
             kinds.append(deck.pop())
         self.come = [(t, i, k) for (t, i), k in zip(self.come, kinds)]
+        self.tour, gap = {}, min(20.0, 0.5 * self.T / max(len(tour), 1))
+        for k, way in enumerate(tour):
+            self.tour[20.0 + k * gap, way[0]] = list(way)
+            self.come.append((20.0 + k * gap, way[0], "car"))
+        self.come.sort(key=lambda x: x[0])
 
     # -- from one junction to the next
     def link_up(self, net):
@@ -340,7 +357,9 @@ class Sim:
             tot = sum(w[1] for w in ways)
             deck += [i for i, w in enumerate(ways) for _ in range(int(round(40 * w[1] / tot)))] or [max(range(len(ways)), key=lambda i: ways[i][1])]
             self.choice.shuffle(deck)
-        n, _, out, far, _, top, part = ways[deck.pop()]
+        k = next((i for i, w in enumerate(ways) if c.tour and w[0].id == c.tour[0]), None)
+        n, _, out, far, _, top, part = ways[deck.pop() if k is None else k]
+        c.tour = c.tour[1:]
         c.nx, c.off, c.end, c.jump, c.top, c.part = n, c.r.len + out, c.r.len + far, c.r.len + far + n.before, top, c.r.len + part
 
     def move_on(self, c):
@@ -360,21 +379,42 @@ class Sim:
         self.moving[n.id].append(c)
         self.plan_ahead(c)
 
+    def unused(self, shown):
+        """The ways from an arm where traffic comes in to one where it leaves that none of these cars went, each as its connectors:
+        the ways through here that have no flow."""
+        ends = lambda way: (self.routes[way[0]].ref.split(".")[0], self.routes[way[-1]].exit.split(".")[0])
+        done, fed = {ends(c.trip) for c in shown if not c.nx}, {w[0].feed for ways in self.onward.values() for w in ways}
+        out, new = {}, [[r.id] for r in self.routes.values() if r.feed not in fed]
+        while new:                                               # the ways with fewest legs first
+            way = new.pop(0)
+            on = self.onward[self.routes[way[-1]].exit]
+            if on:
+                new += [way + [w[0].id] for w in on if w[0].id not in way] if len(way) < 6 and len(new) < 5000 else []
+            elif ends(way) not in done and ends(way)[0] != ends(way)[1]:
+                out.setdefault(ends(way), way)
+        return list(out.values())[:40]
+
     def trips(self, cars):
         """{trip: (its points, metres before its first stop line)} for the ways these cars went."""
-        out = {}
+        out, self.turns = {}, {}
+        def mark(k, r, pts):                                     # where on its way a vehicle indicates, for the 3D drive
+            x, q = M.length(pts) / self.net.m.S - self.routes[k.split(">")[0]].before, self.turns.setdefault(k, [])
+            for side, a, b in self.net.m.indicates(self.net.conns[r.id]["c"]):
+                q.append([side, round(max(x + a, q[-1][2] if q else -1e9), 1), round(x + b, 1)])
         for c in cars:
             k = ">".join(c.trip)
             if k not in out:
                 rs = [self.routes[i] for i in c.trip]
                 pts = list(rs[0].way)
                 for r, n in zip(rs, rs[1:] + [c.nx]):
+                    mark(k, r, pts)
                     pts += r.path
                     if n is None:
                         pts += r.out
                     else:                                        # on to the next one, even if the time is up before it gets there
                         pts += next(w[4] for w in self.onward[r.exit] if w[0] is n) + n.way
                 if c.nx:
+                    mark(k, c.nx, pts)
                     pts += c.nx.path + c.nx.out
                 out[k] = (M.clean(pts), rs[0].before)
         return out
@@ -399,6 +439,26 @@ class Sim:
             mid = (lo + hi) / 2.0
             lo, hi = (mid, hi) if self.level_sum(a, mid) < want else (lo, mid)
         return lo
+
+    def together_on(self, a, b):
+        """[(metres along b, metres along a)] over the stretch where the two run along the same way, or None."""
+        S, out = self.m.S, []
+        for i in range(int(b.len) + 1):
+            p, u = M.at(b.path, i * S)
+            d, s, _ = M.near(a.path, p)
+            if d < M.TOUCH * S and M.dot(u, M.at(a.path, min(max(s, 0.0), a.len * S))[1]) > 0.7:
+                out.append((float(i), s / S))
+            elif out:
+                break
+        return out if len(out) > 3 else None
+
+    @staticmethod
+    def ahead_on(q, v):
+        """Where a vehicle on another path is along this one, or None while no part of it is on the stretch they share."""
+        y, (y0, x0), (y1, x1) = v.x, q[0], q[-1]
+        if y < y0 or y - v.len > y1:
+            return None
+        return x1 + y - y1 if y >= y1 else q[int(y - y0)][1] + (y - y0) % 1.0
 
     def beside(self, a, b):
         """How far along a its cars would first be in the way of those on b."""
@@ -504,27 +564,44 @@ class Sim:
             q = self.routes[o]
             state = self.light(q.ref, t)
             busy = busy or state[0] == "G"
+            line = r.id in self.prior and q.ref != r.ref and not q.sig      # give way lines, where each waits for those above it
             for v in self.moving[o]:
+                if line and (not v.go and -30 < v.x < q.len or -2 < v.x < 0 and v.v < 1.5) and not any(v.x < u.x < 0 for u in self.lines[q.feed]):
+                    return False                                 # it is waiting for a gap too, or just setting off, and goes first
                 if v.x - v.len > clear + CLEAR or v.stopped or not v.go:
                     continue
                 if v.x < 0 and (state[0] == "R" or state[0] == "A" and -v.x > v.v * (AMBER - state[1])):
                     continue
-                if reach(clear + v.len - v.x, v.v, q.slow, v.acc) < reach(touch - c.x, c.v, r.slow, c.acc):
+                if line and (clear + CLEAR + v.len - v.x) / max(min(v.v, q.slow), 0.1) + (1.0 if q.exit == r.exit else 0.5) > reach(touch - c.x, c.v, r.slow, c.acc):
+                    pass                                         # it may not speed up
+                elif reach(clear + v.len - v.x, v.v, q.slow, v.acc) + (0.5 if r.ring and q.ring else 0.0) < reach(touch - c.x, c.v, r.slow, c.acc):
                     continue                                     # past before this one gets there
-                if reach(at - v.x, v.v, q.fast, v.acc) < need:
+                if reach(at - v.x, v.v, q.fast, v.acc) < need + (reach(-c.x, c.v, r.slow, c.acc) if line and c.x < -1 else 0.0):
                     return False
+                if r.ring and q.ring and v.x < at:               # by the time it is up to speed, one coming round must still be behind it
+                    up = max(r.slow - c.v, 0.0) / c.acc
+                    on = c.x - mine + (c.v + r.slow) / 2 * up - c.len - SPARE / 2
+                    if v.x - at + max(v.v, q.slow) * up - EASE * up * up / 2 > on:
+                        return False
                 joins = q.exit == r.exit
                 if (joins or c.x < r.wait - 1) and reach(self.near[o, r.id][0] - v.x, min(v.v, q.slow) if joins else v.v, q.slow if joins else q.fast, v.acc) < reach(
                         mine + c.len + 0.5 - c.x, min(c.v, r.slow), r.slow, c.acc):
                     return False                                 # it would be held up: by one with further to go, or going out ahead of it
         return again or not busy or t - self.went.get(r.id, -99) >= follow
 
+    def holding(self, v, r):
+        """Whether a vehicle waits just over its give way line, short of all it gives way to, those on r among them."""
+        if v.__class__ is Tail:
+            return False
+        q = v.r
+        return q.id in self.prior and r.id in q.gives and v.x < q.nose and v.v < 0.5
+
     def blocked(self, c):
         """Whether a car still crossing in front would be in the way when this one got there."""
         r = c.r
         for q, mine, at in self.cross[r.id]:
             for v in self.moving[q.id]:
-                if v.x <= 0 or not v.go or v.x - v.len > at + CLEAR:
+                if v.x <= 0 or not v.go or v.x - v.len > at + CLEAR or self.holding(v, r):
                     continue
                 if q.id in r.gives:
                     continue                                     # looked at already, for a gap
@@ -541,7 +618,7 @@ class Sim:
             if d < 0 or d > 30 or c.v * c.v > 2 * HARD * d + 0.1:
                 continue                                         # there already, or too close to stop
             for v in self.moving[q.id]:
-                if v.go and v.x > self.near[q.id, r.id][0] and v.x - v.len < clear + CLEAR and (
+                if v.go and not self.holding(v, r) and v.x > self.near[q.id, r.id][0] and v.x - v.len < clear + CLEAR and (
                         v.stopped or v.v < 0.5 or reach(clear + CLEAR + v.len - v.x, v.v, q.slow, v.acc) > reach(d, c.v, r.slow, c.acc)):
                     stop = touch - 0.2 if stop is None else min(stop, touch - 0.2)
         return stop
@@ -595,13 +672,14 @@ class Sim:
                     q, since = self.light(nx.ref, t)
                     if (q == "R" or q == "A" and c.jump - c.x > max(c.v, 0.1) * (AMBER - since) or nx.gives and not nx.sig) and c.v * c.v < (c.jump - c.x) * 2 * HARD:
                         stop = c.jump
-                if c.go and r.gives and c.x < r.wait - 0.5 and c.v * c.v < 2 * BRAKE * (r.wait - 0.5 - c.x) and not self.gap_ok(c, t, True):
+                if c.go and r.gives and (c.x < r.wait - 0.5 and c.v * c.v < 2 * BRAKE * (r.wait - 0.5 - c.x) or not r.sig and c.x < 0 and c.v < 0.3) and not self.gap_ok(c, t, True):
                     c.go = False                                 # something has come since: it can still stop
                 if not c.go:
                     k, back = waiting.get(r.id, (0, 0.0))        # PCU waiting in front of it, and the metres they take
                     first = k == 0
                     waiting[r.id] = k + c.pcu, back + c.space
-                    if stop is None and first and c.x > r.wait - 6 - 1.5 * c.v and self.gap_ok(c, t):
+                    near = -3 - 0.5 * c.v if r.id in self.prior else r.wait - 6 - 1.5 * c.v      # at a give way line, slow down and look first
+                    if stop is None and first and c.x > near and self.gap_ok(c, t) and not (r.id in self.prior and self.blocked(c)):
                         c.go, self.went[r.id] = True, t
                         waiting[r.id] = 0, 0.0
                     else:
@@ -613,6 +691,11 @@ class Sim:
                     p = self.across(c)
                     if p is not None:                            # at the stop line, if it still can
                         stop = 0.0 if c.x < 0 and c.v * c.v < -c.x * 2 * HARD else p
+                if c.go and r.gives and not r.sig and 0 <= c.x < r.nose and c.v < 0.3 and not self.gap_ok(c, t, True):
+                    stop = c.x                                   # stopped just over the line for one: wait for the next as well
+                elif c.go and r.ring and r.gives and not r.sig and 0 <= c.x and c.x + c.v * c.v / (2 * HARD) < r.nose - 0.4 and not self.gap_ok(c, t, True):
+                    p = r.nose - 0.2                             # edging out behind another, and one has come round since
+                    stop = p if stop is None else min(p, stop)
                 if stop is not None:
                     d = max(stop - 0.3 - c.x - c.v * DT / 2, 0.0)
                     v = min(v, max(min(math.sqrt(2 * BRAKE * d), d / DT), c.v - HARD * DT))
@@ -634,12 +717,22 @@ class Sim:
                 if c.go and z > -40 and (c.x > 0 or stop is None):          # those already in the lane it leaves by
                     lag = self.lag[r.ref]
                     for y, o in merge.get(r.exit, ()):
-                        if y > 0 and y > z and o.r is not r and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
+                        out = y > 0 or o.r.id in self.prior and r.id in o.r.gives and (o.r.id, r.id) in self.near and o.x > self.near[o.r.id, r.id][0]
+                        if out and y > z and o.r is not r and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
                             d = r.len - o.r.len
                             gap = max(o.x + d - o.space - c.x - c.v * DT, 0.0)
                             x = min(x, c.x + DT * math.sqrt(o.v * o.v + 2 * BRAKE * gap))
                             if o.x + d - o.len > c.x:
                                 far = min(far, o.x + d - o.space + 0.5)
+                if c.go and c.x > 0:                                      # those ahead of it round a roundabout, from other entries
+                    for q, stretch in self.along.get(r.id, ()):
+                        for o in self.moving[q.id]:
+                            at = self.ahead_on(stretch, o) if o.go and o.x > 0 else None
+                            if at is not None and (at, o.n) > (c.x, c.n):
+                                gap = at - o.space - c.x - c.v * DT       # less than nothing: it drops back until there is one
+                                x = min(x, c.x + DT * math.sqrt(max(o.v * o.v + 2 * BRAKE * gap, 0.0)))
+                                if at - o.len > c.x:
+                                    far = min(far, at - o.space + 0.5)
                 if nx and c.end - c.x < 25:                               # others coming to that lane from another one
                     for y, o in joins[nx.feed]:
                         if o.r.exit != r.exit and (y, o.n) < (c.end - c.x, c.n):
@@ -647,7 +740,7 @@ class Sim:
                 lag = self.lag[r.ref]
                 if c.x > 0 and c.go:                                      # joining the others in the lane it leaves by
                     for y, o in merge.get(r.exit, ()):
-                        if o is not c and (y, o.n) > (z, c.n) and o.r is not r and (z > -7 or c.x > self.near.get((r.id, o.r.id), (1e9,))[0] - 4) and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
+                        if o is not c and (y, o.n) > (z, c.n) and o.r is not r and not (0 < o.x < o.r.nose and not o.r.sig and r.id in o.r.gives) and (z > -7 or c.x > self.near.get((r.id, o.r.id), (1e9,))[0] - 4) and not (nx and o.nx and o.nx.feed != nx.feed and o.x - o.space > o.part):
                             x = min(x, o.ago(lag[o.kind] - 1) - o.r.len + r.len - o.space)
                 x = max(x, min(c.x + max(c.v - HARD * DT, 0.0) * DT, far))
                 new.append((c, max(x, c.x), room))
@@ -818,7 +911,7 @@ class Sim:
                         break
                     v = r.fast if gap > 40 else min(r.fast, gap / (lag * DT), math.sqrt(last.v ** 2 + 2 * BRAKE * gap))
                     c = Car(n, r, r.start, v, t, kind)
-                    c.late = t - born
+                    c.late, c.tour = t - born, self.tour.get((born, r.id), [])[1:]
                     self.plan_ahead(c)
                     n += 1
                     q.pop(0)
@@ -864,9 +957,10 @@ class Sim:
                 "det": [[d.ref, d.kind, d.near, d.far, [(round(a, 2), round(b, 2)) for a, b in d.log if b > 0]] for q in self.live.values() for c in q for d in c.det],
                 "walks": walks, "people": people, "T": self.T, "ramp": [self.low, self.rise], "dt": DT * KEEP,
                 "J": {j: {**d, "delay": mean(self.delays[j]), "lanes": [x for x in self.lanes if self.net.lanes[x]["j"] == j]} for j, d in self.J.items()},
+                "unused": self.unused(shown),
                 "delay": mean([x for q in self.delays.values() for x in q]), "lanes": self.lanes, "queues": queues, "passed": self.passed,
                 "on": self.on, "cyc": self.cyc, "extra": [f for f, k in self.extra.items() if k],
-                "routes": {i: {"pts": pts, "zero": zero} for i, (pts, zero) in self.ways.items()},
+                "routes": {i: {"pts": pts, "zero": zero, "turns": self.turns[i]} for i, (pts, zero) in self.ways.items()},
                 "cars": [[c.n, ">".join(c.trip), c.born, c.kept, c.kind] for c in shown]}
 
 
@@ -994,15 +1088,15 @@ def brief(r):
             "wait": r["walk_wait"], "walked": r["walked"], "lost": r["lost"], "found": r["found"], "cycle": {j: d["base"] for j, d in r["J"].items()}}
 
 
-def run(m, jid, minutes, seed=1, ctrl=None, level=1.0, short=False):
+def run(m, jid, minutes, seed=1, ctrl=None, level=1.0, short=False, tour=()):
     """As Sim(...).run(), in a process of its own. short: only the totals."""
     try:
         p = subprocess.run([sys.executable, os.path.abspath(__file__)], capture_output=True, text=True, encoding="utf-8",
-                           input=json.dumps({"scale": m.S, "items": m.items, "jid": jid, "minutes": minutes, "seed": seed, "ctrl": ctrl, "level": level, "short": short}),
+                           input=json.dumps({"scale": m.S, "items": m.items, "jid": jid, "minutes": minutes, "seed": seed, "ctrl": ctrl, "level": level, "short": short, "tour": tour}),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         d = json.loads(p.stdout)
     except (OSError, ValueError):                                # no helper to be had: here instead
-        r = Sim(m, jid, minutes, seed, ctrl=ctrl, level=level).run()
+        r = Sim(m, jid, minutes, seed, ctrl=ctrl, level=level, tour=tour).run()
         return brief(r) if short else r
     if "error" in d:
         raise ValueError(d["error"])
@@ -1014,7 +1108,7 @@ if __name__ == "__main__":
     m_ = M.Model(d_["scale"])
     m_.items = d_["items"]
     try:
-        r_ = Sim(m_, d_["jid"], d_["minutes"], d_["seed"], ctrl=d_["ctrl"], level=d_["level"]).run()
+        r_ = Sim(m_, d_["jid"], d_["minutes"], d_["seed"], ctrl=d_["ctrl"], level=d_["level"], tour=d_["tour"]).run()
         print(json.dumps(brief(r_) if d_["short"] else r_))
     except ValueError as e_:
         print(json.dumps({"error": str(e_)}))

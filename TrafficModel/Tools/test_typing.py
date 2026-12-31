@@ -44,11 +44,12 @@ def main():
     def typing(e, s, key=None):
         e.focus_force(); wait(0.02); e.delete(0, "end"); e.insert(0, s)
         if key: e.event_generate(key)
+    PAD = "<Return>" if os.name == "nt" else "<KP_Enter>"         # Windows gives both Enter keys the one name
     def check(name, ok):
         print(("ok    " if ok else "WRONG ") + name); ok or wrong.append(name)
     wait(1.2); app.choose("C2"); wait(0.2)
     typing(boxes()[0], "111", "<Return>"); wait(0.9); check("Enter", flow("AM") == 111)
-    typing(boxes()[0], "222", "<KP_Enter>"); wait(0.9); check("Enter on the number pad", flow("AM") == 222)
+    typing(boxes()[0], "222", PAD); wait(0.9); check("Enter on the number pad", flow("AM") == 222)
     typing(boxes()[0], "333", "<Return>"); typing(boxes()[1], "44"); wait(0.8)           # the first change comes back while the next is typed
     e = root.focus_get(); check("what is being typed stays there", isinstance(e, tk.Entry) and e.get() == "44" and e is boxes()[1])
     if isinstance(e, tk.Entry): e.event_generate("<Return>")
@@ -61,7 +62,7 @@ def main():
     typing(boxes()[0], "abc", "<Return>"); wait(0.3); check("words are refused, and it says so", boxes()[0].get() != "abc" and "number" in app.say.cget("text"))
     typing(boxes()[0], "67"); app.tiles["fit"].event_generate("<Button-1>"); wait(0.9); check("pressing a button saves it too", flow("AM", "C3") == 67)
     n = link.drawn; typing(boxes()[0], "77", "<Return>"); wait(1.4); check("one change is sent once", link.drawn == n + 1)
-    app.open_flows(); wait(0.5); w = app.flows; k = next(k for k in w.cells if w.ways.get(k)); typing(w.cells[k][0], "88", "<KP_Enter>"); wait(0.9)
+    app.open_flows(); wait(0.5); w = app.flows; k = next(k for k in w.cells if w.ways.get(k)); typing(w.cells[k][0], "88", PAD); wait(0.9)
     check("the number pad in the Flows table", w.od.get(k) == 88)
     w.top.destroy(); app.open_control(); w = app.control; wait(0.8); w.choose("A1.1"); wait(0.3); n = len(boxes(w.left)); e = boxes(w.left)[0]; was = e.get()
     typing(e, "41"); w.choose("*"); wait(0.3); check("text never moves to another lane's box", all(b.get() != "41" for b in boxes(w.left)))

@@ -5,7 +5,7 @@ from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import model as M, signals as G, sim
-from make_test import sample
+from make_test import roundabout, sample, tee
 from make_links import linked
 
 
@@ -172,6 +172,31 @@ def full(a):
     return "", e
 
 
+def side_road(a):
+    """At a T junction with give way lines nobody drives into another, and the side road gets out."""
+    main, side, seed, cross = a
+    m = tee(1.0, main, side, cross=cross); m.set_priority("A5", "side"); r = sim.Sim(m, "J1", 15, seed).run()
+    h = [v for v in touching(r, m.S).values() if v[0] > 0.3]; out, want = len(r["passed"]["A5.1"]), side * (3 if cross else 2) / 4
+    return "%s, %d and %d PCU/hr, run %d: %d of %d out of the side road, %d in another's place" % ("crossroads" if cross else "T junction", main, side, seed, out, want, len(h)), not h and out > 0.8 * want
+
+
+def untried(_):
+    """A way with no flow gets a car of its own when the drive asks for one, and the rest are as before."""
+    m = tee(); next(c for c in m.kind("conn") if c["a"] == "A5.1" and c["b"] == "A4.1")["flow"] = 0; m.set_priority("A5"); a = sim.Sim(m, "J1", 10, 1).run()
+    b = sim.run(m, "J1", 10, tour=a["unused"]); new = [c for c in b["cars"] if c[1] == a["unused"][0][0]]
+    return "a car for the way with no flow", len(a["unused"]) == 1 and len(b["cars"]) == len(a["cars"]) + 1 and len(new) == 1 and not b["unused"]
+
+
+def circle(a):
+    """Round a roundabout nobody drives into another, everyone gets through, and it never locks up."""
+    flow, seed = a
+    m = roundabout(1.0, flow); m.give_ways("J1"); s = sim.Sim(m, "J1", 15, seed); r = s.run()
+    h = [v for v in touching(r, m.S).values() if v[0] > 0.3]; n = sum(map(len, r["passed"].values())); last = sum(t > 600 for v in r["passed"].values() for t in v)
+    brake = min((b - 2 * v + u) / r["dt"] ** 2 for *_, k, _ in r["cars"] for u, v, b in zip(k, k[1:], k[2:]))
+    return "roundabout, %d PCU/hr a movement, run %d: %d of %d got in, %d in another's place, hardest braking %.1f m/s2" % (flow, seed, n, 3 * flow, len(h), -brake), \
+        not h and last > (0.8 if flow < 130 else 0.4) * flow and brake > -9
+
+
 def go(j): return j[0](j[1])
 
 
@@ -182,6 +207,8 @@ if __name__ == "__main__":
         jobs += [(full, (name, m, r)) for r, x in G.Net(m).lanes.items() if x["sig"] and x["q"] and not x.get("feeder")]
     long = {"mix": {"van": 10, "bus": 5, "hgv": 10}}; one = shared(); two = linked()
     jobs += [(solid, (*q, a, s)) for q in (("one lane each way", one), ("linked", two)) for a in ({}, long) for s in (1, 2, 3)] + [(solid, ("sample", next(cases())[1], a, 1)) for a in ({}, long)]
+    jobs += [(circle, (f, s)) for f in (60, 110, 200) for s in (1, 2, 3)]
+    jobs += [(side_road, (a, b, s, x)) for a, b, x in ((300, 60, False), (600, 80, False), (300, 40, True)) for s in (1, 2, 3)] + [(untried, 0)]
     jobs += [(yielding, (s, few)) for s in (1, 2, 3) for few in (False, True)]
     with Pool(max(1, min(4, (os.cpu_count() or 2) - 1))) as p:
         ok = True

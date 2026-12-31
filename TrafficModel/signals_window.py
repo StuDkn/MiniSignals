@@ -18,11 +18,11 @@ DARK = "#15181d"
 
 def plot(c, net, jid, W, H, top=0, base=0):
     """Draw the junction's lanes in grey; returns drawing -> canvas."""
-    x0, y0, x1, y1 = G.view(net, jid)
+    x0, y0, x1, y1 = G.view(net, jid, True)
     k = min((W - 6) / (x1 - x0), (H - top - base - 6) / (y1 - y0))
     cx, cy, mx, my = (x0 + x1) / 2, (y0 + y1) / 2, W / 2, top + (H - top - base) / 2
     P = lambda p: (mx + (p[0] - cx) * k, my - (p[1] - cy) * k)
-    for e in G.outlines(net, jid):
+    for e in G.outlines(net, jid, True):
         c.create_polygon(*[v for p in e for v in P(p)], fill=ROAD, outline="#59616d")
     return P
 

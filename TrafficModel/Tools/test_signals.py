@@ -3,7 +3,7 @@ import math, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import model as M, signals as G
-from make_test import sample
+from make_test import sample, tee
 near = lambda a, b, t: abs(a - b) <= t
 
 # one lane, one conflicting lane, no turns: Webster's uniform delay and queue
@@ -132,6 +132,9 @@ q.set_join(f_); q.add_conn(f_ + ".1", i1 + ".1"); q.add_conn(i1 + ".1", i2 + ".1
 x0, _, x1, _ = G.view(g, "J1"); assert -15 < x0 < -5 and 60 < x1 < 70, (x0, x1)
 for j in ("J1", "J2"):
     x0, y0, x1, y1 = G.view(g, j); assert all(x0 < p[0] < x1 and y0 < p[1] < y1 for c in G.mine(g, j)[0] for p in G.track(g, c["id"]))
+q = tee(); [q.lane(r)[1].update(sig=True, ph=p) for r, p in (("A1.1", "A"),)]; q.remove(next(c["id"] for c in q.kind("conn") if c["b"] == "A4.1")); q = G.Net(q)         # stage pictures: only what has phases
+(x0, y0, x1, y1), (u0, v0, u1, v1) = G.view(q, "J1"), G.view(q, "J1", True); assert v1 == y1 and u0 == x0 and u1 < x1 and len(G.outlines(q, "J1", True)) == 2 < len(G.outlines(q, "J1")), (G.view(q, "J1"), G.view(q, "J1", True))
+assert G.view(g, "J1", True) == G.view(G.Net(g.m), "J1", True) and G.view(G.Net(tee()), "J1", True) == G.view(G.Net(tee()), "J1")
 assert len(G.outlines(g, "J1")) == 2 and len(G.outlines(g, "J2")) == 2
 # periods: each keeps its own flows and timings, and going back restores them exactly
 import copy, report
