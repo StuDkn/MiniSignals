@@ -81,9 +81,28 @@ assert {b["stream"] for b in bs} == {0, 1} and all((q[0] == "E") == (b["stream"]
 g = SD.grid(bs, 4)
 assert [s[1] for s in g] == [b["stream"] for b in bs]          # each stream on a row of its own
 print("filter arrow, and a crossing in a stream of its own: right")
+# a period that was opened but has no traffic keeps old stages, which are not drawn; with traffic they are, and it is said whose they are
+o = make_links.linked(); q = G.plan(o.get("J1")); cs = o.kind("conn")
+for c in cs + o.kind("ped"):
+    c["flow"], c["flows"] = 100, {}
+q["stages"], q["green"], q["late"] = [["A", "B"], ["C", "D"]], [10, 10], []
+q["sets"] = {"PM": {"stages": [["A"], ["B"], ["C", "D"]], "green": [10] * 3, "late": [], "off": 0, "more": []}}
+shown = lambda m: [sorted(l[0] for l in b["letters"]) for b in SD.boxes(m, "J1")[0]]
+assert shown(o) == [["A", "B"], ["C", "D"]] and SD.whose(o, "J1") == [], shown(o)
+G.use(o, "PM")                                                 # looking at it makes no difference
+assert shown(o) == [["A", "B"], ["C", "D"]], shown(o)
+G.use(o, "AM"); cs[0]["flows"]["PM"] = 50
+assert shown(o) == [["A", "B"], ["C", "D"], ["A"], ["B"]] and SD.whose(o, "J1") == [("PM peak", [3, 4])], SD.whose(o, "J1")
+for c in cs + o.kind("ped"):
+    c["flow"], c["flows"] = 0, {}
+assert len(shown(o)) == 4, "with no flows at all yet, nothing is left out"
+print("periods with no traffic: right")
 e = make_links.linked(); q = G.plan(e.get("J1")); q["stages"], q["sets"] = [], {}
 assert SD.boxes(e, "J1")[0] == []
 assert SD.lisp(*SD.boxes(make_links.linked(), "J1"), 4).count("(") == SD.lisp(*SD.boxes(make_links.linked(), "J1"), 4).count(")")
+n = make_links.linked(); n.get("J1")["name"] = 'The "Old"  {Mill}'
+assert SD.title(n, "J1") == 'The "Old" {Mill}' and SD.lisp(*SD.boxes(n, "J1"), 4, SD.title(n, "J1")).endswith(r' "The \"Old\" Mill"))')
+n.get("J1")["name"] = ""; assert SD.title(n, "J1") == "Junction 1"
 for a, l in ((0.5, 1.0), (1.5, 1.0), (1.0, 1.5)):              # other sizes in Settings
     check("sizes %g %g" % (a, l), make_links.linked(), "J1") if SD.boxes(make_links.linked(), "J1", False, a, l)[1]["clash"] == 0 else sys.exit("clash at %g %g" % (a, l))
 print("no stages, and other sizes in Settings: right")

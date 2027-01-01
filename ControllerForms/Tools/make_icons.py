@@ -64,9 +64,33 @@ def auto(p, r, l, d):
 def stop(p, r, l, d): l([(13, 13), (35, 35)], "#e5534b", 6); l([(35, 13), (13, 35)], "#e5534b", 6)
 
 
+def usual(p, r, l, d):
+    sheet(p, r, l)
+    r(9, 14, 35, 40, W)
+    for y, x in ((18, 28), (26, 16), (34, 24)):                # sliders
+        r(11, y - 1, 33, y + 1, "#8b929c")
+        d.ellipse([(x - 3.6) * K, (y - 3.6) * K, (x + 3.6) * K, (y + 3.6) * K], fill=G, outline=D, width=K)
+
+
+def new(p, r, l, d): r(19, 7, 29, 41, D); r(7, 19, 41, 29, D); r(20.5, 8.5, 27.5, 39.5, G); r(8.5, 20.5, 39.5, 27.5, G)
+
+
+def delete(p, r, l, d):
+    r(18, 5, 30, 10, D); r(9, 9, 39, 15, D); r(10.5, 10.5, 37.5, 13.5, W)
+    p([(11, 16), (37, 16), (34, 44), (14, 44)], D); p([(13, 18), (35, 18), (32.5, 42), (15.5, 42)], W)
+    for x in (19, 24, 29):
+        r(x - 1, 21, x + 1, 39, "#e5534b")
+
+
+def sort(p, r, l, d):
+    d.ellipse([5 * K, 11 * K, 31 * K, 37 * K], fill=W, outline=D, width=3 * K)
+    l([(18, 16), (18, 24), (24, 28)], D, 2.5)
+    r(36, 8, 42, 32, D); p([(31, 30), (47, 30), (39, 43)], D); r(37.5, 9.5, 40.5, 32, G); p([(33.5, 31.5), (44.5, 31.5), (39, 40.5)], G)
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(HERE, "Icons"), exist_ok=True)
-    for n, f in (("forms", forms), ("fill", fill), ("one", one), ("again", again), ("open", opened), ("area", area), ("auto", auto), ("stop", stop)):
+    for n, f in (("forms", forms), ("fill", fill), ("one", one), ("again", again), ("open", opened), ("area", area), ("auto", auto), ("stop", stop), ("usual", usual), ("new", new), ("delete", delete), ("sort", sort)):
         pic(n, f)
     ribbon = os.path.join(os.path.dirname(HERE), "Icons")
     if os.path.isdir(ribbon):

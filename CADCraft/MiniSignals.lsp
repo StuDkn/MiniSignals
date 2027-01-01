@@ -96,6 +96,7 @@
 (defun ReturnStagingColour () (ms-colour "StagingColour" 7))
 (defun ReturnFurnitureLayer () (ms-getd "FurnitureLayer" "MS_Furniture"))
 (defun ReturnFurnitureColour () (ms-colour "FurnitureColour" 7))
+(defun ReturnLampLayer () (ms-getd "LampLayer" "MS_Lamp_Columns"))
 (defun ReturnGlobeLayer () (ms-getd "GlobeLayer" "MS_Yellow_Globes"))
 (defun ReturnDuctLayer () (ms-getd "DuctLayer" "MS_Ducting"))
 (defun ReturnDuctColour () (ms-colour "DuctColour" 3))
@@ -386,6 +387,7 @@
   ("Bollard" "T_Furniture" "Keep Right" "Keep Left" "No Entry")
   ("ESP" "T_Furniture" "Top Left" "Bottom Left" "Top Right" "Bottom Right")
   ("Railing" "T_Furniture" "1m" "2m")
+  ("Lamp Column" "T_Furniture" "4m Post Top" "5m Post Top" "6m Post Top" "6m Single Arm" "8m Single Arm" "10m Single Arm" "12m Single Arm" "8m Double Arm" "10m Double Arm" "12m Double Arm" "8m Curved Arm" "10m Curved Arm" "5m Heritage" "20m High Mast")
   ("M6arw" "T_Lines" "Ahead" "Left" "Right" "Ahead + Left" "Ahead + Right")
   ("Marw" "T_Lines" "Ahead" "Left" "Right" "Ahead + Left" "Ahead + Right")
   ("Mgw" "T_Lines" "Standard" "Cycle (small)")
@@ -1086,7 +1088,9 @@
 ;; Phase letters
 (defun ms-letter (n) (if (< n 91) (chr n) (strcat (chr (- n 26)) "2")))
 
-(defun c:MSPhaseletter (/ n s pt sc)
+;; The same letter goes at every point picked until Enter, which goes on to the
+;; next one. Enter again, with nothing placed for that letter, finishes.
+(defun c:MSPhaseletter (/ n s pt sc more placed)
   (oldstuff)
   (ms-textstyle)
   (setq s (getstring "\nEnter First Phase Letter (A): "))
@@ -1099,9 +1103,13 @@
       (if *MS-U64* (ms-u64-set "PhaseLetters") (ms-layer (ms-getd "PhaseLetterLayer" "MS_PhaseLetter") (ms-colour "PhaseLetterColour" 4)))
       (ms-refresh-block "Generated" "Phase_Letter" nil)  ; older copies had the letter set high
       (setq sc (* (ms-scale) (/ (ms-num "PhaseLetterScale" 75.0) 100.0)))
-      (while (and (<= n 97) (setq pt (getpoint "\nSelect Position Of Phase Letter <Enter to finish>: ")))
-        (ms-insert-at "Generated" "Phase_Letter" nil pt sc 0 (list (ms-letter n)))
-        (setq n (1+ n))
+      (setq more T)
+      (while (and more (<= n 97))
+        (setq pt (getpoint (strcat "\nSelect Position Of Phase Letter " (ms-letter n) " <Enter "
+                                   (if (and placed (< n 97)) (strcat "for " (ms-letter (1+ n))) "to finish") ">: ")))
+        (cond (pt (ms-insert-at "Generated" "Phase_Letter" nil pt sc 0 (list (ms-letter n))) (setq placed T))
+              (placed (setq n (1+ n) placed nil))
+              (T (setq more nil)))
       )
     )
   )
@@ -3334,9 +3342,9 @@
 )
 
 ;; Stage diagram from the Traffic Model. The ribbon works out the stages and sets *MS-STAGES*:
-;;   (arrow size, letter height, ((number, column, row, ((block x y degrees) ...), ((letter x y) ...)) ...))
+;;   (arrow size, letter height, ((number, column, row, ((block x y degrees) ...), ((letter x y) ...)) ...), junction's name)
 ;; in metres from the corner of a 30 m box, for boxes at 100%. Drawn with the blocks and letters of this tab.
-(defun c:MSStageModel (/ d sc pt f h x y at ts)
+(defun c:MSStageModel (/ d sc pt f h x y at ts w)
   (setq d *MS-STAGES* *MS-STAGES* nil)
   (if (null d)
     (princ "\nPress Stage Diagram from Model on the ribbon's Staging tab: it reads the stages from the Traffic Model.")
@@ -3359,6 +3367,11 @@
             (foreach a (nth 4 b)
               (setq at (list (+ x (* sc (cadr a))) (+ y (* sc (caddr a)))))
               (command "_.mtext" at "_H" h "_J" "_MC" "_W" (* 2 h) (car a) "")))
+          ;; the junction's name over the middle of the top row, like the letters
+          (if (and (nth 3 d) (/= (nth 3 d) ""))
+            (progn
+              (setq w (* 30 sc (1+ (apply 'max (mapcar '(lambda (b) (if (= (caddr b) 0) (cadr b) 0)) (caddr d))))))
+              (command "_.mtext" (list (+ (car pt) (/ w 2.0)) (+ (cadr pt) (* 30 sc) (* 0.6 h))) "_H" h "_J" "_BC" "_W" (max w (* 30 sc)) (nth 3 d) "")))
           (princ (strcat "\n" (itoa (length (caddr d))) " stage(s) drawn from the Traffic Model."))))
       (setvar "textsize" ts)
       (oldback)))
@@ -3398,6 +3411,8 @@
 (defun c:BLD () (c:MBol))
 (defun c:MRal () (ms-furn "Railing" nil nil))
 (defun c:MEsp () (ms-furn "ESP" nil nil))
+;; lamp columns: on a layer of their own, and drawn with their arm to the north
+(defun c:MLamp () (oldstuff) (ms-layer (ReturnLampLayer) (ms-colour "LampColour" 7)) (ms-insert "T_Furniture" "Lamp Column" nil nil) (oldback))
 (defun c:TempBase () (ms-furn "Temporary Base" T nil))
 
 ;;; ==========================================================================
@@ -3482,6 +3497,57 @@
     (princ "\nMake a sign with the Sign Builder on the Signs General tab first."))
   (princ)
 )
+;; Put the Sign Builder's sign in place of one on the drawing, at its point, angle and scale and on its layer: the one
+;; whose handle the ribbon has put in *MS-SIGN-OLD*, or else one that is clicked. *MS-SIGN-NEW* is the new one's handle.
+(defun ms-sign-is-built (e / n)
+  (and e (= (cdr (assoc 0 (entget e))) "INSERT")
+       (setq n (strcase (cdr (assoc 2 (entget e)))))
+       (wcmatch n "MS-FLAG-????????,MS-STACK-????????,MS-ROUTE-????????,MS-LANE-????????,MS-MAP-????????,MS-GANTRY-????????,MS-DIVERSION-????????,MS-SIGN-????????")))
+(defun ms-sign-swap (e / d)
+  (setq d (entget e))
+  (if (= 4 (logand 4 (cdr (assoc 70 (tblsearch "LAYER" (cdr (assoc 8 d)))))))       ; locked: leave it as it is
+    nil
+    (ms-sign-swap-do e d)))
+(defun ms-sign-swap-do (e d / new)
+  (command "-insert" (if (and *MS-SIGN-NAME* (tblsearch "BLOCK" *MS-SIGN-NAME*)) *MS-SIGN-NAME* *MS-SIGN-FILE*)
+           (cdr (assoc 10 d)) (cdr (assoc 41 d)) (cdr (assoc 42 d)) (ms-deg (cdr (assoc 50 d))))
+  (setq new (entlast))
+  (if (/= new e)
+    (progn
+      (entmod (subst (assoc 8 d) (assoc 8 (entget new)) (entget new)))
+      (entdel e)
+      (setq *MS-SIGN-NEW* (cdr (assoc 5 (entget new)))))))
+(defun c:MSSignReplace (/ e r done)
+  (if (and *MS-SIGN-FILE* (findfile *MS-SIGN-FILE*))
+    (progn
+      (oldstuff) (T_Signs)
+      (setvar "attreq" 0) (setvar "osmode" 0)
+      (ms-abs-angles)
+      (if *MS-SIGN-OLD*
+        (setq e (handent *MS-SIGN-OLD*))
+        (while (not done)
+          (setq r (entsel "\nClick the sign to replace <Enter to stop>: "))
+          (cond ((null r) (setq done T))
+                ((ms-sign-is-built (car r)) (setq e (car r) done T))
+                (T (princ "\nThat was not made with the Sign Builder.")))))
+      (setq *MS-SIGN-OLD* nil)
+      (if (ms-sign-is-built e)
+        (princ (if (ms-sign-swap e) "\nSign replaced." "\nThe sign could not be replaced. Is its layer locked?")))
+      (oldback))
+    (princ "\nMake a sign with the Sign Builder on the ribbon first."))
+  (princ)
+)
+;; For Saved Signs on the ribbon: a sign as "handle|block|x|y|scale|turn;", and all those on the drawing.
+;; The ribbon leaves out the other blocks with names like these.
+(defun ms-built-sign (e / d)
+  (if (and e (setq d (entget e)) (= (cdr (assoc 0 d)) "INSERT"))
+    (strcat (cdr (assoc 5 d)) "|" (cdr (assoc 2 d)) "|" (rtos (cadr (assoc 10 d)) 2 6) "|" (rtos (caddr (assoc 10 d)) 2 6)
+            "|" (rtos (cond ((cdr (assoc 41 d))) (1.0)) 2 6) "|" (rtos (cond ((cdr (assoc 50 d))) (0.0)) 2 6) ";")
+    ""))
+(defun ms-built-signs (/ ss i out)
+  (setq ss (ms-ss-model (ssget "_X" '((0 . "INSERT") (2 . "MS-*-????????")))) i 0 out nil)
+  (if ss (repeat (sslength ss) (setq out (cons (ms-built-sign (ssname ss i)) out) i (1+ i))))
+  (if out (apply 'strcat out) ""))
 ;; on the Signs General tab and layer; the blocks are kept with the furniture
 (defun c:WarningLab () (oldstuff) (T_Signs) (ms-insert "T_Furniture" "Warning Sign" nil nil) (oldback))
 (defun c:SigsAhead () (oldstuff) (T_Signs) (ms-insert "T_Furniture" "Signals Ahead" nil nil) (oldback))
@@ -5064,6 +5130,7 @@
      (TACTILE)
      ("T_Furniture" "Yellow Globe" nil "Yellow Globe (Zebra Crossing)" 1.5 0 nil ReturnGlobeLayer)
      ("T_Furniture" "Railing" nil "Pedestrian Railing" 1.5 0 "1m")
+     ("T_Furniture" "Lamp Column" nil "Lamp Column" 1.0 0 "6m Single Arm" ReturnLampLayer)
      ("T_Furniture" "Temporary Base" nil "NAL Temporary Pole Base" 0.5 0 nil)
      ("T_Furniture" "Bollard" ("Keep Left") "Keep Left Bollard" 2.0 180 "Keep Left")
      ("T_Furniture" "Bollard" ("Keep Right") "Keep Right Bollard" 2.0 180 "Keep Right")
@@ -5156,6 +5223,7 @@
   ("ESP-Top Left" -0.828 0.297 1.807 0.745)
   ("Yellow Globe" 0.000 0.000 0.600 0.600)
   ("Railing-1m" 0.000 0.600 0.100 1.200)
+  ("Lamp Column-6m Single Arm" 0.000 0.657 0.300 1.485)
   ("Temporary Base" 0.001 0.000 2.606 2.608)
   ("Bollard-Keep Left" 0.000 -0.292 0.450 0.583)
   ("Bollard-Keep Right" 0.000 -0.292 0.450 0.583)
@@ -5523,6 +5591,7 @@
   ("ESP" "Street furniture" 11 "ESP")
   ("Railing" "Street furniture" 12 "Railing")
   ("Yellow Globe" "Street furniture" 13 "Yellow globe (zebra crossing)")
+  ("Lamp Column" "Street furniture" 14 "Lamp column")
   ("Signals Ahead" "Permanent signs" 50 "Signals Ahead")
   ("New Signals Ahead" "Temporary signs" 90 "New Signals Ahead")
 ))
@@ -8438,8 +8507,9 @@
         (setq l (ms-nearest hp letters reach)
               x (strcat x (if l (strcat ", phase " (car l)) "")))
         (if (not (or (ms-nearest (cadr b) poles (* 1.5 sc))
-                     (vl-some '(lambda (a) (<= (ms-seg-dist (cadr b) (car a) (cadr a)) (* 1.5 sc))) arms)))
-          (ms-chk-add "Error" "Signals" (strcat "Signal head (" x ") has no pole or mast arm within " (ms-cr-m (* 1.5 sc)) ".") (cadr b)))
+                     (vl-some '(lambda (a) (<= (ms-seg-dist (cadr b) (car a) (cadr a)) (* 1.5 sc))) arms)
+                     (vl-some '(lambda (q) (and (wcmatch (strcase (car q)) "LAMP COLUMN-*") (<= (distance (cadr b) (cadr q)) (* 1.5 sc)))) inv)))
+          (ms-chk-add "Error" "Signals" (strcat "Signal head (" x ") has no pole, mast arm or lamp column within " (ms-cr-m (* 1.5 sc)) ".") (cadr b)))
         (if (not l)
           (ms-chk-add "Warning" "Signals" (strcat "Signal head (" x ") has no phase letter within " (ms-cr-m reach) ".") (cadr b))))))
   (foreach q poles

@@ -1294,5 +1294,24 @@
    "70 (4.3m)",
    "70 (7.5m)"
   ]
+ },
+ "Lamp Column": {
+  "cat": "T_Furniture",
+  "states": [
+   "4m Post Top",
+   "5m Post Top",
+   "6m Post Top",
+   "6m Single Arm",
+   "8m Single Arm",
+   "10m Single Arm",
+   "12m Single Arm",
+   "8m Double Arm",
+   "10m Double Arm",
+   "12m Double Arm",
+   "8m Curved Arm",
+   "10m Curved Arm",
+   "5m Heritage",
+   "20m High Mast"
+  ]
  }
 }

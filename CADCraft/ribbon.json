@@ -103,7 +103,7 @@
     {
      "text": "Phase Letter",
      "cmd": "^C^C_MSPhaseletter",
-     "help": "Letter the phases one after another",
+     "help": "Letter the phases: click by each head of a phase, then press Enter for the next letter",
      "icon": "MSPHASELETTER.png",
      "size": "LargeWithoutText"
     },
@@ -207,6 +207,13 @@
      "cmd": "^C^C_MRAL",
      "help": "Railing panel, 1 m or 2 m long",
      "icon": "MRAL.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Lamp Column",
+     "cmd": "^C^C_MLAMP",
+     "help": "Street lighting column, 4 to 20 m high: post top, single, double or curved arm, heritage or high mast. Stands in the 3D drive",
+     "icon": "MLAMP.png",
      "size": "LargeWithoutText"
     }
    ]
@@ -375,7 +382,7 @@
     {
      "text": "Phase Letter",
      "cmd": "^C^C_U64MSPhaseletter",
-     "help": "Letter the phases one after another",
+     "help": "Letter the phases: click by each head of a phase, then press Enter for the next letter",
      "icon": "MSPHASELETTER.png",
      "size": "LargeWithoutText"
     },
@@ -1997,7 +2004,7 @@
     {
      "text": "Saved Signs",
      "cmd": "^C^C_MSSignSaved",
-     "help": "Open a sign made before, to change it and insert it again",
+     "help": "The signs in this drawing made with the Sign Builder: go to one, or open it to change it and insert it again",
      "icon": "MSSIGNSAVED.png",
      "size": "LargeWithoutText"
     }

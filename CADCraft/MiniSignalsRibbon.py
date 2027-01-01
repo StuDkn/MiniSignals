@@ -302,7 +302,7 @@ STATE_BLOCKS = {
     "MPRI": "Mpri", "MSEC": "Msec", "U64PRI": "Mpri", "U64SEC": "Msec", "MPED": "Mped", "MPBU": "Mpbu", "MCONT": "Mcont",
     "MCAM": "Mcam", "MNORTH": "Mnorth", "MPOLE": "Mpole", "MBRACKET": "Extension Bracket",
     "MSTARM": "Mast Arm", "HLOUVER": "HLouvers", "VLOUVER": "VLouvers", "MSTUNNEL": "TunnelHood",
-    "MBOX": "Mbox", "MLBX": "Mlbx", "MPBX": "Mpbx", "MBOL": "Bollard", "MRAL": "Railing",
+    "MBOX": "Mbox", "MLBX": "Mlbx", "MPBX": "Mpbx", "MBOL": "Bollard", "MRAL": "Railing", "MLAMP": "Lamp Column",
     "MESP": "ESP", "MARW": "Marw", "M6ARW": "M6arw", "MDEA": "Mdea", "MGW": "Mgw",
     "MMERG": "Mmerg",
     "M9ARW": "M9arw", "MTURN": "Mturn", "MCYCLEARW": "Mcyclearw", "MBIKE": "Mbike",
@@ -3114,6 +3114,132 @@ class TimingsWindow(tk.Toplevel):
         self.on_draw(st, txt)
 
 
+def goto_image(master):
+    """A small button with a target on it, for a row of a list."""
+    t, im = THEME, tk.PhotoImage(master=master, width=22, height=18)
+    im.put(t["fg_dim"], to=(0, 0, 22, 18))
+    im.put(t["button"], to=(1, 1, 21, 17))
+    for y in range(18):
+        for x in range(22):
+            dx, dy = abs(x - 10.5), abs(y - 8.5)
+            if 3.6 <= math.hypot(dx, dy) <= 5.2 or min(dx, dy) < 1 and 3.6 < max(dx, dy) < 7.6 or max(dx, dy) < 1:
+                im.put(t["accent"], to=(x, y))
+    return im
+
+
+class SavedSignsWindow(tk.Toplevel):
+    """The Sign Builder's signs in the open drawing, one row for each place one stands. The button on a row goes to it in
+    CADCraft; double-clicking the row opens the sign in the Sign Builder: the one this was opened from, or a new one."""
+
+    def __init__(self, master, builder=None):
+        over = builder or master
+        super().__init__(over)
+        self.builder, self.app, self.rows = builder, master, {}
+        self.title("Saved Signs")
+        self.transient(over)
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(1, weight=1)
+        self.summary = ttk.Label(self, text="", padding=(8, 6, 8, 2))
+        self.summary.grid(row=0, column=0, sticky="w")
+        f, self.tv = tree(self, ("Block", "Sign"), (150, 420), height=12)
+        f.grid(row=1, column=0, sticky="nsew", padx=8, pady=4)
+        st = ttk.Style(self)
+        st.layout("Goto.Treeview", st.layout("Treeview"))
+        st.layout("Goto.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": [
+            ("Treeitem.image", {"side": "left", "sticky": ""})]})])
+        st.configure("Goto.Treeview", rowheight=24)
+        self.pic = goto_image(self)
+        self.tv.configure(style="Goto.Treeview", show="tree headings")
+        self.tv.column("#0", width=44, minwidth=44, stretch=False, anchor="center")
+        self.tv.heading("#0", text="Go to")
+        self.tv.tag_configure("gone", foreground=THEME["fg_dim"])
+        self.tv.bind("<ButtonRelease-1>", self.click)
+        self.tv.bind("<Double-Button-1>", self.double)
+        self.tv.bind("<Return>", lambda e: self.pick())
+        self.tv.bind("<Motion>", lambda e: self.tv.configure(cursor="hand2" if self.on_button(e) else ""))
+        ttk.Label(self, text="Press the button beside a sign to go to it in CADCraft. Double-click a sign to open it.",
+                  style="Hint.TLabel").grid(row=2, column=0, sticky="w", padx=8)
+        b = ttk.Frame(self)
+        b.grid(row=3, column=0, pady=6)
+        ttk.Button(b, text="Open", command=self.pick).pack(side="left", padx=4)
+        ttk.Button(b, text="Read again", command=self.read).pack(side="left", padx=4)
+        ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
+        self.geometry("+%d+%d" % (over.winfo_rootx() + 40, over.winfo_rooty() + 60))
+        theme_tk(self)
+        self.read()
+
+    def read(self, why=""):
+        """List the signs of the drawing that is open now."""
+        self.summary.configure(text="Reading the drawing...")
+        runner = self.app.runner
+
+        def job():
+            try:
+                runner.bridge.tool("cancel")
+                runner.prepare()
+                v = runner.bridge.lisp("(ms-built-signs)")
+                if not isinstance(v, dict) or v.get("error"):
+                    raise RuntimeError("Saved Signs: " + str(v.get("error") if isinstance(v, dict) else v))
+            except Exception:
+                self.after(0, lambda: self.show(None, ""))
+                raise
+            found = SB.placed_signs(str(v.get("value")))
+            self.after(0, lambda: self.show(found, why))
+        runner.submit(job, "Signs read from the drawing")
+
+    def show(self, found, why):
+        if not self.winfo_exists():
+            return
+        self.tv.delete(*self.tv.get_children())
+        self.rows = {r["handle"]: r for r in found or []}
+        for h, r in self.rows.items():
+            self.tv.insert("", "end", iid=h, image=self.pic, tags=() if r["sign"] else ("gone",),
+                           values=(r["name"], SB.describe(r["sign"]) if r["sign"] else "Its settings are not on this computer"))
+        n = len(self.rows)
+        self.summary.configure(text="The drawing could not be read: see the message on the ribbon." if found is None else why + (
+            "%d sign%s in this drawing." % (n, "" if n == 1 else "s") if n else "No signs made with the Sign Builder are in this drawing."))
+
+    def on_button(self, e):
+        return self.tv.identify_column(e.x) == "#0" and self.tv.identify_region(e.x, e.y) in ("tree", "cell") and self.tv.identify_row(e.y)
+
+    def click(self, e):
+        h = self.on_button(e)
+        if h:
+            self.go(h)
+
+    def double(self, e):
+        if self.tv.identify_row(e.y) and not self.on_button(e):
+            self.pick()
+        return "break"
+
+    def go(self, h):
+        """Zoom to a sign, where it is now: it may have been moved since the list was made."""
+        r, bridge = self.rows[h], self.app.runner.bridge
+
+        def job():
+            v = bridge.lisp("(ms-built-sign (handent %s))" % lisp_str(h))
+            now = SB.placed_signs(str(v.get("value") if isinstance(v, dict) else ""))
+            if not now or now[0]["name"] != r["name"]:       # erased, or another drawing is open
+                self.after(0, lambda: self.winfo_exists() and self.read("That sign is not in the open drawing now. "))
+                return
+            c, high = SB.sign_view(now[0])
+            bridge.tool("execute", command="zoom", params={"mode": "center", "center": c, "height": high})
+        self.app.runner.submit(job, "Went to " + r["name"])
+
+    def pick(self):
+        sel = self.tv.selection()
+        if not sel:
+            return
+        r = self.rows[sel[0]]
+        if not r["sign"]:
+            messagebox.showinfo("Saved Signs", "This sign was made on another computer, and its settings are not on this one, "
+                                "so it cannot be opened in the Sign Builder.", parent=self)
+            return
+        self.destroy()
+        (self.builder or SignBuilderWindow(self.app)).load(r["sign"], r)
+
+
 class SignBuilderWindow(tk.Toplevel):
     """Directional signs to TSRGD Schedule 12 (flag, stack and route
     confirmatory signs), laid out to the Traffic Signs Manual chapter 7 by
@@ -3300,6 +3426,10 @@ class SignBuilderWindow(tk.Toplevel):
         b.grid(row=5, column=0, pady=6)
         self.ins = ttk.Button(b, text="Insert", command=self.insert)
         self.ins.pack(side="left", padx=4)
+        self.rep = ttk.Button(b, command=self.replace)
+        self.rep.pack(side="left", padx=4)
+        self.tie(None)
+        Tooltip(self.rep, "Put this sign in the drawing in place of one that is there, at the same point, angle and scale")
         ttk.Button(b, text="Open a saved sign...", command=self.open_saved).pack(side="left", padx=4)
         ttk.Button(b, text="Clear", command=self.clear).pack(side="left", padx=4)
         ttk.Button(b, text="Close", command=self.destroy).pack(side="left", padx=4)
@@ -3528,7 +3658,8 @@ class SignBuilderWindow(tk.Toplevel):
         self.msgs.configure(state="disabled")
 
     # --- buttons ------------------------------------------------------------
-    def load(self, sign):
+    def load(self, sign, placed=None):
+        self.tie(placed)
         rs = self.STYLE_LABELS
         self.kind.set(SB.SIGN_TYPES.get(sign.get("type"), SB.SIGN_TYPES["flag"]))
         self.back.set(SB.BACKS.get(sign.get("back"), SB.BACKS["primary"])[0])
@@ -3569,6 +3700,7 @@ class SignBuilderWindow(tk.Toplevel):
         self.show()
 
     def clear(self):
+        self.tie(None)
         for s in self.secs:
             for v in s["rows"]:
                 v["name"].set(""); v["route"].set(""); v["dist"].set(""); v["rstyle"].set("Plain")
@@ -3577,32 +3709,22 @@ class SignBuilderWindow(tk.Toplevel):
         self.show()
 
     def open_saved(self):
-        signs = SB.saved_signs()
-        if not signs:
-            messagebox.showinfo("Sign Builder", "No signs have been saved yet: Insert saves each sign.", parent=self)
-            return
-        w = tk.Toplevel(self)
-        w.title("Saved signs")
-        w.transient(self)
-        f, tv = tree(w, ("Block", "Sign"), (150, 420), height=12)
-        f.grid(row=0, column=0, padx=6, pady=6)
-        for name, s in signs:
-            tv.insert("", "end", iid=name, values=(name, SB.describe(s)))
-
-        def pick(*a):
-            sel = tv.selection()
-            if sel:
-                self.load(dict(signs)[sel[0]])
-                w.destroy()
-        tv.bind("<Double-Button-1>", pick)
-        tv.bind("<Return>", pick)
-        bb = ttk.Frame(w)
-        bb.grid(row=1, column=0, pady=4)
-        ttk.Button(bb, text="Open", command=pick).pack(side="left", padx=4)
-        ttk.Button(bb, text="Cancel", command=w.destroy).pack(side="left", padx=4)
-        theme_tk(w)
+        SavedSignsWindow(self.app, self)
 
     def insert(self):
+        self.put(False)
+
+    def replace(self):
+        self.put(True)
+
+    def tie(self, placed):
+        """The sign in the drawing that Replace changes: the one this was opened from, or None to click one."""
+        self.placed = placed
+        if self.winfo_exists():
+            self.rep.configure(text="Replace this sign" if placed else "Replace a sign...")
+
+    def put(self, replace):
+        """Draw the sign, then place it, or put it where a sign in the drawing is."""
         if self.busy:
             return
         self.show()
@@ -3611,33 +3733,58 @@ class SignBuilderWindow(tk.Toplevel):
                 messagebox.showwarning("Sign Builder", "Enter the sign's destinations first.", parent=self)
                 return
             if not messagebox.askyesno("Sign Builder", "The sign breaks the rules listed under the preview. "
-                                       "Insert it anyway?", parent=self):
+                                       "%s it anyway?" % ("Use" if replace else "Insert"), parent=self):
                 return
-        sign = self.sign()
+        sign, old = self.sign(), self.placed if replace else None
         self.app.settings["signbuilder"] = sign
         save_ribbon_settings(self.app.settings)
         runner = self.app.runner
         cli = runner.bridge.cli
         self.busy = True
-        self.ins.configure(state="disabled")
+        for b in (self.ins, self.rep):
+            b.configure(state="disabled")
         self.app.set_status("Drawing the sign...", False)
+
+        def at(h):
+            v = runner.bridge.lisp("(ms-built-sign (handent %s))" % lisp_str(h))
+            return (SB.placed_signs(str(v.get("value") if isinstance(v, dict) else "")) or [None])[0]
 
         def job():
             try:
+                if old:
+                    runner.bridge.tool("cancel")
+                    runner.prepare()
+                    now = None                       # the one before it is there again after an Undo
+                    for r in (old, old.get("was")):
+                        now = now or (r and (at(r["handle"]) or {}).get("name") == r["name"] and r)
+                    if not now:                      # erased, or another drawing is open
+                        self.after(0, lambda: self.tie(None))
+                        raise RuntimeError("That sign is not in the open drawing now. Press Replace a sign... and click one")
                 path = SB.save_sign(sign, cli)[0]
             finally:
                 self.after(0, self.done)
             runner.bridge.tool("cancel")
             runner.prepare()
-            runner.bridge.lisp("(setq *MS-SIGN-FILE* %s *MS-SIGN-NAME* %s)" % (
-                lisp_str(path.replace("\\", "/")), lisp_str(os.path.splitext(os.path.basename(path))[0])))
-            runner.bridge.tool("command_line", text="MSSignInsert")
-        runner.submit(job, "Sign Builder: pick the point for the sign in CADCraft")
+            runner.bridge.lisp("(setq *MS-SIGN-FILE* %s *MS-SIGN-NAME* %s *MS-SIGN-OLD* %s *MS-SIGN-NEW* nil)" % (
+                lisp_str(path.replace("\\", "/")), lisp_str(os.path.splitext(os.path.basename(path))[0]),
+                lisp_str(now["handle"]) if old else "nil"))
+            runner.bridge.tool("command_line", text="MSSignReplace" if replace else "MSSignInsert")
+            if old:
+                v = runner.bridge.lisp('(if *MS-SIGN-NEW* *MS-SIGN-NEW* "")')
+                new = at(str(v.get("value") if isinstance(v, dict) else "").strip('"'))
+                if not new:
+                    raise RuntimeError("The sign could not be replaced. Is its layer locked?")
+                new["was"] = now
+                self.after(0, lambda: self.tie(new))
+        runner.submit(job, "Sign Builder: the sign is replaced" if old else
+                      "Sign Builder: click the sign to replace in CADCraft" if replace else
+                      "Sign Builder: pick the point for the sign in CADCraft")
 
     def done(self):
         self.busy = False
         try:
-            self.ins.configure(state="normal")
+            for b in (self.ins, self.rep):
+                b.configure(state="normal")
         except tk.TclError:
             pass
 
@@ -3713,9 +3860,12 @@ class StageModelWindow(tk.Toplevel):
         cols, rows = max(s[0] for s in spots) + 1, max(s[1] for s in spots) + 1
         w = min(632 // cols, 190, max(470 // rows, 60))
         z, x0 = w / box, (640 - w * cols) // 2
-        c.configure(height=w * rows + 8)
+        size = -max(int(self.lay["high"] * z * 1.35), 6)
+        top = 10 - size
+        c.configure(height=w * rows + top + 4)
+        c.create_text(x0 + w * (max(s[0] for s in spots if not s[1]) + 1) / 2, top / 2, text=self.sd.title(self.m, self.jid), fill=THEME["fg"], font=("Arial", size))
         for b, (i, r) in zip(self.boxes, spots):
-            x, y = x0 + i * w, 4 + (r + 1) * w
+            x, y = x0 + i * w, top + (r + 1) * w
             k = self.sd.CORNER * z
             c.create_rectangle(x, y - w, x + w, y, fill="#ffffff", outline="#30343a")
             c.create_rectangle(x, y - w, x + k, y - w + k, outline="#30343a")
@@ -3727,13 +3877,15 @@ class StageModelWindow(tk.Toplevel):
                     c.create_line([v for p in pts for v in (x + (bx + p[0]) * z, y - (by + p[1]) * z)],
                                   fill="#10a030" if name.startswith("GA") else "#e02020", width=2 if w > 110 else 1)
             for p, lx, ly in b["letters"]:
-                c.create_text(x + lx * z, y - ly * z, text=p, fill="#000000", font=("Arial", -max(int(self.lay["high"] * z * 1.35), 6)))
-        self.note.configure(text="Numbered as Controller Forms numbers them. Every period's stages are here."
+                c.create_text(x + lx * z, y - ly * z, text=p, fill="#000000", font=("Arial", size))
+        extra = "".join(" Stage%s %s %s only in the %s." % ("s" if len(n) > 1 else "", " and ".join(filter(None, (", ".join(map(str, n[:-1])), str(n[-1])))),
+                                                            "are" if len(n) > 1 else "is", p) for p, n in self.sd.whose(self.m, self.jid))
+        self.note.configure(text="Numbered as Controller Forms numbers them." + extra
                             + (" Some symbols are close together: move them once they are drawn." if self.lay["clash"] else ""))
 
     def ok(self):
         if self.boxes:
-            code, keep = self.sd.lisp(self.boxes, self.lay, self.row()), {"red": self.red.get(), "per": self.row()}
+            code, keep = self.sd.lisp(self.boxes, self.lay, self.row(), self.sd.title(self.m, self.jid)), {"red": self.red.get(), "per": self.row()}
             self.destroy()
             self.on_draw(code, keep)
 
@@ -5352,6 +5504,7 @@ SETTINGS_TABS = [
                                   ("ConeAngle", "Cone Angle (degrees)", "text", "(30 each side)"),
                                   ("ConeLength", "Cone Length (m)", "text", "(50 from the stop line)")]),
         ("Furniture", 1, [("FurnitureLayer", "Layer", "text", ""), ("FurnitureColour", "Colour", "colour", "")]),
+        ("Lamp Columns", 1, [("LampLayer", "Layer", "text", ""), ("LampColour", "Colour", "colour", "")]),
         ("Phase and Head Table", 1, [("PhaseTableLayer", "Layer", "text", ""), ("PhaseTableColour", "Colour", "colour", ""),
                                      ("PhaseReach", "Letter to Head, at Most (m)", "text", "")])]),
     ("Urban 64", [
@@ -5472,7 +5625,7 @@ SETTINGS_TABS = [
 ]
 
 # keys the original form used that the settings file may not have yet
-SETTINGS_DEFAULTS = {"SignsScale": "100", "TempSignsScale": "100", "AdvisorySignsScale": "100", "TMSignsScale": "100",
+SETTINGS_DEFAULTS = {"LampLayer": "MS_Lamp_Columns", "LampColour": "(7) White", "SignsScale": "100", "TempSignsScale": "100", "AdvisorySignsScale": "100", "TMSignsScale": "100",
                      "BoxSignScale": "100", "KeyStyle": "List", "PhaseTableLayer": "MS_Phase_Table", "PhaseTableColour": "(7) White", "PhaseReach": "5", 
                      "ChamberLabelLayer": "MS_Chamber_Labels", "ChamberLabelColour": "(3) Green", "ChamberTextHeight": "400", 
                      "ChamberCover": "B125", "LoopTableLayer": "MS_Loop_Table", "LoopTableColour": "(7) White", "LoopDetailSize": "35", "CableTableLayer": "MS_Cable_Schedule", "CableTableColour": "(7) White", 
@@ -6524,7 +6677,7 @@ class Ribbon(tk.Tk):
                                      "MSSIGNCONFIRM": "confirm", "MSSIGNMAP": "map", "MSSIGNGANTRY": "gantry",
                                      "MSSIGNDIVERSION": "diversion"}[u])
         elif u == "MSSIGNSAVED":
-            SignBuilderWindow(self).open_saved()
+            SavedSignsWindow(self)
         elif u == "MSASL" and self.askstate.get():
             def go_asl(r):
                 self.last_states["ASL"] = r

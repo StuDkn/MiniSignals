@@ -11,6 +11,7 @@ import textwrap
 
 import book
 import gather
+import usual as U
 from gather import LETTERS, PEDS
 
 BOXES = [(r, c) for r in (4, 18) for c in ("B", "J", "R", "Z")]       # the eight stage boxes on a Form V
@@ -69,6 +70,8 @@ class Fill:
     def __init__(self, b, sp, details):
         self.b, self.sp, self.d, self.done, self.usual, self.left = b, sp, details, {}, [], []
         self.src = "traffic model" if sp["model"] else "drawing"
+        self.u, self.who = U.whole(details.get("usual")), "usual values"                 # what the council asks for
+        self.of = " (%s)" % details["council"] if details.get("council") else ""
 
     def put(self, form, ref, value, what="", src=None):
         if self.b.sheets[form].set(ref, value) and what:
@@ -116,6 +119,7 @@ def fill(b, sp, details, layout=None, windows=None, source="", off=(), hide=(), 
     timings(f, ph)
     detectors(f)
     linking(f)
+    timetable(f)
     panel(f, ph, st)
     people(f, ph)
     power(f)
@@ -182,7 +186,19 @@ def stages(f, st, windows):
         if red is not None:
             first.set(STREAMS[k] + "33", red)
     f.say("Form V", "Streams and all-red stages")
-    f.todo("Form V", "Start up stage and reversion stage of each stream")
+    streams = sorted({s["stream"] for s in st})[:8]
+    for key, row, name in (("start", "34", "Start-up stage"), ("revert", "35", "Reversion stage")):
+        ask = []
+        for k, n in enumerate(streams):
+            v, have = str((f.d.get(key) or {}).get(str(n)) or ""), [str(s["no"]) for s in st if s["stream"] == n]
+            if v in have:
+                f.put("Form V", STREAMS[k] + row, int(v), name + "s", "details entered")
+                continue
+            ask.append(n)
+            if v:
+                f.sp["check"].append(("Stages", "%s %s of stream %d is not one of its stages now, so it is left empty. Choose it again in Usual values." % (name, v, n)))
+        if ask:
+            f.todo("Form V", name + (" of stream " + ", ".join(map(str, ask)) if len(streams) > 1 else ""))
 
 
 def phases(f, ph):
@@ -214,7 +230,31 @@ def phases(f, ph):
         f.todo(F, "How the arrow phase%s %s appear%s and end%s" % ("" if len(ask) == 1 else "s", ", ".join(ask), *["s" if len(ask) == 1 else ""] * 2))
     if any("min" not in x for x in ph.values()):
         f.todo(F, "Minimum greens")
-    f.todo(F, "Minimum green limits, and window times if used")
+    limits(f, ph)
+
+
+def limits(f, ph):
+    F, u, used, ask = "Form VI", f.u, {}, []
+    for p, x in ph.items():
+        if x["type"] in PEDS:
+            size = x.get("len")
+            k = "ped" if not u["ped_long"] or u["ped_long"] == u["ped"] or size is not None and size < 9 else "ped_long" if size is not None else ""
+        else:
+            k = {"T": "veh", "F": "arrow", "I": "arrow"}.get(x["type"], "")
+        v = u[k] if k else ""
+        if not v:
+            ask.append(p)
+            continue
+        f.put(F, "Y" + str(8 + LETTERS.index(p)), int(v), "Minimum green limits", f.who)
+        used.setdefault(v, []).append(p)
+        if x.get("min") is not None and x["min"] < int(v):
+            f.sp["check"].append(("Minimum greens", "Phase %s has a minimum green of %s s, under its limit of %s s on Form VI." % (p, x["min"], v)))
+    if used:
+        f.usual.append("Form VI: minimum green limits%s: %s." % (f.of, "; ".join("%s s for %s" % (v, ", ".join(l)) for v, l in used.items())))
+    if ask:
+        f.todo(F, "Minimum green limits" + (" of phases " + ", ".join(ask) if used else "") + ", and window times if used")
+    else:
+        f.todo(F, "Window times if used")
 
 
 def grid(f, ph):
@@ -230,7 +270,17 @@ def grid(f, ph):
                 f.put("Form VII", phase_col(y, 3) + str(5 + LETTERS.index(x)), "C", "Conflicts")
     for (a, b), v in ig.items():
         f.put("Form VIII", phase_col(b, 3) + str(5 + LETTERS.index(a)), v, "Intergreens")
-    f.todo("Form VIII", "Global limit and starting intergreen")
+    u, top = f.u, max(ig.values())
+    if u["limit"]:
+        f.put("Form VIII", "AC40", int(u["limit"]), "Minimum intergreen limit", f.who)
+    first = max(top - 3, 0) if u["first"] == U.LONGEST else int(u["first"]) if u["first"] else None
+    f.put("Form VIII", "AC42", first, "Starting intergreen", f.who)
+    said = ["limit %s" % u["limit"]] * bool(u["limit"]) + ["starting intergreen %s s%s" % (first, ", the longest (%s s) less the amber" % top if u["first"] == U.LONGEST else "")] * (first is not None)
+    if said:
+        f.usual.append("Form VIII: %s%s." % (" and ".join(said), f.of))
+    want = ["minimum intergreen limit"] * (not u["limit"]) + ["starting intergreen"] * (first is None)
+    if want:
+        f.todo("Form VIII", " and ".join(want).capitalize())
     least = str(f.d.get("limit") or "").strip()
     if least.isdigit():
         for (a, b), v in ig.items():
@@ -241,6 +291,8 @@ def grid(f, ph):
             f.sp["check"].append(("Intergreens", "Shorter than the minimum of %s s on Form IX: %s." % (int(least), ", ".join(low))))
     else:
         f.todo("Form IX", "Minimum intergreens")
+    if least.isdigit() and u["limit"].isdigit() and 0 < int(u["limit"]) != int(least):
+        f.sp["check"].append(("Intergreens", "The minimum is %s s on Form IX but the limit for all is %s s on Form VIII." % (least, u["limit"])))
     f.todo("Form X", "Lamp monitoring and extended intergreens")
 
 
@@ -280,7 +332,14 @@ def timings(f, ph):
         f.usual.append("Form XVII: %s. Each maximum is the phase's green in the model." % sets)
     else:
         f.todo(F, "Phase maxima")
-    f.todo(F, "Global phase extensions")
+    v = f.u["extend"]
+    if v:
+        on = [p for p, x in ph.items() if x["type"] not in PEDS]
+        for p in on:
+            i = LETTERS.index(p)
+            f.put(F, ("R" if i < 16 else "AJ") + str(8 + i % 16), float(v) if "." in v else int(v), "Global phase extensions", f.who)
+        if on:
+            f.usual.append("Form XVII: every vehicle phase is extended by %s s%s, which overrides the extensions of its detectors." % (v, f.of))
     f.todo("Form XVI", "Fixed time mode: the form comes set to option A")
 
 
@@ -293,10 +352,23 @@ def detectors(f):
         r = str(7 + i)
         f.put("Form XVIII", "B" + r, i + 1)
         f.put("Form XVIII", "C" + r, k["kind"], "Detector types", "drawing")
+        f.put("Form XVIII", "L" + r, f.u["det"][U.kind(k, True)].get("make"), "Detector makes", f.who)
         f.put("Form XVIII", "V" + r, "%d on the drawing" % k["n"])
     if len(T) > 19 or len(D) > 248:
         f.sp["check"].append(("Detectors", "There are more detectors than the forms have room for."))
-    used = 0
+    used, groups, lack, said = 0, [], {}, {}
+    for x in D[:248]:                                          # the fault times, each different pair a group
+        q = f.u["det"][U.kind(x)]
+        g = (q.get("active", ""), q.get("inactive", ""))
+        if any(g) and g not in groups:
+            groups.append(g)
+    if len(groups) > 8:
+        f.sp["check"].append(("Detectors", "There are more than 8 different sets of fault times; Form XVIII has room for 8."))
+    for i, g in enumerate(groups[:8]):
+        for c, v in zip(("S", "AA"), g):
+            f.put("Form XVIII", c + str(29 + i), v and int(v), "Fault monitoring times", f.who)
+    if groups:
+        f.usual.append("Form XVIII: fault times%s: %s." % (f.of, "; ".join("group %d %s min active, %s h inactive" % (i + 1, a or "no", b or "no") for i, (a, b) in enumerate(groups[:8]))))
     for i, x in enumerate(D[:248]):
         used = x["no"] or used + 1
         F, r = "Form XVIII(%s)" % "abcdefgh"[i // 31], str(7 + i % 31)
@@ -307,9 +379,30 @@ def detectors(f):
         f.put(F, "O" + r, x["no"], "MOVA numbers", "drawing")
         f.put(F, "Q" + r, x["dem"], "Phases demanded and extended", "drawing")
         f.put(F, "S" + r, x["ext"])
+        k = U.kind(x)
+        q, n = f.u["det"][k], dict(U.KINDS)[k]
+        for c, key, what in (("U", "ext", "Extension times"), ("Y", "call", "Call delays"), ("AA", "cancel", "Cancel delays")):
+            v = q.get(key) if key != "ext" or x["ext"] else ""
+            f.put(F, c + r, v and (float(v) if "." in v else int(v)), what, f.who)
+            if v:
+                said.setdefault((what, v), {})[n] = 1
+            elif key != "ext" or x["ext"]:
+                lack.setdefault(what, {})[n] = 1
+        g = (q.get("active", ""), q.get("inactive", ""))
+        if q.get("mode") and g in groups[:8]:
+            f.put(F, "AC" + r, "%s%d" % (q["mode"], groups.index(g) + 1), "Fault modes and groups", f.who)
+            said.setdefault(("Fault modes", "%s%d" % (q["mode"], groups.index(g) + 1)), {})[n] = 1
+        else:
+            lack.setdefault("Fault modes and groups", {})[n] = 1
+    for what in dict.fromkeys(w for w, _ in said):
+        f.usual.append("Form XVIII(a) on: %s%s: %s." % (what.lower(), f.of, "; ".join("%s%s for %s" % (v, "" if "Fault" in what else " s", ", ".join(n).lower().replace("(sl)", "(SL)").replace("mova", "MOVA")) for (w, v), n in said.items() if w == what)))
     f.usual.append("Form XVIII(a) on: each vehicle detector demands and extends its own phase.")
-    f.todo("Form XVIII", "Detector makes, and fault monitoring times")
-    f.todo("Form XVIII(a)", "Extension times, call and cancel delays, and fault monitoring")
+    if any(not f.u["det"][U.kind(k, True)].get("make") for k in T):
+        f.todo("Form XVIII", "Detector makes")
+    if any(not any(f.u["det"][U.kind(x)].get(c) for c in ("active", "inactive")) for x in D):
+        f.todo("Form XVIII", "Fault monitoring times")
+    for what, n in lack.items():
+        f.todo("Form XVIII(a)", what + (": " + ", ".join(n).lower().replace("(sl)", "(SL)").replace("mova", "MOVA") if said else ""))
     fast = [p for p in dict.fromkeys(x["dem"] for x in D if x["fast"]) if p]
     for i, p in enumerate(fast[:16]):
         f.put("Form XX", "G" + str(8 + i), p, "Phases with speed loops", "drawing")
@@ -335,7 +428,37 @@ def linking(f):
             for k, v in ((0, j + 1), (2, int(t)), (4, "B"), (6, s)):
                 f.put(F, at(c + k, r), v)
     f.usual.append("Form XXI: plan times are when each stage change starts in the model's cycle, all as immediate moves (B).")
-    f.todo("Form XIV", "Timetable: when each timing plan and maximum set is used")
+    if not f.u["times"]:
+        f.todo("Form XIV", "Timetable: when each timing plan and maximum set is used")
+
+
+def timetable(f):
+    """What comes in when. A period that the model does not have is left out."""
+    n, missing = 0, []
+    plans, maxima = list(dict.fromkeys(p["name"] for p in f.sp["plans"])), [m for m, _ in f.sp["maxima"]][:4]
+    for day, at, fn, v, what in f.u["times"]:
+        name, said = U.FUNCTIONS[fn][1], v
+        if v in U.PERIODS and fn in ("1", "2b"):
+            have = plans if fn == "1" else maxima
+            if v not in have:
+                missing += [v] if v not in missing else []
+                continue
+            said, v = ", " + v, have.index(v) + 1 if fn == "1" else "ABCD"[have.index(v)]
+        else:
+            said, v = " " + v if v else "", int(v) if v.isdigit() else v
+        if n == U.ROWS:
+            break
+        F, r = "Form XIV" + U.SHEETS[n // U.LINES], str(6 + n % U.LINES)
+        n += 1
+        h, m, s = (int(x) for x in U.clock(at).split(":"))
+        for c, x in zip(("B", "D", "H", "J", "L", "N", "V", "X"), (n, int(day), h, m, s, what or name + said, int(fn) if fn.isdigit() else fn, v)):
+            f.put(F, c + r, x, "Timetable", f.who)
+    if missing:
+        f.sp["check"].append(("Timetable", "%s: in the timetable, but there are no timings for it in a traffic model, so left out of Form XIV." % ", ".join(missing)))
+    if n:
+        f.usual.append("Form XIV: the days and times%s, %d of them." % (f.of, n))
+    elif f.u["times"]:
+        f.todo("Form XIV", "Timetable: nothing in it is in the model")
 
 
 def panel(f, ph, st):

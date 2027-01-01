@@ -98,6 +98,71 @@ def urban():
     assert abs(drive.HIGH["ped"] - .15 - (drive.HIGH["post"] - .3)) < 1e-9, "the greens are level"
 
 
+def columns():
+    """Lamp columns stand where they are drawn, the same size as their blocks, and hold whatever is fixed to them."""
+    import json as J_
+    top = os.path.dirname(os.path.dirname(os.path.abspath(drive.__file__)))
+    with open(os.path.join(top, "CADCraft", "Blocks", "states.json"), encoding="utf-8") as f:
+        kinds = J_.load(f)["Lamp Column"]["states"]
+    with open(os.path.join(top, "CADCraft", "MiniSignals.lsp"), encoding="utf-8") as f:
+        assert '("Lamp Column" "T_Furniture" %s)' % " ".join('"%s"' % k for k in kinds) in f.read(), "the picker and the command have the same list"
+    got = drive.lamps({"blocks": [{"name": "Lamp Column-" + k, "p": (9.0 * i, 0.0), "a": 0.0, "k": 1.0} for i, k in enumerate(kinds)]}, lambda p: p[0] < 1e6)
+    assert len(got) == len(kinds) and all(os.path.exists(os.path.join(top, "CADCraft", "Blocks", "T_Furniture", "Lamp Column-%s.dwg" % k)) for k in kinds)
+    for (p, a, kind, high, arm), k in zip(got, kinds):
+        assert k.lower() == "%dm %s" % (high, kind) and abs(a - math.pi / 2) < 1e-9 and (arm > 0.5) == kind.endswith("arm"), k
+    assert signs.NOT_SIGNS.search("Lamp Column-6m Single Arm"), "a lamp column is not a sign"
+    m = sample(); net = G.Net(m); j = "J1"; S = m.S
+    at = M.add(M.clean(next(a for a in m.kind("arm") if a["dir"] == "in")["pts"])[0], (0, 1), 4 * S)
+    head = {"name": "Mpri-P- F Green", "p": at, "a": 0.0, "k": S, "base": "Primary", "state": "P- F Green", "kind": "Traffic", "arrow": ""}
+    lamp = {"name": "Lamp Column-8m Single Arm", "p": at, "a": 0.0, "k": S}
+    hs, poles, _, _, _ = drive.signals(net, [j], {**NONE, "blocks": [lamp, head]}, lambda p, way: p)
+    assert hs[0]["on"] == at and poles == [], "a head on a lamp column needs no pole of its own"
+    hs, poles, _, _, _ = drive.signals(net, [j], {**NONE, "blocks": [{**lamp, "p": M.add(at, (1, 0), 3 * S)}, head]}, lambda p, way: p)
+    assert poles == [at], "but one near to a column does"
+
+
+def footpaths():
+    """Paving is as high as the kerbs, comes down at a crossing and where there is no kerb, and the railing stands on it."""
+    m = sample(); net = G.Net(m); plan = net.plan("J1"); plan["stages"] = net.suggest("J1"); plan["green"] = net.least("J1")
+    net = G.Net(m); js = sim.group(net, "J1"); S = m.S; g = sim.Sim(m, "J1", 5, 1).run()
+    w = m.kind("ped")[0]; a, b = w["pts"][0], w["pts"][-1]; L = M.dist(a, b) / S; u = M.unit(M.sub(b, a)); n = M.left(u)
+    at = lambda x, y: M.add(M.add(a, u, x * S), n, y * S)        # metres along the crossing and to its left
+    kerbs = [[at(x, y) for y in range(-20, 21, 4)] for x in (0, L)]
+    rail = {"name": "Railing-2m", "p": at(-0.5, 6), "a": math.atan2(n[1], n[0]) - math.pi / 2, "k": S, "layer": "0"}
+    yellow = ("line", [at(0.2, y) for y in (-15, 15)], "#ffff00", 0.1 * S)
+    away = 1 if at(0, 15)[0] < at(0, -15)[0] else -1                # the way there is no side road
+    rail["p"] = at(-0.5, 6 * away)
+    d = drive.scene(net, js, g, {**NONE, "kerbs": kerbs, "blocks": [rail], "paint": [yellow]}, "t")
+    o = V.scene(net, js)["box"]; o = ((o[0] + o[2]) / 2, (o[1] + o[3]) / 2); own = lambda p: ((p[0] - o[0]) / S, (p[1] - o[1]) / S)
+    for q, x in zip(d["kerbs"], (0, L)):
+        for p in q:
+            y = M.dot(M.sub(p, own(at(x, 0))), n) * away
+            if abs(y) < w["w"] / 2 - 0.2:
+                assert p[2] < 0.02, ("down across the crossing", y, p)
+            elif w["w"] / 2 + 1.3 < y < 15:
+                assert p[2] == drive.UPSTAND, ("up beside it", y, p)
+        hs = [(M.dist(p[:2], r[:2]), abs(p[2] - r[2])) for p, r in zip(q, q[1:])]
+        assert all(rise <= 0.13 * far + 0.002 for far, rise in hs), "no steps in a kerb"
+    (e, f), = d["rails"]
+    assert abs(M.dist(e[:2], f[:2]) - 2.1) < 0.01 and e[2] == f[2] == drive.UPSTAND and M.dist(e[:2], own(at(-0.5, 6 * away + 0.05))) < 0.01, (e, f)
+    assert any(c == "#e8bd2e" for c, _ in d["ground"]) and not any(c == "#e8bd2e" for c, _ in d["raised"]), "a yellow line by the kerb stays on the road"
+    size, _, b64 = d["slopes"]; s = array.array("h"); s.frombytes(base64.b64decode(b64)); assert len(s) % 8 == 0 and min(s[4::8]) >= 0
+    def high(p):
+        x, y = p[0] / size, p[1] / size
+        return next((max(s[i + 4:i + 8]) / 2000 for i in range(0, len(s), 8) if s[i] <= x < s[i + 1] and s[i + 2] <= y < s[i + 3]), 0)
+    assert all(high(own(at(x, y))) == drive.UPSTAND for x in (-0.9, -1.3, L + 0.9, L + 1.3) for y in (7 * away, 5.3 * away)) and high(own(at(-0.6, 0))) < 0.08 and high(own(at(L / 2, 5))) == 0
+    drop = [at(x, y * away) for x, y in ((0, 12), (0, 14), (-0.125, 14), (-0.125, 12), (0, 12))]
+    d_ = drive.scene(net, js, g, {**NONE, "kerbs": kerbs, "drops": [drop]}, "t")
+    hs = {round(M.dot(M.sub(p, own(at(0, 0))), n) * away, 1): p[2] for p in d_["kerbs"][0]}
+    assert all(z < 0.02 for y, z in hs.items() if 12 <= y <= 14) and all(z == drive.UPSTAND for y, z in hs.items() if 5 < y < 10.8 or 15.3 < y < 17), "a dropped kerb that is drawn"
+    bare = drive.scene(net, js, g, {**NONE, "blocks": [rail]}, "t")
+    assert not bare["raised"] and not bare["slopes"] and not bare["steps"] and bare["rails"][0][0][2] == 0, "no kerbs drawn: all is flat, as it was"
+    if shutil.which("node"):
+        q = d["walks"][w["id"]]; ps = [[q[0][0] + u[0] * x, q[0][1] + u[1] * x] for x in (-1.6, -0.3, 1, L / 2, L - 1, L + 1.6)]
+        got = node(drive.page(d), "return [%s.map(p=>rise(p,%s)),paving(D.slopes).length]" % (json.dumps(ps), json.dumps(w["id"])))
+        assert got[0][0] > 0.05 and got[0][1] < 0.05 and got[0][2:5] == [0, 0, 0] and got[0][5] > 0.05 and got[1] == len(s) // 8 * 60, got
+
+
 def vehicles():
     with open(os.path.join(os.path.dirname(HERE), "vehicles.json"), encoding="utf-8") as f:
         d = json.load(f)
@@ -309,6 +374,13 @@ def pages():
     d = drive.scene(net, js, g, NONE, "A </script> & <b>")
     p = drive.page(d)
     assert p.count("</script>") == 1 and "/*DATA*/null" not in p and "http" not in re.sub(r'const D = .*', "", p), "one file that asks for nothing from elsewhere"
+    # a misspelt WebGL name is no error to the browser, which just leaves the picture out: blank signs, once
+    known = set("""ARRAY_BUFFER BLEND CLAMP_TO_EDGE COLOR_BUFFER_BIT COMPILE_STATUS CULL_FACE DEPTH_BUFFER_BIT DEPTH_TEST FLOAT FRAGMENT_SHADER LINEAR
+        LINEAR_MIPMAP_LINEAR LINES LINK_STATUS ONE ONE_MINUS_SRC_ALPHA POLYGON_OFFSET_FILL RGBA SRC_ALPHA STATIC_DRAW DYNAMIC_DRAW TEXTURE_2D TEXTURE_MAG_FILTER TEXTURE_MIN_FILTER
+        TEXTURE_WRAP_S TEXTURE_WRAP_T TRIANGLES UNPACK_PREMULTIPLY_ALPHA_WEBGL UNSIGNED_BYTE VERTEX_SHADER""".split())
+    with open(os.path.join(os.path.dirname(drive.__file__), "drive.html"), encoding="utf-8") as f:
+        odd = set(re.findall(r"\bgl\.([A-Z]\w*)", f.read())) - known
+    assert not odd, ("not WebGL names, or new ones to add here", odd)
     if shutil.which("node"):                                     # all of the page's script is good, not only the sums that are run below
         with tempfile.TemporaryDirectory() as f:
             q = os.path.join(f, "page.js")
@@ -375,5 +447,5 @@ def pages():
 
 
 if __name__ == "__main__":
-    ground(); heads(); urban(); vehicles(); smooth(); boards(); opened(); pages()
+    ground(); heads(); urban(); columns(); footpaths(); vehicles(); smooth(); boards(); opened(); pages()
     print("3D drive checks passed")

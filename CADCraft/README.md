@@ -39,6 +39,14 @@ CADCraft's Lisp cannot tell where a loaded file lives, so `*MS-ROOT*` must be se
 Without the ribbon, type the two lines above in CADCraft's command line without spaces
 (a space ends command line input), for example `(setq*MS-ROOT*"D:/Mini_Signals/")`.
 
+## Lamp columns
+
+**Lamp Column** (`MLAMP`, Signals tab, beside the railing) places a generic street lighting column: post top (4, 5 and 6 m), single arm (6, 8, 10 and 12 m),
+double arm (8, 10 and 12 m), curved arm (8 and 10 m), 5 m heritage and 20 m high mast. Pick where it stands, then the way its arm points. They are drawn
+at true size on a layer of their own, `MS_Lamp_Columns` (**Settings, Signals**), and are counted under street furniture in the equipment schedule, the quantities and
+the key. A signal head fixed to one counts as having a pole. They stand in the 3D drive at their own height. The sizes are typical ones, not any maker's;
+`Tools/make_lamps.py` draws them.
+
 ## Urban 64
 
 The Urban 64 tab, next to Signals, is for portable signals that stand on concrete blocks and are joined by overhead cables.
@@ -163,7 +171,7 @@ and box corners instead.
 
 **Stage Diagram from Model** (`MSStageModel`, Staging tab) draws the stages of the drawing's Traffic Model as a stage diagram,
 with the same boxes, arrows, stop symbols and letters. A window shows it first, with the junction, the boxes in a row and the all
-red stage to choose. Only the phases at green have a letter. `TrafficModel/stage_diagram.py` works out the stages, numbered as Controller Forms numbers them, and where
+red stage to choose. Only the phases at green have a letter, and the junction's name is over the top row in the same lettering. `TrafficModel/stage_diagram.py` works out the stages, numbered as Controller Forms numbers them, and where
 everything goes; the ribbon passes that to the command, so it does nothing when typed. Sizes follow the staging sizes in Settings,
 smaller where a junction is crowded. One `U` removes the diagram. It does not follow later changes to the model.
 `TrafficModel/Tools/test_stages.py` tests it.
@@ -231,7 +239,7 @@ already on the drawing. Cones and barriers are not changed.
 The Sign Builder tab makes directional signs to TSRGD 2016 Schedule 12, laid out by the rules
 of the Traffic Signs Manual chapter 7, and yellow diversion signs to Schedule 13 Part 9. Sign
 Builder opens the last sign made; the next seven buttons start a sign of that type; Saved Signs
-opens one made before.
+lists the ones in the open drawing.
 
 - **Flag direction sign**: pointing left or right, with the chevron sized to the sign (figure 7-1).
 - **Stack advance direction sign**: up to three directions, each with its arrow and an optional
@@ -360,7 +368,13 @@ more than three directions on a stack sign, arrows less than 45° apart, a flag 
 **Insert** draws the sign at full size in metres, saves it as a block in
 `CADCraft/Blocks/Generated/Signs` (named like `MS-Flag-1A2B3C4D`, with its settings in a .json beside
 it), and asks in CADCraft for the point and the rotation from north. It goes on the signs layer.
-**Open a saved sign...** brings back any sign made before, to change it and insert it again.
+**Open a saved sign...** and the Saved Signs button list the signs in the open drawing, one row for each place a sign stands. The
+button on a row goes to that sign in CADCraft. Double-click a row to open the sign, change it and insert it again. A sign made on
+another computer is listed, but can only be opened where its .json file is.
+
+**Replace** puts the sign in place of one on the drawing, at the same point, angle and scale and on the same layer. For a sign opened
+from the list the button reads **Replace this sign** and changes that one only, not copies of it elsewhere. Otherwise it reads
+**Replace a sign...** and asks you to click one made with the Sign Builder. One `U` puts the old sign back. A sign on a locked layer is left alone.
 
 The tab's icons are drawn from the layouts by `Tools/make_sign_icons.py`.
 
@@ -514,7 +528,7 @@ The Tables and Schedules tab has the key (below), the equipment schedule, the in
 | Update Table | `MSUpdateTable` | Works out the selected table again and refills it where it is: equipment schedule, phase and head table, cable and chamber schedule, loop table, intergreen matrix or key table. Select it before or after pressing the button. An edited title is kept, and so are the A, B, width and notes typed in a loop table (clear a width to have it measured again); other typing in the table is replaced |
 | Export Tables to CSV | (window) | Lists every table on the drawing (key, equipment schedule, phase and head table, cable and chamber schedule, loop table, intergreen matrix) and saves the chosen ones, each as its own CSV file, or all of them to a folder. The title row names the file |
 | Quantities and Cost | `MSQuantities` | Measures the drawing and prices it with your own rates, in its own window; nothing is drawn. It lists the equipment schedule's items, ducts and loops, the cable from the controller to the poles and to the loop boxes (duct route plus the spare at each end), road markings by line type, width and colour, arrows, symbols and road text, tactile paving, coloured surfacing, lowered and dropper kerbs, signs, Sign Builder signs with their sizes, and cones and barriers. Double-click a line to type its rate; Enter goes on to the next. No prices come with Mini Signals: a line with no rate says so and is left out of the total. Rates are kept for every drawing, and can be saved to and loaded from a CSV file (Section, Item, Type, Unit, Rate). Add item puts in something the drawing does not hold (traffic management, civils, a day's work), kept for that drawing once it is saved. Preliminaries are a percentage of the items, and contingency a percentage of both; VAT is not included. Lines marked * measure again what other lines count (the painted area of the lines, the length of loop slot, the total duct, the sign face area): price one or the other. The box beside each line takes it out of the CSV, the PDF and the total when it is unticked; the one beside a heading does all of its lines, and the one at the top everything. Each drawing keeps its own ticks. **Hide lines with no rate** leaves out every line that has no rate, until it is pressed again. Not measured: the paint in arrows, symbols and text (they are counted), thin lines with no width on the lining layer, and anything on a layout tab. The command alone measures and writes `ms-quantities.csv` for the window |
-| Drawing Check | (window) | Lists what Mini Signals finds wrong, in its own window only; nothing is drawn. Errors: heads with no pole or mast arm within 1.5 m (a head anywhere along a mast arm is on its pole, in the phase table too), a pole number used twice, no duct route from the controller. Warnings: poles with no number, numbers with no pole, heads with no phase letter, unlabelled chambers, chambers with no duct, loose duct ends, loops with no label (their tails are left out), phases of mixed head kinds. Notes: phase letters with no head (dummy phases), phases with no intergreens. Double-click an issue to zoom to it. `MSDrawingCheck` runs it from the command line |
+| Drawing Check | (window) | Lists what Mini Signals finds wrong, in its own window only; nothing is drawn. Errors: heads with no pole, mast arm or lamp column within 1.5 m (a head anywhere along a mast arm is on its pole, in the phase table too), a pole number used twice, no duct route from the controller. Warnings: poles with no number, numbers with no pole, heads with no phase letter, unlabelled chambers, chambers with no duct, loose duct ends, loops with no label (their tails are left out), phases of mixed head kinds. Notes: phase letters with no head (dummy phases), phases with no intergreens. Double-click an issue to zoom to it. `MSDrawingCheck` runs it from the command line |
 | Traffic Model | (window) | Opens the Traffic Model in its own window, with its own buttons, linked to the same CADCraft; press it again to bring the window to the front. It builds a junction model on the drawing, to scale, and gives capacity, queues, delay and timings. The model is kept in the drawing, on layers starting `MS_Model_`. [TrafficModel/README.md](../TrafficModel/README.md) says how to use it and how far to trust it. It is separate from the phases and intergreens drawn with the Staging tab: it measures its own |
 
 The second row is for Urban 64 equipment only:

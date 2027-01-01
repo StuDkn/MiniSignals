@@ -21,7 +21,7 @@ import model as M
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCKS = os.path.join(os.path.dirname(HERE), "CADCraft", "Blocks")
 TABS = ("T_Signs", "T_TM", "T_Temp", "T_Advisory", "T_Furniture")
-NOT_SIGNS = re.compile(r"Cone|Traffic Barrier|Railing|ESP-|Temporary Base|Yellow Globe", re.I)
+NOT_SIGNS = re.compile(r"Cone|Traffic Barrier|Railing|Lamp Column|ESP-|Temporary Base|Yellow Globe", re.I)
 BUILT = re.compile(r"MS-(Flag|Stack|Route|Lane|Map|Gantry|Diversion|Sign)-[0-9A-F]{8}$", re.I)      # as SignBuilder.sign_name
 BOX = "minisigsboxsignnew"
 LAYER = re.compile(r"(?<!DE)SIGN(?!AL|ED)", re.I)

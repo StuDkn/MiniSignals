@@ -2469,16 +2469,40 @@ def save_sign(sign, cli, log=None):
     return path, w, h, msgs
 
 
-def saved_signs():
-    """[(name, sign)] of the signs saved before, newest first."""
+NAME = re.compile(r"MS-(Flag|Stack|Route|Lane|Map|Gantry|Diversion|Sign)-[0-9A-F]{8}$", re.I)      # as sign_name gives
+
+
+def saved_sign(name):
+    """The settings saved with a sign, or None."""
+    try:
+        with open(os.path.join(OUT_DIR, name + ".json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def placed_signs(text):
+    """The signs in what ms-built-signs in MiniSignals.lsp gives, newest first:
+    [{"handle", "name", "p", "scale", "turn" in radians, "sign": its settings or None}]."""
     out = []
-    for p in sorted(glob.glob(os.path.join(OUT_DIR, "*.json")), key=os.path.getmtime, reverse=True):
-        try:
-            with open(p) as f:
-                out.append((os.path.splitext(os.path.basename(p))[0], json.load(f)))
-        except (OSError, ValueError):
-            pass
-    return out
+    for f in (r.split("|") for r in text.strip('"').split(";")):
+        if len(f) == 6 and NAME.match(f[1]):
+            out.append({"handle": f[0], "name": f[1], "p": (float(f[2]), float(f[3])), "scale": abs(float(f[4])) or 1.0,
+                        "turn": float(f[5]), "sign": saved_sign(f[1])})
+    return sorted(out, key=lambda r: int(r["handle"], 16), reverse=True)
+
+
+def sign_view(r):
+    """The middle of a placed sign and the height of a view with room around it, in drawing units."""
+    w = h = 3.0                                      # metres, when its settings are not here
+    try:
+        _, W, H, _ = layout(r["sign"])
+        k = float(r["sign"].get("x") or 100) / 4000.0
+        w, h = W * k, H * k
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
+        pass
+    s, a = r["scale"], r["turn"]
+    return [r["p"][0] - math.sin(a) * h / 2 * s, r["p"][1] + math.cos(a) * h / 2 * s], max(12.0, 4 * max(w, h)) * s
 
 
 def describe(sign):

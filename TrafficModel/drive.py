@@ -38,12 +38,16 @@ GRASS, PAVING, ROAD, WHITE, YELLOW = "#6f8a58", "#a9a79f", "#4b4e52", "#eef0ee",
 RED, BUFF = "#b0463c", "#d0b98a"     # tactile slabs
 HIGH = {"post": 3.0, "high": 5.2, "arm": 6.1, "ped": 2.85, "near": 1.45, "cycle": 1.7, "push": 1.1}     # metres up to the middle of the lamps, and to the button of a push button unit. ped: its green is level with a vehicle's
 URBAN = re.compile(r"(Mpole|Mcont)-Urban 64", re.I)
+LAMP = re.compile(r"Lamp Column-(\d+)m (.+)", re.I)
+LAMP_ARM = {6: 0.75, 8: 1.0, 10: 1.5, 12: 2.0}      # metres out to the lantern, as CADCraft/Tools/make_lamps.py draws them
 PHASE_REACH = 5.0                  # metres from a head to its phase letter, as in Mini Signals
 FAR = 250.0                        # metres further out that buildings with heights are shown, as a skyline
+UPSTAND, FLUSH, RAMP = 0.1, 0.006, 0.95       # metres: a kerb over the road, one that is dropped, and how far the path takes to go from one to the other
+RAIL = 1.0                         # metres up to the top of a guard railing
 CELL, SPREAD = 0.25, 5.0           # metres: the grid that finds the road between kerbs, and how far it looks from a lane
 
 HEADS = r'''(progn (setq drv-o "") (foreach b (ms-inv-all) (setq drv-k (ms-ph-kind (car b)))
- (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*,MPBU*")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4)
+ (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*,MPBU*,LAMP COLUMN-*,RAILING-*")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4)
  (if drv-k (strcat "|" (car drv-k) "|" (cadr drv-k) "|" (caddr drv-k) "|" (if (cadddr drv-k) (cadddr drv-k) "")) "") "\n")))) drv-o)'''
 CABLES = r'''(progn (setq drv-o "") (foreach k (list "Power" "Data") (if (setq drv-s (ms-ss-model (ssget "_X" (list (cons 0 "LINE") (cons 8 (ms-u64-layer k)))))) (progn (setq drv-i 0) (repeat (sslength drv-s)
  (setq drv-d (entget (ssname drv-s drv-i)) drv-i (1+ drv-i)) (foreach q (list 10 11) (setq drv-o (strcat drv-o k "|" (rtos (cadr (assoc q drv-d)) 2 4) "|" (rtos (caddr (assoc q drv-d)) 2 4) "\n"))))))) drv-o)'''
@@ -58,7 +62,9 @@ def read(cad, chosen, box, S):
     got = backdrop.read(cad, kerbs, box, S, False, False)[0] if kerbs else []
     if kerbs and not got:                                        # a kerb drawing brought in as a block
         got = backdrop.read(cad, kerbs, box, S, True, False)[0]
-    out = {"kerbs": [s[1] for s in got if s[0] == "line"], "paint": backdrop.read(cad, paint, box, S)[0] if paint else [], "blocks": [], "cables": [], "letters": [], "signs": signs.read(cad, box)}
+    dropped = [n for n in names if KERBS.search(n) and "DROP" in n.upper()]
+    out = {"kerbs": [s[1] for s in got if s[0] == "line"], "drops": [s[1] for s in (backdrop.read(cad, dropped, box, S, False, False)[0] if dropped else []) if s[0] == "line" and len(s[1]) > 3 and M.dist(s[1][0], s[1][-1]) < 0.01 * S],
+           "paint": backdrop.read(cad, paint, box, S)[0] if paint else [], "blocks": [], "cables": [], "letters": [], "signs": signs.read(cad, box)}
     slabs = [n for n in names if SLABS.search(n)]
     out["slabs"] = backdrop.read(cad, slabs, box, S)[0] if slabs else []
     out["walls"] = []
@@ -214,9 +220,9 @@ def middle(arms):
 
 
 # ---- the road between the kerbs --------------------------------------------------
-def inside_kerbs(tris, middles, kerbs):
+def inside_kerbs(tris, middles, kerbs, found=None):
     """Where the road is wider or narrower than the model's lanes, from the kerbs: (road, paving) as triangles.
-    It spreads out from the middles of the lanes until it meets a kerb."""
+    It spreads out from the middles of the lanes until it meets a kerb. found: a dict to put the cells themselves into."""
     size = CELL if len(tris) < 12000 else CELL * 1.6
     cell = lambda p: (int(math.floor(p[0] / size)), int(math.floor(p[1] / size)))
     model = covered(tris, size)
@@ -259,6 +265,8 @@ def inside_kerbs(tris, middles, kerbs):
                 w = size * 1.5
                 out = strips[ROAD if cell(M.add(c, n, side * size * 2)) in reached else PAVING]
                 out += fan([a, b, M.add(b, n, side * w), M.add(a, n, side * w)])
+    if found is not None:
+        found.update(size=size, road=reached, paving=paving, wall=wall)
     return cells(reached, size), cells(paving, size), strips
 
 
@@ -323,6 +331,194 @@ def cells(cs, size):
         for r in runs:
             open_[r] = (open_[r][0] if r in open_ else y, y + 1)
     return out
+
+
+# ---- the footpaths, as high as the kerbs ---------------------------------------------
+def pieces(pts, most):
+    """A line with points added, so that none are more than this far apart."""
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        n = max(int(math.ceil(M.dist(a, b) / most - 1e-6)), 1)
+        out += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(1, n + 1)]
+    return out
+
+
+class Near:
+    """Points, to find how far the nearest one is, up to reach."""
+
+    def __init__(self, pts, reach):
+        self.reach, self.at = reach, {}
+        for p in pts:
+            self.at.setdefault((int(p[0] // reach), int(p[1] // reach)), []).append(p)
+
+    def __call__(self, p):
+        x, y = int(p[0] // self.reach), int(p[1] // self.reach)
+        return min((M.dist(p, q) for i in (x - 1, x, x + 1) for j in (y - 1, y, y + 1) for q in self.at.get((i, j), ())), default=self.reach)
+
+
+def dropped(kerbs, walks, slabs, drops):
+    """The lengths of kerb that are down at the road, as lists of points 0.15 m apart: across the crossings, where there is tactile paving
+    behind the kerb, and where a dropped kerb is drawn. walks: [(one end of the middle of a crossing, the other, its width)]."""
+    here = []
+    for a, b, w in walks:
+        L, u = M.dist(a, b), M.unit(M.sub(b, a))
+        met = []                                                 # where the middle of the crossing meets kerbs
+        for q in kerbs:
+            for c, d in zip(q, q[1:]):
+                v = M.sub(d, c)
+                k = M.cross(u, v)
+                if abs(k) > 1e-9:
+                    s, t = M.cross(M.sub(c, a), v) / k, M.cross(M.sub(c, a), u) / k
+                    if -1e-6 <= t <= 1 + 1e-6 and -3 < s < L + 3:
+                        met.append(s)
+        near, far = [s for s in met if s < L / 4], [s for s in met if s > L * 3 / 4]
+        met = [s for s in met if L / 4 <= s <= L * 3 / 4] + ([min(near, key=abs)] if near else []) + ([min(far, key=lambda s: abs(s - L))] if far else [])
+        here.append((a, u, w / 2, met))
+    slab, drawn = Near([p for q in slabs for p in pieces(q, 0.2)], 0.3), Near([p for q in drops for p in pieces(q, 0.15)], 0.2)
+    def low(p):
+        for a, u, h, met in here:
+            d = M.sub(p, a)
+            if abs(M.cross(u, d)) <= h and any(abs(M.dot(u, d) - s) < h + 1 for s in met):
+                return True
+        return slab(p) < 0.3 or drawn(p) < 0.2
+    out = []
+    for q in kerbs:
+        run = []
+        for p in pieces(q, 0.15) + [None]:
+            if p and low(p):
+                run.append(p)
+            elif run:
+                out += [run] if len(run) > 1 else []
+                run = []
+    return out
+
+
+class Footpaths:
+    """The paving beside the kerbs, level with their tops. It comes down to the road where a kerb is dropped, and where there is no kerb."""
+
+    def __init__(self, kerbs, drops, paved, found):
+        self.size, road, wall = found["size"], found["road"], found["wall"]
+        size, self.layers = self.size, []
+        self.cells = (covered(paved, size) | found["paving"]) - road - wall
+        self.ground = self.cells | wall
+        around = [(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+        edge = {c for c in road if (c[0] + 1, c[1]) in self.cells or (c[0] - 1, c[1]) in self.cells or (c[0], c[1] + 1) in self.cells or (c[0], c[1] - 1) in self.cells}
+        edge = {(x, y) for x, y in edge if not any((x + i, y + j) in wall for i, j in around)}
+        middle_ = lambda c: ((c[0] + 0.5) * size, (c[1] + 0.5) * size)
+        low, edge = [p for q in drops for p in q], [middle_(c) for c in edge]
+        self.low, self.edge = Near(low, RAMP + 0.2), Near(edge, RAMP + size)
+        n = int((RAMP + size) / size) + 1                         # the cells that are not all at full height
+        self.sloping = {(x + i, y + j) for x, y in {self.cell(p) for p in low + edge} for i in range(-n, n + 1) for j in range(-n, n + 1)}
+        # the far side comes down to the grass just inside the flat paving painted underneath, whose edge is smooth and not in steps
+        known = self.ground | road
+        rim = {(x, y) for x, y in self.cells if not ((x + 1, y) in known and (x - 1, y) in known and (x, y + 1) in known and (x, y - 1) in known and
+               (x + 1, y + 1) in known and (x - 1, y - 1) in known and (x + 1, y - 1) in known and (x - 1, y + 1) in known)}
+        bank = {(x + i, y + j) for x, y in rim for i, j in around} & self.cells - rim
+        foot = {(x + i, y + j) for x, y in rim for i in (0, 1) for j in (0, 1)}
+        tris, flat, top = [], cells(self.cells - self.sloping - rim - bank, 1), round(2000 * UPSTAND)
+        self.slopes, high = array.array("h"), {}                  # the cells: from and to along x, from and to along y, and the heights of the corners in half millimetres
+        for a, c in zip(flat[::6], flat[2::6]):                  # those that are flat, as large oblongs
+            self.slopes.extend((a[0], c[0], a[1], c[1], top, top, top, top))
+        for x, y in sorted((self.cells & self.sloping | bank) - rim):
+            self.slopes.extend((x, x + 1, y, y + 1))
+            for c in ((x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1)):
+                if c not in high:
+                    high[c] = 0 if c in foot else round(2000 * self.level((c[0] * size, c[1] * size)))
+                self.slopes.append(high[c])
+        self.kerbs = []
+        for q in kerbs:                                          # a smooth edge along each kerb, and the kerb's own heights
+            fine, q_ = [], M.clean(q)
+            for a, b in zip(q_, q_[1:]):
+                fine += [p for p in pieces([a, b], 0.15) if p == a or self.cell(p) in self.sloping]
+            fine = M.clean(fine + [q_[-1]])
+            self.kerbs.append([self.up(p) for p in fine])
+            last, run = {}, pieces(fine, 1.0)
+            for a, b in zip(run, run[1:]):
+                n, c = M.left(M.unit(M.sub(b, a))), M.add(a, M.sub(b, a), 0.5)
+                for side in (1, -1):
+                    if self.cell(M.add(c, n, side * size * 2)) in road:
+                        last.pop(side, None)
+                        continue
+                    k = side * size * 1.5
+                    e, f = M.add(a, n, k), M.add(b, n, k)
+                    if side in last:
+                        tris += fan([self.up(a), self.up(last[side]), self.up(e)])
+                    tris += fan([self.up(a), self.up(b), self.up(f), self.up(e)])
+                    last[side] = f
+            if len(q_) > 3 and M.dist(q_[0], q_[-1]) < 0.02:       # an island too narrow for the cells
+                box = [(int(f([p[i] for p in q_]) // size)) for f in (min, max) for i in (0, 1)]
+                if (box[2] - box[0]) * (box[3] - box[1]) * size * size < 200 and not any(
+                        (x, y) in self.cells or (x, y) in road and inside_ring(middle_((x, y)), q_) for x in range(box[0], box[2] + 1) for y in range(box[1], box[3] + 1)):
+                    tris += [self.up(p) for p in ears(q_[:-1])]
+        self.layers.append([PAVING, tris])
+
+    def cell(self, p): return int(math.floor(p[0] / self.size)), int(math.floor(p[1] / self.size))
+
+    def level(self, p):
+        if self.cell(p) not in self.sloping:
+            return UPSTAND
+        a, b = self.low(p), self.edge(p)
+        return min(UPSTAND, FLUSH + max(a - 0.08, 0) / RAMP * UPSTAND, max(b - self.size * 0.7, 0) / RAMP * UPSTAND)
+
+    def up(self, p): return p[0], p[1], self.level(p)
+
+    def at(self, p):
+        """How high the ground is at p."""
+        return self.level(p) if self.cell(p) in self.ground else 0.0
+
+    def fill(self, colour, tris, lining=False):
+        """Lay something on the paving. Returns the part of it that is on the road instead. Lining is all on one or all on the other, so that
+        a yellow line close to a kerb stays whole."""
+        road, here = [], []
+        if lining:
+            on = [(area(t), self.cell((sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3)) in self.cells) for t in zip(tris[::3], tris[1::3], tris[2::3])]
+            if sum(a for a, up in on if up) <= sum(a for a, _ in on) / 2:
+                return tris
+        todo = [(t, 0) for t in zip(tris[::3], tris[1::3], tris[2::3])]
+        while todo:
+            t, deep = todo.pop()
+            on = [self.cell(p) for p in t]
+            paved = [c in self.ground for c in on]
+            i = max(range(3), key=lambda i: M.dist(t[i], t[i - 1]))
+            long = M.dist(t[i], t[i - 1])
+            if deep < 12 and (long > 0.4 and any(c in self.sloping and q for c, q in zip(on, paved)) or long > 1.0 and len(set(paved)) > 1):
+                a, b, c = t[i], t[i - 1], t[i - 2]
+                z = M.add(a, M.sub(b, a), 0.5)
+                todo += [((a, z, c), deep + 1), ((z, b, c), deep + 1)]
+                continue
+            if self.cell((sum(p[0] for p in t) / 3, sum(p[1] for p in t) / 3)) in self.ground:
+                here += [self.up(p) for p in t]
+            else:
+                road += t
+        if here:
+            if self.layers[-1][0] == colour:
+                self.layers[-1][1].extend(here)
+            else:
+                self.layers.append([colour, here])
+        return road
+
+    def steps(self, a, b, wide):
+        """How high the ground is along a crossing and where people wait for it, in whole centimetres: [metres along it at the first, metres
+        between them, how many, metres to the left at the first, metres between rows, how many, the heights]."""
+        L, u = M.dist(a, b), M.unit(M.sub(b, a))
+        x0, dx, y0, dy = -12.0, 0.2, -(wide / 2 + 3), 0.5
+        nx, ny = int((L + 24) / dx) + 2, int(-2 * y0 / dy) + 2
+        return [x0, dx, nx, round(y0, 2), dy, ny, [round(100 * self.at(M.add(M.add(a, u, x0 + i * dx), M.left(u), y0 + j * dy))) for j in range(ny) for i in range(nx)]]
+
+    def pack(self): return [[c, floats([v for p in t for v in p])] for c, t in self.layers]
+
+    def pack_slopes(self):
+        a = array.array("h", self.slopes)
+        if sys.byteorder == "big":
+            a.byteswap()
+        return [self.size, PAVING, base64.b64encode(a.tobytes()).decode()]
+
+
+def area(t): return abs(M.cross(M.sub(t[1], t[0]), M.sub(t[2], t[0]))) / 2
+
+
+def inside_ring(p, q):
+    return sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) for a, b in zip(q, q[1:])) % 2 == 1
 
 
 # ---- the signals -----------------------------------------------------------------
@@ -409,7 +605,10 @@ def signals(net, js, drawn, clear):
                 ar = next((l[1] for l in w["lanes"] if l[1]), "") if w else ""
         at = next((a for a in arms if seg(h["p"], *a) < 1.5 * S and M.dist(h["p"], a[0]) > 1.0 * S), None) if k == "std" else None
         pole = min(poles, key=lambda p: M.dist(p, h["p"]), default=None)
-        if not at and (pole is None or M.dist(pole, h["p"]) > 1.5 * S):
+        post = next((b["p"] for b in blocks if LAMP.match(b["name"]) and M.dist(b["p"], h["p"]) < 0.5 * S), None)
+        if post and (pole is None or M.dist(pole, h["p"]) > M.dist(post, h["p"])):
+            pole = post                                          # on a lamp column, which is its pole
+        elif not at and (pole is None or M.dist(pole, h["p"]) > 1.5 * S):
             poles.append(h["p"])
             pole = h["p"]
         out.append({"k": k, "p": h["p"], "a": face, "z": HIGH["arm" if at else {"std": "post"}.get(k, k)], "j": j, "ph": ph, "ar": ar, "on": None if at else pole,
@@ -452,6 +651,23 @@ def signals(net, js, drawn, clear):
                     poles.append(p)
                     out.append({"k": "ped", "p": p, "a": math.atan2(u[1], u[0]), "z": HIGH["ped"], "j": j, "ph": w["ph"], "ar": "", "on": p, "g": "full", "x": "", "b": ""})
     return out, poles, arms, cabs, assumed
+
+
+def lamps(drawn, near):
+    """The lamp columns: [(place, the way the arm goes, kind, metres high, metres out to the lantern)], in drawing units."""
+    got = [(b, LAMP.match(b["name"])) for b in drawn["blocks"] if near(b["p"])]
+    return [(b["p"], b["a"] + math.pi / 2, n[2].lower(), int(n[1]), LAMP_ARM.get(int(n[1]), 0) if n[2].lower().endswith("arm") else 0) for b, n in got if n]
+
+
+def rails(drawn, near):
+    """The panels of guard railing: [(one end, the other)], in drawing units. A block starts at the middle of its first post and runs up the page."""
+    out = []
+    for b in drawn["blocks"]:
+        n = re.match(r"Railing-([\d.]+)m", b["name"], re.I)
+        if n and near(b["p"]):
+            u = (-math.sin(b["a"]), math.cos(b["a"]))
+            out.append((M.add(b["p"], u, 0.05 * b["k"]), M.add(b["p"], u, (float(n[1]) + 0.15) * b["k"])))
+    return out
 
 
 def urban(drawn, near, S):
@@ -514,19 +730,30 @@ def scene(net, js, g, drawn, title=""):
     middles = [middle(q) for q in ends.values() if len(q) > 1]
     edges = [(all_(p), c, d) for p, c, d in look["lines"]]
     tris = [p for q in fills for p in fan(q)] + [p for q, w in roads for p in ribbon(q, w)] + [p for q, _ in middles for p in ears(q)]
-    G.fill(PAVING, [p for q, w in roads for p in ribbon(q, w + 4)] + [p for q, c, dash in edges if not dash for p in ribbon(q, 4)] +
-           [p for _, cs in middles for q in cs for p in ribbon(q, 4)])
+    paved = [p for q, w in roads for p in ribbon(q, w + 4)] + [p for q, c, dash in edges if not dash for p in ribbon(q, 4)] + [p for _, cs in middles for q in cs for p in ribbon(q, 4)]
+    G.fill(PAVING, paved)
+    paths, lay = None, lambda c, t, lining=False: G.fill(c, t)
     if not kerbs:
         G.fill(ROAD, cells(between(covered(tris, 0.25), 0.25), 0.25))
     G.fill(ROAD, tris)
     if kerbs:
-        G.fill(PAVING, [p for q in kerbs for p in ribbon(q, 5.0)])
+        paved += [p for q in kerbs for p in ribbon(q, 5.0)]
+        for s in drawn["slabs"]:                                 # tactile paving is never laid on grass
+            q = M.clean(all_(s[1]))
+            if len(q) > 2:
+                paved += ribbon(q + [q[0]], 1.0)
+        G.fill(PAVING, paved)
         lanes = [all_(M.offset(M.clean(a["pts"]), sum(m.band(a, i)) / 2 * m.side(a))) for a in m.kind("arm") if a["j"] in js for i in range(len(a["lanes"]))]
-        road, paving, strips = inside_kerbs(tris, lanes + [q for q, _ in roads], kerbs)
+        found = {}
+        road, paving, strips = inside_kerbs(tris, lanes + [q for q, _ in roads], kerbs, found)
         G.fill(PAVING, paving)
         G.fill(ROAD, road)
         for c, t in strips.items():
             G.fill(c, t)
+        walks = [(at(w["pts"][0]), at(w["pts"][-1]), w["w"]) for w in m.kind("ped") if w["j"] in js]
+        paths = Footpaths(kerbs, dropped(kerbs, walks, [all_(s[1]) for s in drawn["slabs"]], [all_(q) for q in drawn.get("drops", ())]), paved, found)
+        lay = lambda c, t, lining=False: G.fill(c, paths.fill(c, t, lining))
+    up = lambda p: round(paths.at(at(p)), 3) if paths else 0
 
     # the lining: the drawing's own, or else plain lines from the model
     painted = [s for s in drawn["paint"] if s[0] in ("line", "fill", "hole")]
@@ -547,16 +774,19 @@ def scene(net, js, g, drawn, title=""):
     for s in drawn["slabs"]:
         pts, c = all_(s[1]), s[2] if len(s) > 2 else "#888888"
         if s[0] == "line" and (len(pts) < 4 or M.dist(pts[0], pts[-1]) > 0.01):
-            G.fill("#8d8a80", ribbon(pts, 0.02))
+            lay("#8d8a80", ribbon(pts, 0.02))
         else:
             c = RED if hue(c) == "red" else BUFF
-            G.fill(c if s[0] != "hole" else PAVING, ears(pts))
+            lay(c if s[0] != "hole" else PAVING, ears(pts))
     for s in painted:
         pts = all_(s[1])
         if s[0] == "line":
-            G.fill(paint_of(s[2]), ribbon(pts, max(s[3] / S, 0.05)))
+            lay(paint_of(s[2]), ribbon(pts, max(s[3] / S, 0.05)), True)
+        elif s[0] == "fill":
+            lay(paint_of(s[2]), ears(pts), True)
         else:
-            G.fill(paint_of(s[2]) if s[0] == "fill" else ROAD, ears(pts))
+            t = ears(pts)
+            G.fill(ROAD, paths.fill(PAVING, t) if paths else t)
     if not lined:
         for (_, ph), sides in look["walks"]:                     # studs either side of a crossing
             for q in map(all_, sides):
@@ -575,9 +805,17 @@ def scene(net, js, g, drawn, title=""):
 
     near = lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
     blocks, cables = urban(drawn, near, S)
-    pushes = buttons(heads, poles, drawn, near, S)
+    lights = lamps(drawn, near)
+    columns = [l[0] for l in lights]
+    pushes = buttons(heads, poles + columns, drawn, near, S)
 
-    faces, stood = signs.place(drawn.get("signs", ()), [g["routes"][t]["pts"] for t in g["routes"]], S, poles + [h["p"] for h in heads if not h["on"]], clear)
+    faces, stood = signs.place(drawn.get("signs", ()), [g["routes"][t]["pts"] for t in g["routes"]], S, poles + columns + [h["p"] for h in heads if not h["on"]], clear)
+    for s in stood:                                              # one on a lamp column goes on the front of it
+        on = min(columns, key=lambda p: M.dist(p, s["p"]), default=None) if s["shared"] else None
+        if on and M.dist(on, s["p"]) < 0.6 * S:
+            s["p"] = M.add(on, (math.cos(s["a"]), math.sin(s["a"])), 0.06 * S)
+    for s in stood:
+        s["f"] = [[i, round(z + up(s["p"]), 3), k] for i, z, k in s["f"]]
     stood += signs.boxes(drawn.get("signs", ()), heads, S, faces)
 
     names, trips = {}, list(g["routes"])
@@ -620,15 +858,18 @@ def scene(net, js, g, drawn, title=""):
     return {
         "title": title, "control": V.control_words(g), "T": g["T"], "dt": g["dt"], "kinds": {k: v[:2] for k, v in sim.KINDS.items()}, "paint": V.PAINT, "trailer": V.TRAILER,
         "ground": G.pack(), "grass": GRASS, "size": round(max(x1 - x0, y1 - y0) / S),
-        "kerbs": [[r2(p) for p in q] for q in kerbs],
+        "kerbs": [[r2(p) + [round(p[2], 3)] for p in q] for q in paths.kerbs] if paths else [], "raised": paths.pack() if paths else [], "slopes": paths.pack_slopes() if paths else None,
+        "steps": {w: paths.steps(at(a["pts"][0]), at(a["pts"][1]), next((q["w"] for q in m.kind("ped") if q["id"] == w), 3)) for w, a in g["walks"].items()} if paths else {},
+        "rails": [[r2(at(a)) + [up(a)], r2(at(b)) + [up(b)]] for a, b in rails(drawn, near)], "railing": RAIL,
         "routes": [{"p": [r2(at(p)) for p in g["routes"][t]["pts"]], "z": round(g["routes"][t]["zero"], 3), "n": names[t], "turns": g["routes"][t].get("turns", []),
                     "w": [lane_no.get(net.conns[i]["c"]["a"], -1) for i in t.split(">")]} for t in trips],
         "cars": [[c[0], num[c[1]], c[2], [round(c[3][0] * 100)] + [round(b * 100) - round(a * 100) for a, b in zip(c[3], c[3][1:])], c[4]] for c in g["cars"]],
         "J": [{"no": g["J"][j]["no"], "C": g["J"][j]["C"], "on": g["J"][j]["periods"], "stages": g["J"][j]["stages"]} for j in J],
         "heads": [{**h, "p": r2(at(h["p"])), "a": round(h["a"], 4), "on": h["on"] and r2(at(h["on"])), "j": J.index(h["j"]) if h["j"] in J else 0} for h in heads],
-        "poles": [r2(at(p)) for p in poles], "arms": [[r2(at(a)), r2(at(b)), HIGH["arm"]] for a, b in arms], "cabs": [[r2(at(p)), round(a, 3)] for p, a in cabs],
-        "urban": [[r2(at(p)), round(a, 3), int(c)] for p, a, c in blocks], "cables": [[k, r2(at(a)), r2(at(b)), int(end)] for k, a, b, end in cables],
-        "pushes": [[r2(at(p)), round(a, 3), HIGH["push"], int(own)] for p, a, own in pushes],
+        "poles": [r2(at(p)) for p in poles], "arms": [[r2(at(a)), r2(at(b)), HIGH["arm"]] for a, b in arms], "cabs": [[r2(at(p)) + [up(p)], round(a, 3)] for p, a in cabs],
+        "urban": [[r2(at(p)) + [up(p)], round(a, 3), int(c)] for p, a, c in blocks], "cables": [[k, r2(at(a)), r2(at(b)), int(end)] for k, a, b, end in cables],
+        "lamps": [[r2(at(p)) + [up(p)], round(a, 3), k, h, out] for p, a, k, h, out in lights],
+        "pushes": [[r2(at(p)) + [up(p)], round(a, 3), HIGH["push"], int(own)] for p, a, own in pushes],
         "faces": faces, "signs": [{**s, "p": r2(at(s["p"])), "a": round(s["a"], 4)} for s in stood],
         "ways": ways, "walls": walls, "credit": buildings.CREDIT if drawn.get("credit") else "",
         "walks_": 0, "walks": {w: [r2(at(p)) for p in a["pts"]] for w, a in g["walks"].items()}, "people": g["people"], "walk": sim.WALK, "aside": sim.ASIDE,

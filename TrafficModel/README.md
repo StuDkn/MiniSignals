@@ -86,7 +86,8 @@ Give the lanes and crossings their phase letters, type the flows on the connecto
 
   ![The All stages chart](docs/all_stages.png)
 
-- **Stage Diagram from Model**, on the ribbon's Staging tab, draws every period's stages as a stage diagram with that tab's blocks.
+- **Stage Diagram from Model**, on the ribbon's Staging tab, draws the stages of every period that has flows as a stage diagram with that tab's blocks.
+  It says which stages are only in one period.
 - **Model Only**, on the palette, turns off every layer that is not part of the model, such as kerbs, ducting and signals. Press it again to
   turn them back on; layers that were off before stay off. The list is saved with the drawing, and one Undo reverses it.
 - **Results**, on the palette, draws each queue on its lane at its real length. They are redrawn with each change made in the palette,
@@ -219,16 +220,22 @@ Some browsers ask where to save. The others put the file in your downloads.
   checks, B shows or hides the buildings, P saves a picture when paused and S saves.
 - **Buildings** shows or hides whatever is on a layer with BUILD in its name. To bring in the real ones, see [Real buildings](#real-buildings). Walls, hedges, fences and hoardings stay. The checks still count
   buildings while they are hidden: to leave them out of the checks too, set their height to 0 there. A saved page remembers your choice.
-- **The road** follows the kerbs in your drawing, on any layer with KERB in its name (not kerb tops or dropped kerbs). Lining comes from
+- **The road** follows the kerbs in your drawing, on any layer with KERB in its name (not kerb tops). Lining comes from
   layers named for lining or markings, from tactile paving layers, and from those ticked in **Layers**. Without them, the model's own lanes
   and stop lines are drawn.
 - **Signals, poles, mast arms and the controller** are the Mini Signals blocks in the drawing, each facing the way it is drawn. A head
   shows the phase of the letter beside it, or of the lane it faces if there is none. A junction with no signals drawn gets them where they
   usually go, and the page says so.
-- The ground is level, and heights are the usual ones, not measured: 3 m to the middle of a head on a pole, 5.2 m for a high level head,
+- **Footpaths** are level with the tops of the kerbs, 0.1 m above the road. Kerbs drop to the road, with a slope of about 0.9 m each side, across the
+  model's crossings, where tactile paving is drawn behind a kerb, and where a dropped kerb is drawn (Mini Signals' **Dropped Kerb**, or any closed
+  shape on a layer with both DROP and KERB in its name). They also come down where there is no kerb. With no kerbs drawn, all of the ground is flat.
+- **Guard railing** is the Mini Signals railing blocks (1 m and 2 m), 1 m high, standing on the footpath.
+- Apart from the kerbs, the ground is level, and heights are the usual ones, not measured: 3 m to the middle of a head on a pole, 5.2 m for a high level head,
   6.1 m on a mast arm, and a car driver's eye at 1.05 m. A far side pedestrian signal's green is level with a vehicle's. To change them, edit `HIGH` in `drive.py` and `RISE` in `drive.html`.
 
 - **Push button units** stand where they are drawn, with the button 1.1 m above the ground. A pole with a pedestrian signal and none drawn gets one too, facing whoever waits there.
+- **Lamp columns** placed from the Signals tab stand where they are drawn, at their own height, with their arms the way they are drawn. A signal head, sign or
+  push button drawn at one is fixed to it, with no pole of its own.
 - **Urban 64** blocks, 7 m poles, controller and overhead cables are shown as drawn with the Urban 64 tab: power orange, data blue. The cables hang
   from pole to pole with a small sag, 6.5 m up at the lowest, and go down the nearest pole and along the ground to the controller. These colours
   are the 3D drive's own, whatever the layers' are. That is a picture, not a check of the clearance.
@@ -240,7 +247,7 @@ Some browsers ask where to save. The others put the file in your downloads.
 ![A traffic signals ahead sign with a distance plate](docs/drive_signs.png)
 
 - These are the signs from the Signs General, Temporary, Advisory and Traffic Management tabs, those made in the Sign Builder, and other blocks on a
-  layer with "sign" in its name. Cones, barriers and railings are left out.
+  layer with "sign" in its name. Cones and barriers are left out. Railings and lamp columns are shown as themselves.
 - Each faces the traffic in the lane nearest to it. If two directions are about as near, it goes by which way the sign is turned on the drawing. No
   entry signs face the drivers who may not enter.
 - A plate drawn just under a sign shares its post. A sign drawn at a signal pole goes on the pole.

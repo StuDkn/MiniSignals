@@ -116,6 +116,10 @@
     <FurnitureLayer>MS_Furniture</FurnitureLayer>
     <FurnitureColour>(7) White</FurnitureColour>
   </Furniture>
+  <LampColumns>
+    <LampLayer>MS_Lamp_Columns</LampLayer>
+    <LampColour>(7) White</LampColour>
+  </LampColumns>
 
   <TactilePaving>
     <TactileLayer>MS_TactilePaving</TactileLayer>

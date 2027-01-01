@@ -6,6 +6,7 @@ Sizes are in metres for a box of BOX metres, as the blocks are drawn at 100%.
 """
 import copy
 import math
+import re
 
 import model as M
 import signals as G
@@ -34,17 +35,36 @@ LINES = {"GA0": _A, "GA1": _A + _R + _flip(_R), "GA2": _A + _flip(_R), "GA3": _A
          "STP2": [((0, 0), (0, 5.42)), ((-1.25, 5.42), (1.25, 5.42))]}
 
 
+def busy(m):
+    """The periods that have traffic; all of them in a model with no flows yet. Opening a period copies the stages of the one before into it,
+    so one without traffic can hold old stages that nothing uses."""
+    return [k for k, _ in G.PERIODS if any(G.flow_in(m, c, k) for c in m.kind("conn") + m.kind("ped"))] or [k for k, _ in G.PERIODS]
+
+
 def periods(m, jid):
-    """[(period, a model that shows it)] that have stages for the junction, the one being shown first."""
-    p, now, out = G.plan(m.get(jid)), G.period(m), []
+    """[(period, a model that shows it)] that have traffic and stages for the junction, the one being shown first."""
+    p, now, used, out = G.plan(m.get(jid)), G.period(m), busy(m), []
     for k, _ in [q for q in G.PERIODS if q[0] == now] + [q for q in G.PERIODS if q[0] != now]:
-        if k != now and k not in p.get("sets", {}):
+        if k not in used or k != now and k not in p.get("sets", {}):
             continue
         v = m if k == now else copy.deepcopy(m)
         if k != now:
             G.use(v, k)
         if any(s["stages"] for s in G.streams(G.plan(v.get(jid)))):
             out.append((k, v))
+    return out
+
+
+def whose(m, jid):
+    """Which period any stages come from that are not in the first one's: [(period's name, [numbers])], so extra ones can be explained."""
+    ps, out, known = periods(m, jid), [], set()
+    nets = [G.Net(v) for _, v in ps]
+    for n, (k, _) in enumerate(ps):
+        now = {no for no, _, st in stages(nets, jid) if st and any(st == frozenset(x for x in y if x in nets[n].phases_in(jid, i))
+               for i, s in enumerate(G.streams(nets[n].plan(jid))) for y in s["stages"])}
+        if n and now - known:
+            out.append((dict(G.PERIODS)[k], sorted(now - known)))
+        known |= now
     return out
 
 
@@ -250,11 +270,17 @@ def grid(bs, per):
     return out
 
 
-def lisp(bs, lay, per):
-    """The diagram as the list that MSStageModel in MiniSignals.lsp draws."""
+def title(m, jid):
+    """What is written over the diagram: the junction's name."""
+    j = m.get(jid)
+    return " ".join((j.get("name") or "").split()) or "Junction %d" % j["no"]
+
+
+def lisp(bs, lay, per, name=""):
+    """The diagram, with name over it, as the list that MSStageModel in MiniSignals.lsp draws."""
     q = lambda s: '"%s"' % str(s).replace("\\", "\\\\").replace('"', '\\"')
     out = []
     for b, (c, r) in zip(bs, grid(bs, per)):
         out.append("(%d %d %d (%s) (%s))" % (b["no"], c, r, " ".join("(%s %.4f %.4f %.4f)" % (q(k), x, y, a) for k, x, y, a in b["blocks"]),
                                              " ".join("(%s %.4f %.4f)" % (q(p), x, y) for p, x, y in b["letters"])))
-    return "(setq *MS-STAGES* '(%.4f %.4f (%s)))" % (lay["scale"], lay["high"], " ".join(out))
+    return "(setq *MS-STAGES* '(%.4f %.4f (%s) %s))" % (lay["scale"], lay["high"], " ".join(out), q(re.sub(r"[\\\\{}]", "", name)))

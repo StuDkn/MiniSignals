@@ -34,9 +34,11 @@ import book
 import forms
 import gather
 import update
+import usual
+import usual_page
 
 SETTINGS = os.path.join(HERE, "settings.json")
-MINE = ("customer", "authority", "initials", "engineer", "phone", "email", "supply", "dim")   # the same from one site to the next
+MINE = ("customer", "authority", "initials", "engineer", "phone", "email", "supply", "dim", "council")   # the same from one site to the next
 TIPS = {"site": "It is put on every form.", "authority": "It is put on every form.", "issue": "The issue of the forms, such as 1 or A.",
         "spec": "The issue of the whole specification.", "initials": "They go at the foot of each form that is filled in.",
         "comms": "Provider, type, and number or IP address.",
@@ -424,7 +426,7 @@ class App:
         self.set, self.jid, self.sp, self.saved, self.working = settings(), None, None, "", False
         root.title("Controller Forms")
         root.configure(bg=BG)
-        for n in ("forms", "fill", "one", "again", "open", "area", "auto", "stop"):
+        for n in ("forms", "fill", "one", "again", "open", "area", "auto", "stop", "usual", "new", "delete", "sort"):
             Tile.icons["cf-" + n] = tk.PhotoImage(master=root, file=os.path.join(HERE, "Icons", n + ".png"))
         top = tk.Frame(root, bg=BAR)
         top.pack(fill="x")
@@ -432,15 +434,17 @@ class App:
         Tile(top, "cf-again", "Read again", "Read the drawing and the traffic model again", self.read, w=72).pack(side="left", padx=4, pady=6)
         Tile(top, "cf-fill", "Fill in", "Fill in a copy of the forms and save it", self.go).pack(side="left", padx=4, pady=6)
         Tile(top, "cf-one", "Update one", "Fill in one form again in a workbook you filled in before, and leave the rest of it alone", self.one, w=78).pack(side="left", padx=4, pady=6)
+        self.values = Tile(top, "cf-usual", "Usual values", "What the council asks for on every set of forms, the timetable, and the start-up stages", self.turn, w=82)
+        self.values.pack(side="left", padx=4, pady=6)
         self.area = Tile(top, "cf-area", "Layout area", "Site layout, Form IV: draw a box in CADCraft round the part of the drawing to show", self.draw_area, w=78)
         self.area.pack(side="left", padx=4, pady=6)
         self.auto = Tile(top, "cf-auto", "Automatic", "Site layout, Form IV: forget the box you drew, and show all the signals and loops", self.auto_area, w=72)
         self.opener = Tile(top, "cf-open", "Open", "Open the filled-in forms", lambda: self.saved and show_file(self.saved))
-        self.where = tk.Label(top, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", justify="left", wraplength=300)
+        self.where = tk.Label(top, bg=BAR, fg=DIM, font=(FONT, 9), anchor="w", justify="left", wraplength=230)
         self.where.pack(side="left", fill="x", expand=True, padx=8)
         self.js = tk.Frame(root, bg=BG)
         self.js.pack(fill="x", padx=10)
-        g = tk.Frame(root, bg=BG)
+        g = self.top = tk.Frame(root, bg=BG)
         g.pack(fill="x", padx=10, pady=(8, 4))
         style = ttk.Style(root)
         style.theme_use("clam")
@@ -462,7 +466,7 @@ class App:
         g.columnconfigure((1, 3), weight=1)
         self.say = tk.Label(root, bg=BAR, fg=FG, font=(FONT, 9), anchor="w", justify="left", padx=10, pady=5, wraplength=860)
         self.say.pack(side="bottom", fill="x")
-        box = tk.Frame(root, bg=BG)
+        box = self.bottom = tk.Frame(root, bg=BG)
         box.pack(fill="both", expand=True, padx=10, pady=(4, 8))
         self.table = Sections(box, self.keep_details)
         self.table.f.pack(side="left", fill="y", padx=(0, 8))
@@ -474,6 +478,7 @@ class App:
         self.list.tag_configure("h", foreground="#4fd1d9", font=(FONT, 10, "bold"), spacing1=8)
         self.list.tag_configure("i", lmargin1=10, lmargin2=22)
         self.list.tag_configure("d", foreground=DIM)
+        self.page = usual_page.Page(root, lambda: self.set.get("usual", {}), self.keep_usual, self.message)
         threading.Thread(target=self.work, daemon=True).start()
         root.after(60, self.look)
         self.show_where()
@@ -510,6 +515,37 @@ class App:
         self.jobs.put((fn, done))
 
     def message(self, s, bad=False): self.say.configure(text=s, fg="#ff9a8a" if bad else FG)
+
+    # -- the usual values
+    def turn(self):
+        """Show the usual values in place of the details, or the details again."""
+        if not self.sp:
+            return self.message("Read a drawing first.", True)
+        if self.page.winfo_manager():
+            bad = usual.wrong(self.page.typed()) if self.page.chosen() else ""
+            if bad:
+                return self.message(bad, True)
+            self.keep_details()
+            self.page.pack_forget()
+            self.top.pack(fill="x", padx=10, pady=(8, 4))
+            self.bottom.pack(fill="both", expand=True, padx=10, pady=(4, 8))
+            self.ticks()
+            self.message("Check the details, then press Fill in.")
+        else:
+            self.top.pack_forget()
+            self.bottom.pack_forget()
+            self.page.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+            self.message("What you set here goes on the forms when you press Fill in. Press Usual values again to go back.")
+        self.values.show(on=bool(self.page.winfo_manager()))
+
+    def keep_usual(self, sets, name, was=None):
+        """Remember the sets, and the one for this junction. was: the name it had before, so that other junctions keep it."""
+        self.set["usual"], self.council = sets, name
+        if was:
+            for d in (*self.set.get("sites", {}).values(), self.set.get("mine", {})):
+                if d.get("council") == was:
+                    d["council"] = name
+        keep(self.set)
 
     # -- the blank forms
     def blank(self):
@@ -584,6 +620,12 @@ class App:
             v.set(old.get(k) or site.get(k) or (self.set.get("mine", {}).get(k) if k in MINE else "") or usual.get(k, ""))
         if old.get("limit") == "":                             # emptied on purpose, to leave Form IX blank
             self.v["limit"].set("")
+        self.council = old["council"] if "council" in old else "" if old else self.set.get("mine", {}).get("council", "")    # a site from before there were any starts with none
+        streams = {}
+        for s in self.sp["stages"]:
+            streams.setdefault(str(s["stream"]), []).append((str(s["no"]), "all red" if s["red"] else ", ".join(s["phases"]) or "no phases"))
+        self.page.use(self.council, old.get("start"), old.get("revert"), streams)
+        self.council = self.council if self.page.name == self.council else ""
         self.shown = self.key()
         self.ticks()
         self.found()
@@ -656,7 +698,7 @@ class App:
         old, have = self.set.get("sites", {}).get(self.key(), {}), set()
         if self.blank():
             try:
-                have = forms.fillable(book.Book(self.blank()), self.sp, {k: v.get().strip() for k, v in self.v.items()})
+                have = forms.fillable(book.Book(self.blank()), self.sp, self.details())
             except Exception:
                 traceback.print_exc()
         mine = self.set.get("mine", {})
@@ -667,6 +709,9 @@ class App:
         if not getattr(self, "shown", None):
             return
         d = {k: v.get().strip() for k, v in self.v.items()}
+        if not (self.page.chosen() and usual.wrong(self.page.typed())):        # what cannot be used is not kept
+            self.page.keep()
+        d.update(council=self.council, start={k: v for k, v in self.page.start.items() if v}, revert={k: v for k, v in self.page.revert.items() if v})
         d.update({k: v for k, v in self.set.get("sites", {}).get(self.shown, {}).items() if k in ("off", "hide", "spare", "book", "area")})
         if self.table.have:                                   # not before the blank forms are found
             d["off"], d["hide"] = sorted(self.table.off & self.table.have), sorted(self.table.hide)
@@ -716,7 +761,7 @@ class App:
         if len(self.table.hide) == len(forms.SECTIONS):
             return self.message("Every section is ticked to be hidden. Leave at least one to show.", True)
         self.keep_details()
-        d = {k: v.get().strip() for k, v in self.v.items()}
+        d = self.details()
         name = re.sub(r'[\\/:*?"<>|]+', "-", " ".join(x for x in (d["site"], d["name"]) if x)).strip(" .-") or "Site"
         path = filebox.save_file(self.root, "Save the filled-in forms", filebox.EXCEL, name + " - Controller Specification", os.path.dirname(self.dr.path))
         if path:
@@ -769,7 +814,9 @@ class App:
         self.write([("Updated " + sec, [forms.SECTIONS[sec]])] + g)
         self.message("Updated %s in %s. The one before is beside it, ending in \"previous\"." % (sec, os.path.basename(path)))
 
-    def details(self): return {k: v.get().strip() for k, v in self.v.items()}
+    def details(self):
+        return {**{k: v.get().strip() for k, v in self.v.items()}, "council": self.council, "usual": self.page.chosen(),
+                "start": dict(self.page.start), "revert": dict(self.page.revert)}
 
     def sensible(self):
         """Whether the details can be used; says so if not."""
@@ -777,6 +824,14 @@ class App:
         if s and not (s.isascii() and s.isdigit() and int(s) <= 99):
             self.message("Type the minimum intergreen as a whole number of seconds, such as 5.", True)
             return False
+        bad = usual.wrong(self.page.typed()) if self.page.chosen() else ""
+        if bad:
+            if not self.page.winfo_manager():
+                self.turn()
+            self.message(bad, True)
+            return False
+        if self.page.winfo_manager():                         # the lists of what was done are on the other page
+            self.turn()
         return True
 
     def same_drawing(self):

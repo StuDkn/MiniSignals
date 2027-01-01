@@ -110,6 +110,18 @@ function light(j, ph, t) {                          // G, A, R, RA, or "" for no
   }
   return out;
 }
+const unpacked = b64 => { const raw = atob(b64), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i); return u8.buffer; };
+function paving([size, colour, b64]) {              // the cells of paving, flat ones joined into oblongs: where, and the heights of their corners in half millimetres
+  const c = new Int16Array(unpacked(b64)), k = hex(colour), v = new Float32Array(c.length / 8 * 60);
+  for (let i = 0, o = 0; i < c.length; i += 8) for (const j of [0, 1, 2, 0, 2, 3]) { v.set([c[i + (j === 1 || j === 2)] * size, c[i + 2 + (j > 1)] * size, c[i + 4 + j] / 2000, 0, 0, 1, ...k], o); o += 10; }
+  return v;
+}
+function rise(p, w) {                              // how high the ground is under someone on or beside crossing w
+  const h = D.steps && D.steps[w]; if (!h) return 0;
+  const [[ax, ay], [bx, by]] = D.walks[w], L = Math.hypot(bx - ax, by - ay), c = (bx - ax) / L, s = (by - ay) / L, [x0, dx, nx, y0, dy, ny, cm] = h;
+  const x = clamp(((p[0] - ax) * c + (p[1] - ay) * s - x0) / dx, 0, nx - 1.001), y = clamp(Math.round(((p[1] - ay) * c - (p[0] - ax) * s - y0) / dy), 0, ny - 1), i = Math.floor(x), k = x - i;
+  return (cm[y * nx + i] * (1 - k) + cm[y * nx + i + 1] * k) / 100;
+}
 const STRIDE = 1.38;                                // metres for two steps, which with the legs below keeps the feet from sliding
 function* walkers(t) {
   for (const [w, n, born, k, spots, far] of D.people) {
@@ -124,7 +136,8 @@ function* walkers(t) {
     }, [x, aside] = at(t);
     if (x > L + D.aside) continue;
     let go = 0; for (let i = -2; i <= 2; i++) go += at(t + i * .1)[2] / 5;
-    yield {p: [a[0] + u[0] * x - u[1] * aside, a[1] + u[1] * x + u[0] * aside], a: Math.atan2(u[1], u[0]), n, go, step: t * D.walk * 2 * Math.PI / STRIDE + n * 2.4};
+    const p = [a[0] + u[0] * x - u[1] * aside, a[1] + u[1] * x + u[0] * aside]; p.push(rise(p, w));
+    yield {p, a: Math.atan2(u[1], u[0]), n, go, step: t * D.walk * 2 * Math.PI / STRIDE + n * 2.4};
   }
 }
 
@@ -292,6 +305,7 @@ class Shape {
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < around; j++) { const e = (j + 1) % around; for (const [a, b] of [[i, j], [i, e], [i + 1, e], [i, j], [i + 1, e], [i + 1, j]]) this.v.push(...P[a][b], ...N[a][b], ...c); }
   }
   ball(x, y, z, a, b, c, col, around = 12) { this.loft(Array.from({length: 9}, (_, i) => { const t = (i / 8 - .5) * Math.PI; return [x, y, z + c * Math.sin(t), a * Math.cos(t), b * Math.cos(t)]; }), col, around, 1); }
+  turned(q, a) { const c = Math.cos(a), s = Math.sin(a), v = q.v; for (let i = 0; i < v.length; i += 10) this.v.push(v[i] * c - v[i + 1] * s, v[i] * s + v[i + 1] * c, v[i + 2], v[i + 3] * c - v[i + 4] * s, v[i + 3] * s + v[i + 4] * c, ...v.slice(i + 5, i + 10)); }
   post(x, y, z0, z1, r, col, n = 10, r1 = r) {
     for (let i = 0; i < n; i++) {
       const a = i * 2 * Math.PI / n, b = (i + 1) * 2 * Math.PI / n, p = (t, z, q) => [x + q * Math.cos(t), y + q * Math.sin(t), z];
@@ -354,7 +368,7 @@ function person(q, put) {                           // put(part, place, turn, ro
   const leg = [1, -1].map(s => { const f = q.step + (s > 0 ? 0 : Math.PI), g = mod(f + HALF, 2 * Math.PI), hip = A * (g < Math.PI ? -Math.cos(g) : 3 - 2 * g / Math.PI) + .05 * w, bend = .03 + w * (.07 + .85 * Math.max(0, Math.cos(f)) ** 1.6); return {s, hip, shin: hip - bend}; });
   // the hips are as high as the foot on the ground lets them be
   const low = ({hip, shin}) => THIGH * Math.cos(hip) + Math.max(...[-.075, .185].map(x => SHIN * Math.cos(shin) - x * Math.sin(shin))), up = Math.max(...leg.map(low));
-  const at = (x, y, z) => [q.p[0] + (x * ca - y * sa) * size, q.p[1] + (x * sa + y * ca) * size, (up + z) * size];
+  const at = (x, y, z) => [q.p[0] + (x * ca - y * sa) * size, q.p[1] + (x * sa + y * ca) * size, (q.p[2] || 0) + (up + z) * size];
   for (const {s, hip, shin} of leg) { put("thigh", at(0, s * .082, 0), q.a, 0, hip, size, legs); put("shin", at(THIGH * Math.sin(hip), s * .082, -THIGH * Math.cos(hip)), q.a, 0, shin, size, legs); }
   const sway = -.09 * w * Math.sin(q.step), o = at(0, 0, 0); put("hips", o, q.a, 0, 0, size, legs); put(long ? "coat" : "jacket", o, q.a + sway, 0, -.03 * w, size, coat);
   put("head", o, q.a, 0, -.02 * w, size, skin); put(head === 1 ? "long hair" : head === 2 ? "hat" : "short hair", o, q.a, 0, -.02 * w, size, head === 2 ? HATS[pick(7, HATS.length)] : hair); if (pick(8, 4) === 0) put("bag", o, q.a + sway, 0, -.03 * w, size, HATS[pick(9, HATS.length)]);
@@ -371,8 +385,13 @@ shape("arrow", s => { const n = [1, 0, 0], q = ps => s.poly(ps.map(([y, z]) => [
 shape("man", s => { const n = [1, 0, 0], q = ps => s.poly(ps.map(([y, z]) => [0, y, z]), [1, 1, 1], n); q(ring(10, a => [.17 * Math.cos(a), .68 + .17 * Math.sin(a)])); q([[-.27, .45], [-.27, -.1], [.27, -.1], [.27, .45]]); q([[-.24, -.1], [-.24, -.9], [-.04, -.9], [-.04, -.1]]); q([[.04, -.1], [.04, -.9], [.24, -.9], [.24, -.1]]); });
 // what does not move
 const S = new Shape();
-function put(p, a, fn) { const t = new Shape(); fn(t); const c = Math.cos(a), s = Math.sin(a), v = t.v; for (let i = 0; i < v.length; i += 10) S.v.push(p[0] + v[i] * c - v[i + 1] * s, p[1] + v[i] * s + v[i + 1] * c, v[i + 2], v[i + 3] * c - v[i + 4] * s, v[i + 3] * s + v[i + 4] * c, v[i + 5], v[i + 6], v[i + 7], v[i + 8], v[i + 9]); }
-for (const k of D.kerbs) for (let i = 1; i < k.length; i++) { const a = k[i - 1], b = k[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .001) put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => s.box(0, L, -.065, .065, 0, .1, "#c9c7c0")); }
+function put(p, a, fn) { const t = new Shape(); fn(t); const c = Math.cos(a), s = Math.sin(a), v = t.v; for (let i = 0; i < v.length; i += 10) S.v.push(p[0] + v[i] * c - v[i + 1] * s, p[1] + v[i] * s + v[i + 1] * c, v[i + 2] + (p[2] || 0), v[i + 3] * c - v[i + 4] * s, v[i + 3] * s + v[i + 4] * c, v[i + 5], v[i + 6], v[i + 7], v[i + 8], v[i + 9]); }
+for (const k of D.kerbs) for (let i = 1; i < k.length; i++) { const a = k[i - 1], b = k[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > .001) put([a[0], a[1]], Math.atan2(b[1] - a[1], b[0] - a[0]), s => { const w = .065, y = a[2], z = b[2], c = "#c9c7c0";      // its top is as high as the paving beside it
+  s.poly([[0, -w, y], [L, -w, z], [L, w, z], [0, w, y]], c); s.poly([[0, -w, 0], [L, -w, 0], [L, -w, z], [0, -w, y]], c); s.poly([[L, w, 0], [0, w, 0], [0, w, y], [L, w, z]], c); if (i === 1) s.poly([[0, w, 0], [0, -w, 0], [0, -w, y], [0, w, y]], c); if (i === k.length - 1) s.poly([[L, -w, 0], [L, w, 0], [L, w, z], [L, -w, z]], c); }); }
+for (const [a, b] of D.rails || []) {                // guard railing: two posts, a rail at the top and bottom, and upright bars between
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), h = D.railing, n = Math.max(2, Math.round(L / .11)), steel = "#a3abb1", z = Math.min(a[2], b[2]);
+  put([a[0], a[1], z], Math.atan2(b[1] - a[1], b[0] - a[0]), s => { for (const x of [0, L]) s.box(x - .025, x + .025, -.025, .025, 0, h, steel); s.box(0, L, -.02, .02, h - .04, h, steel); s.box(0, L, -.015, .015, .1, .13, steel); for (let i = 1; i < n; i++) s.box(L * i / n - .006, L * i / n + .006, -.006, .006, .13, h - .04, steel); });
+}
 const top_ = new Map(D.poles.map(p => [p + "", 0]));
 for (const h of D.heads) if (h.on) top_.set(h.on + "", Math.max(top_.get(h.on + "") || 0, h.k === "std" ? h.z + .75 : h.k === "near" ? 1.7 : h.z + .4));
 for (const [a] of D.arms) for (const p of D.poles) if (Math.hypot(p[0] - a[0], p[1] - a[1]) < 1) top_.set(p + "", 0);
@@ -380,7 +399,7 @@ const cabinet = s => {                              // the Urban 64 controller, 
   s.box(-.4, .4, 0, .45, 0, .08, "#4b5054"); s.box(-.4, .4, 0, .45, .08, 1.35, "#d9dcd8"); s.box(-.43, .43, -.03, .48, 1.35, 1.41, "#b9bdb9");
   s.box(-.37, .37, .45, .455, .12, 1.31, "#4b5054"); s.box(-.36, .36, .455, .475, .13, 1.3, "#e6e8e4"); s.box(.26, .3, .475, .5, .64, .82, "#33373b"); for (const z of [.3, 1.08]) s.box(-.385, -.35, .455, .49, z, z + .1, "#6b7075");
 };
-const urban = new Set((D.urban || []).map(u => u[0] + ""));
+const urban = new Set((D.urban || []).map(u => u[0].slice(0, 2) + ""));
 for (const p of D.poles) if (!urban.has(p + "")) S.post(p[0], p[1], 0, top_.get(p + "") || 3.6, .057, "#8f969d");
 for (const [a, b, z] of D.arms) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); S.post(a[0], a[1], 0, z + .3, .12, "#8f969d", 12, .09); put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => s.box(0, L, -.06, .06, z + .1, z + .24, "#8f969d")); }
 for (const [p, a] of D.cabs) put(p, a, s => { s.box(-.36, .36, -.19, .19, 0, 1.3, "#5d6a5c"); s.box(-.39, .39, -.22, .22, 1.3, 1.36, "#4c584b"); });
@@ -396,8 +415,31 @@ for (const [k, a, b, end] of D.cables || []) {            // its overhead cables
   if (end) { put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => { s.box(-r, r, -r, r, 0, 6.92, col); s.box(0, L, -r, r, 0, 2 * r, col); }); continue; }      // down the pole, and along the ground to the controller
   put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => { const at = i => Array.from({length: 5}, (_, j) => [L * i / n, r * Math.cos(j * Math.PI * .4), 6.92 - sag * 4 * i / n * (1 - i / n) + r * Math.sin(j * Math.PI * .4)]); for (let i = 0; i < n; i++) { const p = at(i), q = at(i + 1); for (let j = 0; j < 5; j++) s.poly([p[j], q[j], q[(j + 1) % 5], p[(j + 1) % 5]], col); } });
 }
+const STEEL = "#8b949c", CASE = "#4a525a", LENS = "#f6f1dc";
+function lamp(s, kind, high, arm) {                  // a lamp column with its arm along x: the base with its door, the shaft, the arm and the lantern
+  const mast = high > 15, old = kind === "heritage", r = mast ? .25 : high > 8 ? .11 : .085, top = mast ? r * .5 : r * .62, steel = old ? "#24292b" : STEEL, base = mast ? 2 : old ? .9 : 1.2;
+  const tube = (ps, w) => { const at = ([x, z], [u, v]) => Array.from({length: 8}, (_, j) => { const c = w * Math.cos(j * Math.PI / 4), d = w * Math.sin(j * Math.PI / 4); return [x - v * d, c, z + u * d]; });
+    const rows = ps.map((p, i) => { const a = ps[Math.max(i - 1, 0)], b = ps[Math.min(i + 1, ps.length - 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return at(p, [(b[0] - a[0]) / L, (b[1] - a[1]) / L]); });
+    for (let i = 1; i < rows.length; i++) for (let j = 0; j < 8; j++) { const k = (j + 1) % 8; s.poly([rows[i - 1][j], rows[i][j], rows[i][k], rows[i - 1][k]], steel); } };
+  const lantern = (x, z, m) => { const [a, b] = m > 0 ? [x - .08, x + .65] : [x - .65, x + .08]; s.box(a, b, -.15, .15, z - .035, z + .045, CASE); s.box(Math.min(x + m * .05, x + m * .4), Math.max(x + m * .05, x + m * .4), -.09, .09, z + .045, z + .085, CASE); s.box(Math.min(x + m * .1, x + m * .6), Math.max(x + m * .1, x + m * .6), -.12, .12, z - .05, z - .035, LENS); };
+  s.post(0, 0, 0, base, r, steel, 14); s.post(0, 0, base, base + .12, r, steel, 14, r * .75); s.box(-r - .006, -r + .03, -r * .5, r * .5, base * .4, base * .85, old ? "#33393c" : "#77818a");
+  const bent = kind === "curved arm", stop = bent ? high - 1 : high - (old ? .75 : arm ? .12 : .1); s.post(0, 0, base + .1, stop, r * .75, steel, 14, top);
+  if (arm) for (const m of kind === "double arm" ? [1, -1] : [1]) {
+    tube(bent ? Array.from({length: 10}, (_, i) => { const t = i * Math.PI / 18; return [m * arm * (1 - Math.cos(t)), stop - .02 + Math.sin(t)]; }) : [[0, stop - .06], [m * arm, high]], .035); lantern(m * arm, high, m);
+  } else if (mast) {
+    s.post(0, 0, high - .15, high + .1, .5, CASE, 16); for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3, q = new Shape(); q.box(.3, 1.1, -.03, .03, high - .06, high, CASE); q.box(1, 1.55, -.2, .2, high - .1, high + .05, CASE); q.box(1.05, 1.5, -.16, .16, high - .115, high - .1, LENS); s.turned(q, t); }
+  } else if (old) {                                 // four panes that widen upwards, and a pointed roof
+    const ring = (h, z) => [[-h, -h, z], [h, -h, z], [h, h, z], [-h, h, z]], rows = [ring(.11, high - .62), ring(.2, high - .18), ring(.25, high - .18), ring(.05, high + .02)];
+    s.box(-.3, .3, -.018, .018, stop - .28, stop - .24, steel); s.post(0, 0, stop - .02, high - .62, .05, steel, 10, .12);
+    for (const [k, c] of [[0, LENS], [1, steel], [2, steel]]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; s.poly([rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]], c); }
+    for (const x of [-1, 1]) for (const y of [-1, 1]) { const a = .118, b = .208, w = .03, lo = high - .62, hi = high - .18;      // the corners between them
+      s.poly([[x * a, y * a, lo], [x * (a - w), y * a, lo], [x * (b - w), y * b, hi], [x * b, y * b, hi]], steel, [0, y, 0]); s.poly([[x * a, y * a, lo], [x * a, y * (a - w), lo], [x * b, y * (b - w), hi], [x * b, y * b, hi]], steel, [x, 0, 0]); }
+    s.post(0, 0, high + .02, high + .12, .03, steel, 8, .008);
+  } else { s.post(0, 0, high - .12, high + .02, .12, LENS, 16, .2); s.post(0, 0, high + .02, high + .06, .27, CASE, 18); s.post(0, 0, high + .06, high + .12, .27, CASE, 18, .1); }
+}
+for (const [p, a, kind, high, arm] of D.lamps || []) put(p, a, s => lamp(s, kind, high, arm));
 for (const [p, a, z, own] of D.pushes || []) {       // push button units, z up to the button: a yellow box with its WAIT lamp over the button
-  if (own) S.post(p[0], p[1], 0, 1.4, .057, "#8f969d");
+  if (own) S.post(p[0], p[1], 0, 1.4 + (p[2] || 0), .057, "#8f969d");
   put(p, a, s => { s.box(.05, .16, -.07, .07, z - .09, z + .19, "#e3c21a"); s.box(.155, .163, -.055, .055, z - .075, z + .175, "#1a1d20"); s.box(.16, .167, -.04, .04, z + .095, z + .15, "#f2f2ee"); s.poly(ring(14, t => [.172, .03 * Math.cos(t), z + .03 * Math.sin(t)]), "#d5d9dc", [1, 0, 0]); });
 }
 for (const s of D.signs || []) {                    // signs: the posts here, their faces below
@@ -460,6 +502,12 @@ for (const [c, b64] of D.ground) {
   for (let i = 0, o = 0; i < xy.length; i += 2, o += 10) { v[o] = xy[i]; v[o + 1] = xy[i + 1]; v[o + 5] = 1; v[o + 6] = k[0]; v[o + 7] = k[1]; v[o + 8] = k[2]; }
   flat.push(load(v));
 }
+const raised = (D.raised || []).map(([c, b64]) => {  // the paving and what is laid on it, as high as the kerbs
+  const p = new Float32Array(unpacked(b64)), k = hex(c), v = new Float32Array(p.length / 3 * 10);
+  for (let i = 0, o = 0; i < p.length; i += 3, o += 10) v.set([p[i], p[i + 1], p[i + 2], 0, 0, 1, ...k], o);
+  return load(v);
+});
+const slopes = D.slopes && D.slopes[2] ? [load(paving(D.slopes))] : [];
 { const g = new Shape(); g.poly(ring(28, a => [Math.cos(a), Math.sin(a), 0]), [0, 0, 0], [0, 0, 1]); mesh.shade = load(g.v); }
 // ---- the faces of signs: each drawn once on a canvas, and shown on both sides of its plate, plain grey behind ----
 function sign(g, f, W, H) {                         // paint a face to fill W by H
@@ -485,7 +533,7 @@ const U2 = {V: gl.getUniformLocation(pr2, "V"), eye: gl.getUniformLocation(pr2, 
   for (const [i, v] of by) {
     const f = D.faces[i], long = v.size > 1.6 ? 1024 : 512, w = f.b[2] - f.b[0], h = f.b[3] - f.b[1], near2 = x => Math.max(64, 2 ** Math.round(Math.log2(x)));
     const c = document.createElement("canvas"); c.width = near2(long * Math.min(1, w / h)); c.height = near2(long * Math.min(1, h / w)); sign(c.getContext("2d"), f, c.width, c.height);
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNEfarBYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); plates.push({t, b, n: v.length / 7});
   }
@@ -597,12 +645,15 @@ function frame() {
   held = null; gl.viewport(0, 0, w, h); gl.clearColor(.78, .85, .91, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const V = camera(eye, yaw, pitch, fov); gl.uniformMatrix4fv(U.V, false, V); gl.uniform3fv(U.eye, eye); gl.uniform1f(U.mode, 0); gl.uniform1f(U.a, 1); gl.uniform3f(U.paint, 1, 1, 1);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-  for (const m of flat) draw(m);
+  for (const m of flat) draw(m); for (const m of slopes) draw(m); for (const m of raised) draw(m);
   const seen = []; for (const c of cars) if (t >= c.born && t <= over(c)) { const v = vehicleAt(c, t); if (v) seen.push([c, v]); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.a, .3);
   const folk = [...walkers(t)];
-  { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], 0, q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
+  { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], q.p[2], q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
   gl.uniform1f(U.a, 1); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+  if (raised.length) {                               // the paving hides what is behind and below it, such as the back of its own kerb
+    gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); for (const m of slopes) draw(m); draw(raised[0]); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
+  }
   draw(mesh.still); draw(fence); showStreet(V, eye, fov);
   const flashes = [];
   for (const [c, v] of seen) {

@@ -15,6 +15,7 @@ import check_filled
 import forms
 import gather
 import update
+import usual as U
 from gather import G, M
 
 
@@ -314,6 +315,70 @@ def one(blank):
         assert all(w.startswith("Stage ") for _, _, w in q.anchors(q.sheets["Form V"])) and len(q.anchors(q.sheets["Form V"])) == 8
 
 
+def council(blank):
+    """What a council asks for goes in the right cells, and only where there is something for it to go with."""
+    s = gather.spec(gather.read(DRAWING), model(), "J1")
+    loops = {"mode": "A", "active": "30", "inactive": "18"}
+    u = U.whole({"veh": "7", "ped": "5", "ped_long": "6", "limit": "5", "det": {**{k: dict(loops) for k in ("loop", "stop", "mova", "speed", "above")}, "push": {"active": "10"}, "kerb": {"active": "60", "inactive": "72"}}})
+    assert not U.wrong(u) and not U.wrong(U.blank()) and U.sets({"X": {"veh": "9", "odd": 1}})["X"]["veh"] == "9" and "odd" not in U.sets({"X": {"odd": 1}})["X"] and not U.sets({})
+    was = U.whole({"times": [["9", "7:30", "AM peak"], ["8", "19:00", "No timing plan"]], "do": ["plan", "max"]})      # as it was first kept
+    assert was["times"] == [["9", "07:30:00", "1", "AM peak", ""], ["9", "07:30:00", "2b", "AM peak", ""], ["8", "19:00:00", "0", "", ""]] and U.whole(was) == was and not U.wrong(was)
+    assert [U.clock(x) for x in ("7:05", "23.59.59", "24:00", "7am", "07:60:00")] == ["07:05:00", "23:59:59", "24:00", "7am", "07:60:00"]
+    assert [x[1] for x in U.in_order([["1", "06:00", "0", "", ""], ["9", "09:00", "0", "", ""], ["9", "7:00", "0", "", ""]])] == ["7:00", "09:00", "06:00"]
+    u["first"], u["arrow"] = U.LONGEST, "5"
+    u["det"]["push"]["mode"] = "Y"
+    u["det"]["loop"].update(make="Make A", ext="1.5", call="0")
+    u["times"] = [["9", "07:00:15", "1", "AM peak", ""], ["9", "07:00:15", "2b", "AM peak", ""], ["9", "9:30", "1", "Off peak", ""], ["8", "19:05:00", "0", "", ""], ["1", "08:00:00", "2c", "On", "School sign"],
+                  ["6", "10:00:00", "2d", "Out", ""], ["7", "00:00:01", "2e", "To", ""], ["5", "12:00:00", "2a", "Inactive", ""], ["5", "12:00:00", "2", "", "Bleepers off"], ["4", "12:00:00", "1", "7", ""], ["4", "12:00:00", "2b", "Standard", ""]]
+    line = lambda *x: {"times": [list(x)]}
+    for change, word in (({"veh": "x"}, "Vehicle"), ({"limit": "-4"}, "intergreen limit"), (line("9", "24:00", "0", "", ""), "07:30:00"), (line("9", "08:00", "1", "", ""), "plan"), (line("9", "08:00", "2b", "J", ""), "A to H"), (line("9", "08:00", "2c", "", ""), "switched"), (line("", "08:00", "0", "", ""), "days"), (line("9", "08:00", "", "", ""), "function"),
+                         ({"times": u["times"] * 24}, "256"), ({"first": "1.5"}, "Starting"), ({"det": {**u["det"], "above": {"ext": "-1"}}}, "Above ground, extension")):
+        assert word in U.wrong({**u, **change}), (change, U.wrong({**u, **change}))
+    d = {"name": "X", "issue": "1", "limit": "5", "council": "Sampleshire", "usual": u, "start": {"1": "1", "2": "7"}, "revert": {"1": "4", "2": "3"}}
+    assert "Form XIV" in forms.fillable(book.Book(blank), s, d) and "Form XIV" not in forms.fillable(book.Book(blank), s, {**d, "usual": None})
+    with tempfile.TemporaryDirectory() as t:
+        f = os.path.join(t, "f.xlsx")
+        b = book.Book(blank)
+        r = forms.fill(b, copy.deepcopy(s), d, source="a")
+        b.keep(update.record(b, "J1"))
+        b.save(f)
+        assert not check_filled.check(blank, f)[1], check_filled.check(blank, f)[1][:5]
+        v = book.Book(f).sheets
+        def row(n, r_, cs): return [v[n].text(c + str(r_)) for c in cs]
+        assert [v["Form V"].text(c) for c in ("R34", "T34", "R35", "T35")] == ["1", "7", "4", ""], "stage 3 is not in stream 2"
+        assert [v["Form VI"].text("Y%d" % n) for n in range(8, 15)] == ["7", "7", "7", "7", "6", "5", ""], "the crossing is 12 m"
+        assert v["Form VIII"].text("AC40") == "5" and v["Form VIII"].text("AC42") == "10" and v["Form XVII"].text("R8") == ""
+        assert [row("Form XVIII", n, ("S", "AA")) for n in (29, 30, 31)] == [["30", "18"], ["10", ""], ["", ""]]
+        x = {v["Form XVIII(a)"].text("D%d" % n): row("Form XVIII(a)", n, ("U", "Y", "AA", "AC")) for n in range(7, 14)}
+        assert x["AX1"] == ["1.5", "0", "", "A1"] and x["ASD2"] == ["", "", "", "A1"] and x["Push buttons, phase E"] == ["", "", "", "Y2"], x
+        makes = {v["Form XVIII"].text("C%d" % n): v["Form XVIII"].text("L%d" % n) for n in range(7, 12)}
+        assert makes["Push button unit"] == "" and [m for k, m in makes.items() if k.startswith("Inductive")][0] == "Make A", makes
+        clock = [row("Form XIV", n, ("B", "D", "H", "J", "L", "V", "X")) for n in range(6, 17)]
+        assert clock == [["1", "9", "7", "0", "15", "1", "1"], ["2", "9", "7", "0", "15", "2b", "A"], ["3", "8", "19", "5", "0", "0", ""], ["4", "1", "8", "0", "0", "2c", "On"], ["5", "6", "10", "0", "0", "2d", "Out"],
+                         ["6", "7", "0", "0", "1", "2e", "To"], ["7", "5", "12", "0", "0", "2a", "Inactive"], ["8", "5", "12", "0", "0", "2", ""], ["9", "4", "12", "0", "0", "1", "7"], ["10", "4", "12", "0", "0", "2b", "Standard"], [""] * 7], clock
+        assert [v["Form XIV"].text("N%d" % n) for n in (6, 7, 8, 9, 10, 13, 14)] == ["Timing plan, AM peak", "Maximum greens, AM peak", "Isolate controller", "School sign", "Switch phase/stage Out", "Bleepers off", "Timing plan 7"]
+        says, left = " ".join(w for _, w in r["check"]), dict.fromkeys(r["left"])
+        assert "Off peak: in the timetable" in says and "Reversion stage 3 of stream 2" in says and "Phase F has a minimum green" in says, says
+        assert ("Form V", "Reversion stage of stream 2") in left and not any(q[0] == "Form VIII" for q in left) and "Sampleshire" in " ".join(r["usual"])
+        # another council, or none: the forms that differ say so, and what the first put in goes
+        for c, want in ((u, set()), (None, {"Form VI", "Form VIII", "Form XIV", "Form XVIII"}), ({**u, "veh": "8"}, {"Form VI"})):
+            got = update.differ(book.Book(f), book.Book(blank), s, {**d, "usual": c})
+            assert {k for k, w in got.items() if w} == want, got
+        b = book.Book(f)
+        update.update(b, book.Book(blank), copy.deepcopy(s), {**d, "usual": None}, "Form XIV", "J1")
+        b.save(f)
+        assert book.Book(f).sheets["Form XIV"].text("V6") == ""
+    long = {**u, "times": [["8", "%02d:00:00" % (i % 24), "0", "", ""] for i in range(40)]}      # more than one sheet holds
+    b = book.Book(blank)
+    forms.fill(b, copy.deepcopy(s), {**d, "usual": long}, spare={"Form XIV"})
+    assert b.sheets["Form XIV"].put["B37"] == 32 and b.sheets["Form XIV(a)"].put["B13"] == 40 and not b.sheets["Form XIV(a)"].hide and b.sheets["Form XIV(b)"].hide
+    many = copy.deepcopy(u)                                    # each kind with fault times of its own, and a whole-phase extension
+    many["extend"] = "2"
+    b = book.Book(blank)
+    r = forms.fill(b, copy.deepcopy(s), {**d, "usual": many})
+    assert b.sheets["Form XVII"].put["R8"] == 2 and "R12" not in b.sheets["Form XVII"].put and "overrides" in " ".join(r["usual"])
+
+
 def shut(b):
     return {m.split('name="')[1].split('"')[0] for m in b.read("xl/workbook.xml").split("<sheet ")[1:] if 'state="hidden"' in m.split(">")[0]}
 
@@ -326,5 +391,6 @@ if __name__ == "__main__":
         fill_in(sys.argv[1], specs, sys.argv[2] if len(sys.argv) > 2 else None)
         choose(sys.argv[1], specs[0])
         one(sys.argv[1])
+        council(sys.argv[1])
         assert {forms.section(n) for n in book.Book(sys.argv[1]).sheets} == set(forms.SECTIONS)
         print("filling in: right")
