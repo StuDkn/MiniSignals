@@ -470,9 +470,9 @@ for (const [p, a, long, high] of D.ramps || []) put([p[0], p[1], 0], a, s => {  
 shape("beacon", s => { s.box(-2.72, -2.52, -.62, .62, 0, .05, "#2a2d30"); for (const y of [-.5, .5]) s.box(-2.66, -2.58, y - .04, y + .04, -.16, 0, "#2a2d30"); });
 shape("bulb", s => s.ball(0, 0, 0, 1, 1, 1, "paint", 12));
 for (const s of D.signs || []) {                    // signs: the posts here, their faces below
-  if (s.frame) { const [i, z, k] = s.f[0], b = s.f[s.f.length - 1], up = b[1] + D.faces[b[0]].b[3] * b[2], low = z + D.faces[i].b[1] * k, w = s.frame, g = Math.max(0, low - .3), C = "#6f777e";      // a folding frame: two legs up behind the sign, two that lean back, and a sandbag
+  if (s.frame) { const [i, z, k] = s.f[0], b = s.f[s.f.length - 1], up = b[1] + D.faces[b[0]].b[3] * b[2], low = z + D.faces[i].b[1] * k, w = s.frame, g = Math.max(0, low - .3), C = "#6f777e";      // a folding frame: two legs up behind the sign, clear of its face at .06, two that lean back, and a sandbag
     const leg = (q, y, a, b) => { const r = .014; for (const o of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) q.poly([[a[0] + o[0], y + o[1], a[1]], [a[0] + o[2], y + o[3], a[1]], [b[0] + o[2], y + o[3], b[1]], [b[0] + o[0], y + o[1], b[1]]], C); };
-    put(s.p, s.a, q => { const t = low + (up - low) * .6, x = .25 + .25 * t; for (const y of [-w, w]) { leg(q, y, [.08, g], [.02, t]); leg(q, y, [-x, g], [.02, t]); } q.box(.02, .05, -w, w, low + .02, low + .06, C); q.box(-x * .7, -x * .7 + .03, -w, w, g + .1, g + .13, C); q.ball(-x * .7, 0, g + .13, .16, w * .8, .07, "#8f7a4e"); }); }
+    put(s.p, s.a, q => { const t = low + (up - low) * .6, x = .25 + .25 * t; for (const y of [-w, w]) { leg(q, y, [.012, g], [.012, t]); leg(q, y, [-x, g], [.005, t]); } q.box(0, .028, -w, w, low + .02, low + .06, C); q.box(-x * .7, -x * .7 + .03, -w, w, g + .1, g + .13, C); q.ball(-x * .7, 0, g + .13, .16, w * .8, .07, "#8f7a4e"); }); }
   const [j, y, m] = s.f[s.f.length - 1], top = y + D.faces[j].b[3] * m;
   if (s.kind === "bollard") { const [i, z, k] = s.f[0], w = D.faces[i].b[2] * k + .02; put(s.p, s.a, q => { q.box(-.16, .03, -w, w, 0, .12, "#2a2d30"); q.box(-.14, .02, -w, w, .12, top + .06, "#e9e6da"); }); }
   for (const o of s.post) S.post(s.p[0] - Math.sin(s.a) * o, s.p[1] + Math.cos(s.a) * o, 0, top - .05, .038, "#8f969d");
