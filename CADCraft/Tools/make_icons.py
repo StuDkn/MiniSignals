@@ -370,6 +370,21 @@ def pic_rotate_block(p):
     p.fill([(-0.85, 0.30), (-0.40, 0.80), (-0.82, 0.88)])
 
 
+def repeat_icon(cmd):
+    """The last command again: an arrow all the way round and a play mark, white on the road square."""
+    from PIL import Image, ImageDraw
+    k = 8                                               # drawn 8 times over, then shrunk
+    im = Image.new("RGB", (SIZE * k, SIZE * k), "white")
+    d = ImageDraw.Draw(im)
+    d.rectangle([k, k, 47 * k - 1, 47 * k - 1], fill=(107, 112, 117))
+    at = lambda *ps: [(x * k, y * k) for x, y in ps]
+    d.arc(at((8, 8), (40, 40)), -35, 250, fill="white", width=4 * k)
+    d.polygon(at((17, 3.5), (28.5, 9.5), (18, 17)), fill="white")
+    d.polygon(at((20, 17), (32, 24), (20, 31)), fill="white")
+    im.resize((SIZE, SIZE), Image.LANCZOS).save(os.path.join(ICONS, cmd + ".png"))
+    return cmd + ".png"
+
+
 def pic_high_level(p):
     """A high level signal: two blue heads one beyond the other on the arm."""
     blue = "0,0,255"
@@ -501,7 +516,7 @@ class Maker:
         return self.render(cmd), None
 
 
-GENERAL = ["MROTBLK"]
+GENERAL = ["MROTBLK", "MSREPEAT"]
 
 
 # the Signals tab icons are drawn by make_signal_icons.py, not here
@@ -536,7 +551,7 @@ def main(only=None):
     # buttons kept outside ribbon.json, under the menu (GENERAL_BUTTONS in the ribbon)
     for cmd in GENERAL:
         if not only or cmd in only:
-            icon, err = m.make(cmd)
+            icon, err = (repeat_icon(cmd), None) if cmd == "MSREPEAT" else m.make(cmd)
             print(cmd, icon or "KEPT OLD ICON: %s" % err)
             if not icon:
                 problems.append((cmd, err))

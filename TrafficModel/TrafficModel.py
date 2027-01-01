@@ -883,7 +883,7 @@ class App:
             Tile(box, None, "", v.label(o), drop, lambda k, w, h, o=o: (k.create_image(18, h / 2, image=self.small("giveway")),
                  k.create_text(34, h / 2, text=v.label(o), fill=FG, font=(FONT, 9), anchor="w")), 120, 30).grid(row=n // 3, column=n % 3, padx=1, pady=1)
         Tile(g, "giveway", "Add", "Go through the movements that meet this one, or click one on the drawing", lambda: self.giveway_from(c["id"]), w=56).pack(side="left", padx=1)
-        ops = [o for o in v.opposers(c) if o["id"] not in c["gw"]]
+        ops = [o for o in v.opposers(c) if o["id"] not in c["gw"] and not v.waited_for(c, o)]
         if ops:
             def all_(m):
                 m.get(c["id"])["gw"] += [o["id"] for o in ops]
@@ -894,8 +894,8 @@ class App:
             Tile(g, "roundabout", "Roundabout", "Every entry to this roundabout gives way to what goes round in front of it. Entries with no phase letter lose their signals.",
                  lambda: self.whole_ring(v.lane(c["a"])[0]["j"]), w=68).pack(side="left", padx=1)
         aid = c["a"].split(".")[0]
-        if v.priority(aid) and v.side_roads(aid) and (any(v.owing(o) for o in v.kind("conn") if o["a"].split(".")[0] in v.crossroads(aid)) or v.lane(c["a"])[1]["sig"]):
-            Tile(g, "priority", "Junction", "For a junction without signals: the side road gives way to the main road, and right turns to what they cross. Lanes here with no phase letter lose their signals.",
+        if v.priority(aid) and (v.side_roads(aid) or any(v.head_on(c, o) for o in v.owing(c))) and (any(v.owing(o) for o in v.kind("conn") if o["a"].split(".")[0] in v.crossroads(aid)) or v.lane(c["a"])[1]["sig"]):
+            Tile(g, "priority", "Junction", "For a junction without signals: the side road gives way to the main road, and right turns to what they cross. Past street works, the way that swings out gives way. Lanes here with no phase letter lose their signals.",
                  lambda: self.priority(aid), w=62).pack(side="left", padx=1)
         if self.giving:
             self.give_row(c)

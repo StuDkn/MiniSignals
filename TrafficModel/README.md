@@ -55,6 +55,8 @@ which gets shorter as you put things right. Press **Check** again for the checkl
    is the side road. It gives way to the main road, and right turns give way to what they cross. If that is not the side road, as at a
    crossroads or where the main road bends, set the lane's **Control** to None and press **Main road** or **Side road**. The road
    opposite follows. **Suggested** does the same for one movement.
+   Where two opposite ways cross each other, as in one lane past street works, only one gives way. **Junction** picks the one that swings
+   out further, or keeps the one you have chosen with **Give Way**.
 5. **Zone** and **Crossing** finish the layout. **Check** lists what is missing.
 6. **Flows** takes a table of the traffic from each zone to each other one. Or type the flow of each turn on its connector.
 
@@ -234,6 +236,12 @@ Some browsers ask where to save. The others put the file in your downloads.
   6.1 m on a mast arm, and a car driver's eye at 1.05 m. A far side pedestrian signal's green is level with a vehicle's. To change them, edit `HIGH` in `drive.py` and `RISE` in `drive.html`.
 
 - **Push button units** stand where they are drawn, with the button 1.1 m above the ground. A pole with a pedestrian signal and none drawn gets one too, facing whoever waits there.
+- **Street works** from the Traffic Management and Street Works tabs: cones (flashing, where the layout gives them a lamp), barriers 1 m high, the dug
+  area, the works vehicle with its beacons, the ramps to a walkway, and portable signals. The ones placed from a button and the ones in a layout look
+  the same. Dimensions and notes are left out. Traffic keeps to the model's lanes, so it drives through works drawn across them, and the page says so: move the
+  lanes to take it round.
+- **Portable signals** are the ones a Street Works layout draws, and any signal placed on a Temporary Base. They have a yellow battery box on wheels with a solar panel set into its flat lid, a
+  thin pole with the amber 2.2 m up, and a plain head with no backing board. They stay dark unless the model has phases for them.
 - **Lamp columns** placed from the Signals tab stand where they are drawn, at their own height, with their arms the way they are drawn. A signal head, sign or
   push button drawn at one is fixed to it, with no pole of its own.
 - **Urban 64** blocks, 7 m poles, controller and overhead cables are shown as drawn with the Urban 64 tab: power orange, data blue. The cables hang
@@ -247,7 +255,7 @@ Some browsers ask where to save. The others put the file in your downloads.
 ![A traffic signals ahead sign with a distance plate](docs/drive_signs.png)
 
 - These are the signs from the Signs General, Temporary, Advisory and Traffic Management tabs, those made in the Sign Builder, and other blocks on a
-  layer with "sign" in its name. Cones and barriers are left out. Railings and lamp columns are shown as themselves.
+  layer with "sign" in its name. Cones, barriers, railings and lamp columns are shown as themselves.
 - Each faces the traffic in the lane nearest to it. If two directions are about as near, it goes by which way the sign is turned on the drawing. No
   entry signs face the drivers who may not enter.
 - A plate drawn just under a sign shares its post. A sign drawn at a signal pole goes on the pole.
@@ -255,6 +263,7 @@ Some browsers ask where to save. The others put the file in your downloads.
   from the Sign Builder are the size they were made. They are 2.1 m above the ground, or lower for temporary signs and big ones on two posts.
 - A survey's sign symbol only says where a sign is, so it is shown as a plain grey plate.
 - Signs drawn on the edge of a lane are moved just off it, and those more than 30 m from any lane are left out, as they may be in a key.
+- Temporary signs stand on a folding frame. Where the Road Sign Symbol is drawn beside one, as the Street Works layouts do, the sign stands at the symbol.
 - Box signs are part of their signal head, inside its white border, lit, as 300 mm squares: the top ones level with the amber and the bottom ones with the green. Left and right
   are as the driver sees them. Your own words appear in black on white.
 
@@ -461,6 +470,7 @@ Staggered crossings with their halves linked, growth that differs from zone to z
 | `control.py`, `trials.py`, `control_window.py` | Detectors and signals that respond to them; comparing them with fixed times; the Signal Control window |
 | `backdrop.py` | Reads layers of the drawing to show with the animation |
 | `signs.py` | Reads the signs in the drawing and their faces, and stands them up in the 3D drive |
+| `works.py` | Finds the street works in the drawing for the 3D drive: cones, barriers, the dug area, the works vehicle |
 | `drive.py`, `drive.html` | The 3D drive: gathers the road, lining, signals and traffic; the web page that shows them, and checks what drivers can see |
 | `vehicles.json`, `Tools/make_vehicles.py` | The 3D vehicles, and what made them from the models credited above |
 | `scene.py`, `video.py`, `letters.dat` | What the animation looks like; writing it as an MP4; the letters used in it (from DejaVu Sans) |

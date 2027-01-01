@@ -159,6 +159,7 @@ function raise() { segs = []; for (const w of walls) if (w.high > 0) w.lines.for
     return; }
   for (let i = 1; i < l.length; i++) segs.push([l[i - 1], l[i], w.own ? w.own[n] : w]); }); segs.push(...boards); }
 const boards = [];                                  // the signs, which hide what is behind them but not under them
+for (const [p, a] of D.vans || []) { const c = Math.cos(a), s = Math.sin(a), q = [[0, 1], [0, -1], [-5.6, -1], [-5.6, 1], [0, 1]].map(([x, y]) => [p[0] + x * c - y * s, p[1] + x * s + y * c]); for (let i = 1; i < 5; i++) boards.push([q[i - 1], q[i], {name: "the works vehicle", high: 2.3, col: ""}]); }
 for (const s of D.signs || []) if (!s.shared) { const [i, z, k] = s.f[0], [j, y, m] = s.f[s.f.length - 1], w = D.faces[i].b[2] * k * .8; boards.push([[s.p[0] - Math.sin(s.a) * w, s.p[1] + Math.cos(s.a) * w], [s.p[0] + Math.sin(s.a) * w, s.p[1] - Math.cos(s.a) * w], {name: "a sign", low: z + D.faces[i].b[1] * k, high: y + D.faces[j].b[3] * m, col: ""}]); }
 raise();
 function crossing(e, t, a, b) {                     // how much of the way from e to t the line a-b is met, or -1
@@ -399,7 +400,7 @@ const cabinet = s => {                              // the Urban 64 controller, 
   s.box(-.4, .4, 0, .45, 0, .08, "#4b5054"); s.box(-.4, .4, 0, .45, .08, 1.35, "#d9dcd8"); s.box(-.43, .43, -.03, .48, 1.35, 1.41, "#b9bdb9");
   s.box(-.37, .37, .45, .455, .12, 1.31, "#4b5054"); s.box(-.36, .36, .455, .475, .13, 1.3, "#e6e8e4"); s.box(.26, .3, .475, .5, .64, .82, "#33373b"); for (const z of [.3, 1.08]) s.box(-.385, -.35, .455, .49, z, z + .1, "#6b7075");
 };
-const urban = new Set((D.urban || []).map(u => u[0].slice(0, 2) + ""));
+const TALL = D.tall, urban = new Set([...(D.urban || []), ...(D.portables || [])].map(u => u[0].slice(0, 2) + ""));     // these have poles of their own
 for (const p of D.poles) if (!urban.has(p + "")) S.post(p[0], p[1], 0, top_.get(p + "") || 3.6, .057, "#8f969d");
 for (const [a, b, z] of D.arms) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); S.post(a[0], a[1], 0, z + .3, .12, "#8f969d", 12, .09); put(a, Math.atan2(b[1] - a[1], b[0] - a[0]), s => s.box(0, L, -.06, .06, z + .1, z + .24, "#8f969d")); }
 for (const [p, a] of D.cabs) put(p, a, s => { s.box(-.36, .36, -.19, .19, 0, 1.3, "#5d6a5c"); s.box(-.39, .39, -.22, .22, 1.3, 1.36, "#4c584b"); });
@@ -442,33 +443,67 @@ for (const [p, a, z, own] of D.pushes || []) {       // push button units, z up 
   if (own) S.post(p[0], p[1], 0, 1.4 + (p[2] || 0), .057, "#8f969d");
   put(p, a, s => { s.box(.05, .16, -.07, .07, z - .09, z + .19, "#e3c21a"); s.box(.155, .163, -.055, .055, z - .075, z + .175, "#1a1d20"); s.box(.16, .167, -.04, .04, z + .095, z + .15, "#f2f2ee"); s.poly(ring(14, t => [.172, .03 * Math.cos(t), z + .03 * Math.sin(t)]), "#d5d9dc", [1, 0, 0]); });
 }
+for (const [p, lamp] of D.cones || []) put(p, 0, s => {       // traffic cones, 750 mm high, and the case of a lamp that stands on one
+  const R = "#e8401c", W = "#f4f4f0"; s.box(-.2, .2, -.2, .2, 0, .045, "#26282a"); let z = .045; for (const [h, c] of [[.27, R], [.5, W], [.75, R]]) { const r = z => .145 - .12 * (z - .045) / .705; s.post(0, 0, z, h, r(z), c, 16, r(h)); z = h; }
+  if (lamp) { s.post(0, 0, .74, .8, .03, "#2a2d30", 8); s.box(-.075, .075, -.045, .045, .78, .84, "#e9b713"); }
+});
+for (const [p, a, long] of D.barriers || []) put(p, a, s => {  // pedestrian barriers: a striped board along the top, one near the ground to be found with a stick, and feet
+  const R = "#dc2a1c", W = "#f4f4f0", h = long / 2, n = Math.max(1, Math.round(long / .28)), e = h - Math.min(.12, h / 3);
+  for (let i = 0; i < n; i++) { const x = -h + long * i / n; s.box(x, x + long / n, -.02, .02, .8, 1, i % 2 ? W : R); }
+  s.box(-h, h, -.02, .02, .12, .3, R); s.box(-h, h, -.015, .015, .53, .59, R);
+  for (const x of [-e, 0, e]) s.box(x - .022, x + .022, -.016, .016, .05, .98, R); for (const x of [-e, e]) s.box(x - .06, x + .06, -.27, .27, 0, .05, "#26282a");
+});
+for (const [p, a, head] of D.portables || []) put(p, a, s => {   // a portable signal's base: a yellow battery box on two wheels behind the pole, with a solar panel set into its lid and a foot in front
+  const Y = "#f2b011", K = "#1d2023", G = "#a9b0b6", turned = (y, r, w, c) => { const at = (x, e) => Array.from({length: 18}, (_, i) => [x[0] + r * Math.cos(i * Math.PI / 9), e, x[1] + r * Math.sin(i * Math.PI / 9)]), l = at([-.36, .17], y - w), m = at([-.36, .17], y + w); s.poly(m.slice().reverse(), c); s.poly(l, c); for (let i = 0; i < 18; i++) { const k = (i + 1) % 18; s.poly([l[i], m[i], m[k], l[k]], c); } };
+  s.box(-.56, -.06, -.29, .29, .11, .5, Y); s.box(-.5, .1, -.13, .13, .03, .11, Y); s.box(.02, .12, -.16, .16, 0, .04, Y); s.box(-.06, -.045, -.25, -.03, .17, .42, "#dd9f0c"); s.box(-.06, -.045, .05, .25, .17, .42, "#dd9f0c");
+  // the lid: one solid flat piece, with the solar panel set into its top
+  const top = (d = 0) => .56 + d, quad = (x0, x1, y0, y1, d, c) => s.poly([[x0, y0, top(d)], [x1, y0, top(d)], [x1, y1, top(d)], [x0, y1, top(d)]], c);
+  const foot = [[-.59, -.315], [-.03, -.315], [-.03, .315], [-.59, .315]]; for (let i = 0; i < 4; i++) { const [a, b] = [foot[i], foot[(i + 1) % 4]]; s.poly([[...a, .48], [...b, .48], [...b, top()], [...a, top()]], Y); } s.poly(foot.map(p => [...p, .48]).reverse(), Y);
+  quad(-.59, -.03, -.315, .315, 0, Y); quad(-.565, -.055, -.29, .29, .002, K); for (let i = 0; i < 2; i++) for (let k = 0; k < 4; k++) quad(-.555 + i * .248, -.555 + i * .248 + .242, -.28 + k * .1415, -.28 + k * .1415 + .1355, .004, "#2c3f66");
+  for (const y of [-.36, .36]) { turned(y, .17, .05, K); turned(y + Math.sign(y) * .003, .08, .05, G); }
+  s.box(-.05, .035, -.05, .05, .2, .3, "#7f868d"); s.box(-.05, .035, -.05, .05, .4, .48, "#7f868d"); s.box(-.028, .028, -.028, .028, .05, (head ? TALL - (head === 2 ? .29 : .44) : 1.7) - (p[2] || 0), G);
+});
+for (const [p, a, long, high] of D.ramps || []) put([p[0], p[1], 0], a, s => {      // a yellow ramp from the kerb down to the road
+  const Y = "#f0c81c", h = long / 2, k = .05, e = .45, t = high + .02, lip = .015; s.poly([[-e, -h, t], [k, -h, t], [k, h, t], [-e, h, t]], Y); s.poly([[k, -h, t], [e, -h, lip], [e, h, lip], [k, h, t]], Y); s.poly([[e, -h, 0], [e, h, 0], [e, h, lip], [e, -h, lip]], Y);
+  s.poly([[k, -h, 0], [e, -h, 0], [e, -h, lip], [k, -h, t]], Y); s.poly([[e, h, 0], [k, h, 0], [k, h, t], [e, h, lip]], Y); for (const y of [-h, h]) s.box(-e, k, Math.min(y, y * .96), Math.max(y, y * .96), t, t + .04, "#26282a");
+});
+shape("beacon", s => { s.box(-2.72, -2.52, -.62, .62, 0, .05, "#2a2d30"); for (const y of [-.5, .5]) s.box(-2.66, -2.58, y - .04, y + .04, -.16, 0, "#2a2d30"); });
+shape("bulb", s => s.ball(0, 0, 0, 1, 1, 1, "paint", 12));
 for (const s of D.signs || []) {                    // signs: the posts here, their faces below
+  if (s.frame) { const [i, z, k] = s.f[0], b = s.f[s.f.length - 1], up = b[1] + D.faces[b[0]].b[3] * b[2], low = z + D.faces[i].b[1] * k, w = s.frame, g = Math.max(0, low - .3), C = "#6f777e";      // a folding frame: two legs up behind the sign, two that lean back, and a sandbag
+    const leg = (q, y, a, b) => { const r = .014; for (const o of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) q.poly([[a[0] + o[0], y + o[1], a[1]], [a[0] + o[2], y + o[3], a[1]], [b[0] + o[2], y + o[3], b[1]], [b[0] + o[0], y + o[1], b[1]]], C); };
+    put(s.p, s.a, q => { const t = low + (up - low) * .6, x = .25 + .25 * t; for (const y of [-w, w]) { leg(q, y, [.08, g], [.02, t]); leg(q, y, [-x, g], [.02, t]); } q.box(.02, .05, -w, w, low + .02, low + .06, C); q.box(-x * .7, -x * .7 + .03, -w, w, g + .1, g + .13, C); q.ball(-x * .7, 0, g + .13, .16, w * .8, .07, "#8f7a4e"); }); }
   const [j, y, m] = s.f[s.f.length - 1], top = y + D.faces[j].b[3] * m;
   if (s.kind === "bollard") { const [i, z, k] = s.f[0], w = D.faces[i].b[2] * k + .02; put(s.p, s.a, q => { q.box(-.16, .03, -w, w, 0, .12, "#2a2d30"); q.box(-.14, .02, -w, w, .12, top + .06, "#e9e6da"); }); }
   for (const o of s.post) S.post(s.p[0] - Math.sin(s.a) * o, s.p[1] + Math.cos(s.a) * o, 0, top - .05, .038, "#8f969d");
 }
+function portable(s, z, lamps, half) {               // the head of a portable signal: a square case for each lamp, with no board round them, and a detector and aerial on top
+  for (const d of lamps) { s.box(-.02, .125, -.165, .165, z + d - .145, z + d + .145, "#26292c"); s.box(-.03, .1, -.15, .15, z + d - .15, z + d + .15, "#15171a"); }
+  s.box(.06, .1, -.02, .02, z + half, z + half + .08, "#7f868d"); s.box(0, .16, -.085, .085, z + half + .08, z + half + .17, "#2e6b4f"); s.box(.16, .165, -.06, .06, z + half + .095, z + half + .155, "#14261d"); s.post(.05, .12, z + half, z + half + .1, .012, "#15171a", 6);
+}
 const lit = [];                                     // every lamp: where, which way, how big, what shape, and when it is on
 const GREEN = [.16, 1, .5], AMBER = [1, .68, .08], RED = [1, .16, .1];
 for (const h of D.heads) {
-  const out = h.on ? .2 : .1, at = [h.p[0] + Math.cos(h.a) * out, h.p[1] + Math.sin(h.a) * out], z = h.z;
+  const out = h.t ? -.08 : h.on ? .2 : .1, at = [h.p[0] + Math.cos(h.a) * out, h.p[1] + Math.sin(h.a) * out], z = h.z;
   const lamp = (y, z, r, shape, col, when, turn) => lit.push({p: [at[0] - Math.sin(h.a) * y + Math.cos(h.a) * .135, at[1] + Math.cos(h.a) * y + Math.sin(h.a) * .135, z], a: h.a, r, shape, col, when, turn: turn || 0, h});
   // y plus is to the right of someone looking at it
   put(at, h.a, s => {
     const hood = (y, z, r) => { for (let i = 0; i < 8; i++) { const p = j => [Math.cos(j * Math.PI / 8 - .0) * r * 1.12, Math.sin(j * Math.PI / 8) * r * 1.12], [a, b] = [p(i), p(i + 1)], q = [[.12, y + a[0], z + a[1]], [.12, y + b[0], z + b[1]], [.32, y + b[0], z + b[1]], [.32, y + a[0], z + a[1]]]; s.poly(q, "#15171a"); s.poly(q.slice().reverse(), "#15171a"); } };
-    for (const [y, up] of h.plates || []) {         // the board and its white border go round the box signs too
+    if (!h.t) for (const [y, up] of h.plates || []) {         // the board and its white border go round the box signs too
       const [a, b] = y > 0 ? [y - .2, y + .17] : [y - .17, y + .2], [c, d] = up < 0 ? [-.58, up + .17] : [up - .2, up + .17];
       s.box(-.03, 0, a - .05, b + .05, z + c - .05, z + d + .05, "#f2f2ee"); s.box(-.035, .01, a, b, z + c, z + d, "#121416");
     }
     if (h.k === "std") {
       const side = h.x === "right" ? 1 : h.x === "left" ? -1 : 0;
-      s.box(-.03, 0, -.25, .25, z - .63, z + .63, "#f2f2ee"); s.box(-.035, .01, -.2, .2, z - .58, z + .58, "#121416"); s.box(0, .12, -.15, .15, z - .46, z + .46, "#1a1d20");
-      if (side) { s.box(-.03, 0, side > 0 ? .2 : -.56, side > 0 ? .56 : -.2, z - .63, z - .1, "#f2f2ee"); s.box(-.035, .01, side > 0 ? .15 : -.51, side > 0 ? .51 : -.15, z - .58, z - .15, "#121416"); s.box(0, .12, side * .31 - .15, side * .31 + .15, z - .46, z - .16, "#1a1d20"); hood(side * .31, z - .3, .1); }
+      if (h.t) portable(s, z, [.3, 0, -.3], .46); else { s.box(-.03, 0, -.25, .25, z - .63, z + .63, "#f2f2ee"); s.box(-.035, .01, -.2, .2, z - .58, z + .58, "#121416"); } s.box(0, .12, -.15, .15, z - .46, z + .46, "#1a1d20");
+      if (side && h.t) { s.box(0, .12, side * .31 - .16, side * .31 + .16, z - .46, z - .14, "#1a1d20"); hood(side * .31, z - .3, .1); }
+      else if (side) { s.box(-.03, 0, side > 0 ? .2 : -.56, side > 0 ? .56 : -.2, z - .63, z - .1, "#f2f2ee"); s.box(-.035, .01, side > 0 ? .15 : -.51, side > 0 ? .51 : -.15, z - .58, z - .15, "#121416"); s.box(0, .12, side * .31 - .15, side * .31 + .15, z - .46, z - .16, "#1a1d20"); hood(side * .31, z - .3, .1); }
       for (const d of [.3, 0, -.3]) hood(0, z + d, .1);
       lamp(0, z + .3, .1, "disc", RED, l => l === "R" || l === "RA"); lamp(0, z, .1, "disc", AMBER, l => l === "A" || l === "RA");
       lamp(0, z - .3, .1, h.g === "full" ? "disc" : "arrow", GREEN, l => l === "G", {left: Math.PI, right: 0, ahead: HALF}[h.g]);
       if (side) { lamp(side * .31, z - .3, .1, "arrow", GREEN, 0, side > 0 ? 0 : Math.PI); lit[lit.length - 1].arrow = true; }
     } else if (h.k === "cycle") { s.box(0, .12, -.08, .08, z - .22, z + .22, "#1a1d20"); lamp(0, z + .14, .05, "disc", RED, l => l === "R" || l === "RA"); lamp(0, z, .05, "disc", AMBER, l => l === "A" || l === "RA"); lamp(0, z - .14, .05, "disc", GREEN, l => l === "G"); }
-    else { const n = h.k === "near", r = n ? .045 : .11, g = n ? .06 : .15; s.box(0, .12, n ? -.09 : -.16, n ? .09 : .16, z - g * 2.1, z + g * 2.1, n ? "#e3c21a" : "#1a1d20"); if (n) s.box(.11, .125, -.07, .07, z - .12, z + .12, "#121416"); lamp(0, z + g, r, "man", RED, l => l && l !== "G"); lamp(0, z - g, r, "man", GREEN, l => l === "G"); }
+    else { const n = h.k === "near", r = n ? .045 : .11, g = n ? .06 : .15; if (h.t) portable(s, z, [g, -g], .315); s.box(0, .12, n ? -.09 : -.16, n ? .09 : .16, z - g * 2.1, z + g * 2.1, n ? "#e3c21a" : "#1a1d20"); if (n) s.box(.11, .125, -.07, .07, z - .12, z + .12, "#121416"); lamp(0, z + g, r, "man", RED, l => l && l !== "G"); lamp(0, z - g, r, "man", GREEN, l => l === "G"); }
   });
 }
 shapes.still = S;
@@ -649,13 +684,19 @@ function frame() {
   const seen = []; for (const c of cars) if (t >= c.born && t <= over(c)) { const v = vehicleAt(c, t); if (v) seen.push([c, v]); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.a, .3);
   const folk = [...walkers(t)];
-  { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], q.p[2], q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); }
+  { const s = shadeBox || (shadeBox = boxShade()); for (const q of folk) draw(s.man, q.p[0], q.p[1], q.p[2], q.a); for (const [c, v] of seen) for (const [k, [x, y, a]] of v.b) draw(s[k], x, y, 0, a); for (const [p, a] of D.vans || []) draw(s.van, p[0], p[1], 0, a); }
   gl.uniform1f(U.a, 1); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   if (raised.length) {                               // the paving hides what is behind and below it, such as the back of its own kerb
     gl.colorMask(false, false, false, false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 2); for (const m of slopes) draw(m); draw(raised[0]); gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
   }
   draw(mesh.still); draw(fence); showStreet(V, eye, fov);
-  const flashes = [];
+  const flashes = [], amber = (x, y, z, r, on) => { gl.uniform1f(U.mode, 1); draw(mesh.bulb, x, y, z, 0, 0, r, on ? [1, .72, .12] : [.62, .36, .03], 1); gl.uniform1f(U.mode, 0); if (on) flashes.push([x, y, z, Math.atan2(eye[1] - y, eye[0] - x)]); };
+  for (const [p, a] of D.vans || []) {               // the works vehicle, with its beacons
+    const V = VEH.van, cs = Math.cos(a), sn = Math.sin(a); draw(mesh.van, p[0], p[1], 0, a, 0, 1, [.96, .76, .05]); draw(mesh.beacon, p[0], p[1], V.high - .07, a);
+    for (const [f, l, out] of V.wheels) draw(mesh["van wheel"], p[0] + cs * f - sn * l, p[1] + sn * f + cs * l, V.r, out > 0 ? a : a + Math.PI);
+    if (mesh["van tail"]) draw(mesh["van tail"], p[0], p[1], 0, a, 0, 1, [.5, .04, .04], 1); for (const y of [-.5, .5]) amber(p[0] - cs * 2.62 - sn * y, p[1] - sn * 2.62 + cs * y, V.high + .03, .07, mod(t * 1.6 + (y > 0 ? .5 : 0), 1) < .5);
+  }
+  (D.cones || []).forEach(([p, lamp], i) => { if (lamp) amber(p[0], p[1], p[2] + .91, .075, mod(t + i * .37, 1) < .5); });
   for (const [c, v] of seen) {
     const mine = c === st.me && st.view === "driver";
     if (mine) { if (c.kind === "car") { const [x, y, a] = v.b[0][1]; draw(mesh.bonnet, x, y, 0, a, 0, 1, c.paint); } continue; }
@@ -966,7 +1007,7 @@ $("plan").onclick = e => { const hit = q => q.box && Math.abs(e.offsetX - q.box[
 addEventListener("resize", () => { if (!$("pick").hidden) plan(); else if (st.checks && line) strip(); });
 $("name").textContent = D.title || "Drive";
 $("ctl").textContent = D.control[0]; $("ctl").style.color = D.control[1];
-$("note").textContent = `An illustration, not proof of what can be seen: the ground is level, heights are the usual ones, and traffic arrives at random.${D.assumed.length ? " No signals are drawn at " + D.assumed.join(", ") + ", so theirs are where they usually go." : ""}${D.signs && D.signs.some(s => s.kind === "blank") ? " Grey plates are signs the drawing does not say more about." : ""} Vehicles: 3dcity.live, vinish.dev (CC BY 4.0, changed).${D.credit ? " " + D.credit : ""}`;
+$("note").textContent = `An illustration, not proof of what can be seen: the ground is level, heights are the usual ones, and traffic arrives at random.${D.assumed.length ? " No signals are drawn at " + D.assumed.join(", ") + ", so theirs are where they usually go." : ""}${D.signs && D.signs.some(s => s.kind === "blank") ? " Grey plates are signs the drawing does not say more about." : ""} Vehicles: 3dcity.live, vinish.dev (CC BY 4.0, changed).${D.inway ? " The traffic keeps to the Traffic Model's lanes, so it drives through works drawn across them: move the lanes to take it round." : ""}${D.credit ? " " + D.credit : ""}`;
 speed(1); view("driver"); list(); plan(); requestAnimationFrame(tick);
 window.DRIVE = {st, ride, view, play, frame, mine, cars, light, list, plan, checks, check, showAt, walls, sees, set, saving, pageNow, FILM, houses, build, savePicture, walkers, person};
 </script></body></html>

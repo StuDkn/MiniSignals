@@ -121,6 +121,13 @@ past the other, found from the bar already on an end, as `Mdyw`, `Msyw` and `Mdr
 It handles straight and curved (arc) polylines itself, as CADCraft's TRIM cannot be driven from
 Lisp. One `U` undoes the command.
 
+## Repeat Last Command
+
+CADCraft's own Enter to repeat does not work for Mini Signals commands. The **Repeat Last Command** button, under Rotate Block
+below the menu, runs the last one again with the same type and choices, without opening its window. Rest the mouse on it to see
+what it will run. It repeats commands started from the ribbon, and signs inserted from the Sign Builder; buttons that only open
+a window do not count, nor do commands typed into CADCraft.
+
 ## Speed limit roundels
 
 **Speed Limit Roundel** (`Mspeed`, Lining tab, after Cycle SLOW) inserts the maximum speed limit
@@ -233,6 +240,27 @@ reported. Layer, colour, line width and label settings are the Loops ones.
 Each kind of sign has a size in Settings, as a percentage of the normal size: Signs General,
 Temporary, Advisory and Traffic Management (Signs page) and box signs (Signals page). It applies to signs as they are placed, not to ones
 already on the drawing. Cones and barriers are not changed.
+
+### Speed limit signs
+
+The last row of the Signs General tab has the upright speed limit signs of TSRGD 2016 Schedule 10 Part 2, drawn to the
+Department for Transport's working drawings:
+
+| Button | Command | Diagram | Types |
+|---|---|---|---|
+| Speed Limit | `SGSpeedLimit` | 670 | 10, 15, 20, 30, 40, 50, 60 and 70 mph at 600 mm; repeaters for 20, 30 and 40 (300 mm) and 50 (450 mm) |
+| National Speed Limit | `SGNational` | 671 | 600 mm, and a 450 mm repeater |
+| Minimum Speed Limit | `SGMinimum` | 672 | 20, 30, 40 and 50 mph |
+| End of Minimum Speed Limit | `SGMinimumEnd` | 673 | 20, 30, 40 and 50 mph |
+| 20 mph Zone | `SGZone20` | 674 | without the lower panel for a place name, which may be left out |
+| 20 mph Zone Ends | `SGZone20End` | 675A, 675B | followed by 30, 40, 50 or 60 mph, or the national limit |
+| 40 mph Zone | `SGZone40` | 676 | |
+
+A 600 mm sign is drawn 1.6 m across on the plan, like the other signs on the tab, and a repeater in proportion; the 3D
+drive shows them at their real size. Repeater sizes are from the Traffic Signs Manual chapter 3, table 8-4. A 30 mph repeater
+must not be used on a road with street lighting in England (Schedule 10 Part 4), nor a 20 mph one in Wales, and the 20 mph zone signs are
+for England only. Chapter 3 also gives larger sizes for faster roads. The letters are outlines, so the signs do not need
+the Transport fonts; `Tools/make_signs.py`, which makes the blocks, does.
 
 ## Sign Builder
 
@@ -417,8 +445,10 @@ Lamps are orange rings on the cones: on the lead-in taper as the table, and alon
 40 mph and over (or on every cone, or none). The far side gets no signs on a dual carriageway, and
 the traffic control layouts are for single carriageways only. A note of the sizes can be placed,
 and the command line warns when give and take is over 50 m or above 30 mph, priority signs over
-80 m, or the WAIT HERE signs over 300 m apart. Stop/Go boards stand at the start of each taper with
-a WAIT HERE (stop sign) 15 m before them; the note gives the manual boards' flow limit for the coned
+80 m, or the WAIT HERE signs over 300 m apart. With portable signals and Stop/Go boards WAIT HERE
+always comes after the warning signs: 15 m from the cones, or nearer when Road Works Ahead is too close
+for that (under 45 m with signals, 35 m with boards). Stop/Go boards stand at the start of each taper with
+a WAIT HERE (stop sign) before them; the note gives the manual boards' flow limit for the coned
 length (page 60), and it warns when the boards are over 200 m apart (no remote boards) or the coned
 area is over 500 m. The information board is not drawn.
 The works are drawn as the book draws them: the works area green with a red edge (and the working

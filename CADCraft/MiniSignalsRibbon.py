@@ -206,6 +206,8 @@ GENERAL_BUTTONS = [
     {"text": "Rotate Block", "cmd": "^C^C_MRotBlk", "icon": "MROTBLK.png",
      "help": "Rotate any placed block about its insertion point with the mouse, "
              "as when it is inserted (north follows the cursor)"},
+    {"text": "Repeat Last Command", "cmd": "MSRepeat", "icon": "MSREPEAT.png",
+     "help": "Run the last Mini Signals command again, with the same type and choices"},
 ]
 
 # in the \u2630 menu, and found by the find box
@@ -244,6 +246,11 @@ STATE_BLOCKS = {
     "SGDISTANCEPLATE": "Distance Plate",
     "SGEXCEPTPLATE": "Exception Plate",
     "SGPARTTIME": "Part Time Signals Plate",
+    "SGSPEEDLIMIT": "Speed Limit",
+    "SGNATIONAL": "National Speed Limit",
+    "SGMINIMUM": "Minimum Speed Limit",
+    "SGMINIMUMEND": "End of Minimum Speed Limit",
+    "SGZONE20END": "20 mph Zone Ends",
     "TSTOADS": "Migratory Toad Crossing",
     "TSFLOOD": "Flood",
     "TSNOSMOKING": "No Smoking",
@@ -961,6 +968,7 @@ class Runner:
         self.bridge, self.status = bridge, status
         self.q = queue.Queue()
         self.after_run = None
+        self.last, self.on_command = None, None         # the last run_command, for the Repeat button, and who to tell
         threading.Thread(target=self._loop, daemon=True).start()
 
     def submit(self, fn, label):
@@ -1044,7 +1052,14 @@ class Runner:
     def cancel(self):
         self.submit(lambda: self.bridge.tool("cancel"), "Cancelled")
 
+    def remember(self, *run):
+        """Keep what run_command needs to do this again."""
+        self.last = run
+        if self.on_command:
+            self.on_command()
+
     def run_command(self, cmd, pre_lisp=None, keep_tables=False, keep_type=None):
+        self.remember(cmd, pre_lisp, keep_tables, keep_type)
         if self.after_run:
             self.after_run()
         def job():
@@ -3765,9 +3780,12 @@ class SignBuilderWindow(tk.Toplevel):
                 self.after(0, self.done)
             runner.bridge.tool("cancel")
             runner.prepare()
-            runner.bridge.lisp("(setq *MS-SIGN-FILE* %s *MS-SIGN-NAME* %s *MS-SIGN-OLD* %s *MS-SIGN-NEW* nil)" % (
-                lisp_str(path.replace("\\", "/")), lisp_str(os.path.splitext(os.path.basename(path))[0]),
-                lisp_str(now["handle"]) if old else "nil"))
+            ready = "(setq *MS-SIGN-FILE* %s *MS-SIGN-NAME* %s *MS-SIGN-OLD* %%s *MS-SIGN-NEW* nil)" % (
+                lisp_str(path.replace("\\", "/")).replace("%", "%%"),
+                lisp_str(os.path.splitext(os.path.basename(path))[0]).replace("%", "%%"))
+            runner.bridge.lisp(ready % (lisp_str(now["handle"]) if old else "nil"))
+            if not old:
+                runner.remember("MSSignReplace" if replace else "MSSignInsert", ready % "nil")
             runner.bridge.tool("command_line", text="MSSignReplace" if replace else "MSSignInsert")
             if old:
                 v = runner.bridge.lisp('(if *MS-SIGN-NEW* *MS-SIGN-NEW* "")')
@@ -5979,10 +5997,13 @@ class Ribbon(tk.Tk):
         mb["menu"] = menu
         side = ttk.Frame(strip)     # the menu, and tools for every tab beneath it
         side.pack(side="left", anchor="n", padx=(1, 0), pady=1)
+        self.side = side
         mb.pack(in_=side, side="top")
         mb.lift(side)               # made before the frame, so it would sit behind it
         for gb in GENERAL_BUTTONS:
-            self.add_button(side, gb, 24, side="top")
+            btn = self.add_button(side, gb, 24, side="top")
+            if gb["cmd"] == "MSRepeat":
+                self.repeat_tip, self.repeat_help = btn.tip, gb["text"] + "\n" + gb["help"]
         right = ttk.Frame(strip)
         right.pack(side="left", fill="both", expand=True)
         bar = ttk.Frame(right, style="TabBar.TFrame")      # tab names on two lines
@@ -6032,6 +6053,7 @@ class Ribbon(tk.Tk):
         theme_tk(self)
         self.bind_keys()
         keys.number_pad(self)
+        self.runner.on_command = self.show_repeat
         self.runner.after_run = lambda: self.after(300, self.focus_cadcraft)
         if port_open(connect):
             self.runner.submit(self.runner.prepare, "Connected to CADCraft. Mini Signals loaded.")
@@ -6229,7 +6251,7 @@ class Ribbon(tk.Tk):
         extra = self.winfo_reqheight() - tallest      # tab strip, borders and padding
         h = extra + tab.winfo_reqheight()
         w = self.winfo_width() if self.winfo_ismapped() and self.winfo_width() > 1 else self.winfo_reqwidth()
-        self.geometry("%dx%d" % (w, max(h, 40)))
+        self.geometry("%dx%d" % (w, max(h, self.side.winfo_reqheight() + 2)))
 
     def tab_changed(self):
         self.tab_var.set(self.nb.index("current"))
@@ -6411,7 +6433,7 @@ class Ribbon(tk.Tk):
         if cmd:
             tip = text + ("\n" + b["help"] if b.get("help") and b["help"] != text else "") + \
                   "\nCommand: " + cmd
-            Tooltip(btn, tip)
+            btn.tip = Tooltip(btn, tip)
         return btn
 
     # --- keyboard: the ribbon has the keyboard after a click, so pass keys on --
@@ -6597,6 +6619,21 @@ class Ribbon(tk.Tk):
             return
         self.set_status("Opened the user manual", False)
 
+    def repeat(self):
+        """Run the last Mini Signals command again, with what was chosen for it. Buttons that only open a window do not count."""
+        if self.runner.last:
+            self.runner.run_command(*self.runner.last)
+        else:
+            self.set_status("There is no Mini Signals command to repeat yet", False)
+
+    def show_repeat(self):
+        """The Repeat button's tip says what it will run."""
+        cmd = self.runner.last[0]
+        u = cmd.upper()
+        e = self.by_cmd.get({"MSTIMINGSTEXT": "MSTIMINGS"}.get(u, u))
+        name = {"MSSIGNINSERT": "the same sign from the Sign Builder", "MSSIGNREPLACE": "replace another sign with the same one"}.get(u)
+        self.repeat_tip.text = "%s\nNext: %s" % (self.repeat_help, name or (e["name"] if e else cmd))
+
     U64_SAME = {"MPRI", "MSEC", "MHIGHLEVEL", "MPED", "MLLCS", "VLOUVER", "HLOUVER", "BOXSIGN", "MPBU", "MCAM", "MBRACKET"}
 
     def click(self, cmd):
@@ -6604,6 +6641,9 @@ class Ribbon(tk.Tk):
             self.end_find()
         self.leave_find()
         u = cmd.upper()
+        if u == "MSREPEAT":
+            self.repeat()
+            return
         if u.startswith("U64") and u[3:] in self.U64_SAME:      # the Signals tab's own window, then the Urban 64 command
             u = u[3:]
         if u == "MSSTANDARDS":

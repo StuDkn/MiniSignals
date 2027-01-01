@@ -940,7 +940,21 @@ class Model:
     def owing(self, c):
         """For a movement without signals: those it should give way to but does not."""
         a, l, _ = self.lane(c["a"])
-        return [] if l["sig"] or a["dir"] != "in" or a.get("join") else [o for o in self.opposers(c) if o["id"] not in c["gw"]]
+        return [] if l["sig"] or a["dir"] != "in" or a.get("join") else [o for o in self.opposers(c) if o["id"] not in c["gw"] and not self.waited_for(c, o)]
+
+    def head_on(self, c, o):
+        """Whether two movements from opposite ways each cross the other, as where one goes out round street works: only one of them gives way.
+        At a roundabout both may, each to what is going round."""
+        return not self.circling(c) and not self.circling(o) and o in self.opposers(c) and c in self.opposers(o)
+
+    def waited_for(self, c, o):
+        """Whether the other of two movements head on gives way already, so that this one need not."""
+        return c["id"] in o["gw"] and self.head_on(c, o)
+
+    def swerve(self, c):
+        """How much further a movement goes than the straight line between its ends."""
+        pts = self.path(c)[0]
+        return length(pts) / max(dist(pts[0], pts[-1]), 1e-9)
 
     def beside(self, a, b):
         """Whether an arm in and an arm out are the two directions of one road."""
@@ -980,9 +994,14 @@ class Model:
                     dark.append("%s.%d" % (a, l["id"]))
             self.touch(a)
         here = {c["id"] for cs in arms.values() for c in cs}
+        was = {c["id"]: list(c["gw"]) for c in self.kind("conn")}
+
+        def waits(c, o):                                         # of two head on, the one already chosen, or else the one that swings out more
+            a, b = o["id"] in was[c["id"]], c["id"] in was[o["id"]]
+            return not self.head_on(c, o) or (a if a != b else (self.swerve(c), c["id"]) > (self.swerve(o), o["id"]))
         for cs in arms.values():
             for c in cs:
-                want = [o["id"] for o in self.opposers(c)]
+                want = [o["id"] for o in self.opposers(c) if waits(c, o)]
                 c["gw"] = [i for i in c["gw"] if not pri or i not in here] + [i for i in want if pri or i not in c["gw"]]
                 n += bool(c["gw"])
                 self.touch(c["id"])

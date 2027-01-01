@@ -176,7 +176,7 @@ def read(cad, box):
             key = name, tuple(sorted(words.items()))
             if key not in faces:
                 faces[key] = face(name, defs, words)
-            out.append({"name": name, "tab": tab, "p": p, "a": a, "k": k, "face": faces[key]})
+            out.append({"name": name, "tab": tab, "p": p, "a": a, "k": k, "face": faces[key], "layer": layer})
         elif deep < 4:                                           # a sign inside another block, such as an attached drawing
             base, es = defs.get(name, ((0.0, 0.0), []))
             if name not in inner:
@@ -204,6 +204,8 @@ def size(s, S):
     w, h, tab = b[2] - b[0], b[3] - b[1], s["tab"]
     if s["name"].lower().startswith("bollard"):
         return 1.0
+    if w > 50:                                                   # drawn in millimetres, and large like the rest
+        return 0.75 / max(w, h)
     if tab in ("T_Signs", "T_Furniture") or tab in ("T_TM", "T_Temp") and abs(w - 2.26) < 0.05:
         return 0.375                                             # a triangle 750 mm high, a circle 600 mm across
     if tab in TABS:
@@ -217,7 +219,7 @@ def stacks(signs):
     left, out = sorted((s for s in signs), key=lambda s: s["face"] is None), []
     def over(a, b):
         """Whether b is drawn standing on a."""
-        if not a["face"] or not b["face"] or abs(math.remainder(a["a"] - b["a"], 2 * math.pi)) > 0.1:
+        if not a["face"] or not b["face"] or a.get("own") and b.get("own") or abs(math.remainder(a["a"] - b["a"], 2 * math.pi)) > 0.1:
             return False
         d, c, s = M.sub(b["p"], a["p"]), math.cos(a["a"]), math.sin(a["a"])
         x, y = (d[0] * c + d[1] * s) / a["k"], (-d[0] * s + d[1] * c) / a["k"]
@@ -256,33 +258,72 @@ def facing(p, a, no_entry, lanes, S):
     return best and best[1:]
 
 
-def place(signs, lanes, S, poles, clear):
+def belongs(p, s, S):
+    """Whether a sign is just where a Street Works layout draws the one for the symbol p. With signs close together, the nearest may be another's."""
+    up, out = s["a"] + math.pi / 2, 0.3 * S + 0.78 * p["k"] + 1.2 * s["k"]
+    at = M.add(M.add(p["p"], (math.cos(p["a"]), math.sin(p["a"])), out), (math.cos(up), math.sin(up)), -s["k"])
+    return M.dist(at, s["p"]) < 0.3 * S
+
+
+def temporary(g):
+    """Whether a group of signs is for street works: from those tabs, drawn on their layer, or standing at one of their symbols."""
+    return any(s["tab"] in ("T_TM", "T_Temp") or s["name"] == "New Signals Ahead" or s.get("temp") and s["tab"] != "built" for s in g)
+
+
+def paired(groups, S):
+    """The groups, without the plan symbols for a sign's post that have a sign drawn beside them: that sign stands where the symbol is."""
+    posts = [g for g in groups if g[0]["name"].lower() == "sign symbolic"]
+    faced = [g for g in groups if g[0]["face"] and (temporary(g) or any(s["name"] in ("Signals Ahead", "Warning Sign") for s in g))]
+    half = lambda s: max(s["face"]["b"][2] - s["face"]["b"][0], s["face"]["b"][3] - s["face"]["b"][1]) / 2 * s["k"]      # as it is drawn
+    ds = sorted((not belongs(p[0], s, S), M.dist(p[0]["p"], s["p"]), i, k) for i, p in enumerate(posts) for k, g in enumerate(faced) for s in g[-1:])
+    used, held = set(), set()
+    for _, d, i, k in ds:
+        if i not in used and k not in held and d < 1.3 * (0.3 * S + 0.78 * posts[i][0]["k"] + 1.56 * half(faced[k][-1])):     # as ms-sw-sign-at sets them out
+            used.add(i)
+            held.add(k)
+            to = posts[i][0]["p"]
+            for s in faced[k]:
+                s["p"], s["temp"] = to, True
+    return [g for g in groups if not any(g is posts[i] for i in used)]
+
+
+def place(signs, lanes, S, poles, clear, cones=()):
     """(faces, signs) for the page, still in drawing units: a sign is {"p", "a": the way it faces, "f": [[face, metres up, metres for a unit]],
-    "post": [the metres across to each post], "kind"}. clear(p, way) moves a point off the road, or gives None."""
+    "post": [the metres across to each post], "kind"}, and "frame": its half width if it stands on a folding frame. clear(p, way) moves a point off
+    the road, or gives None. cones: the cones and barriers, among which a sign stays where it is drawn."""
     faces, out, known = [], [], {}
-    for g in stacks([s for s in signs if s["tab"] != "box"]):
+    signs = [dict(s) for s in signs if s["tab"] != "box"]
+    posts = [s for s in signs if s["name"].lower() == "sign symbolic"]
+    for s in signs:
+        s["own"] = bool(s["face"]) and any(belongs(p, s, S) for p in posts)      # it has a post of its own, so it is not a plate under another sign
+    for g in paired(stacks(signs), S):
         foot = g[0]
         near = facing(foot["p"], foot["a"], any(s["name"].lower().startswith(("no entry", "bollard-no entry")) for s in g), lanes, S)
         if not near or near[0] > REACH:
             continue
         way, p = near[1], foot["p"]
+        if foot["name"].lower().startswith("temporary footway closure"):
+            way = foot["a"] + math.pi / 2                        # for those on the footway, and not for the traffic
         bollard = foot["name"].lower().startswith("bollard")
-        q = clear(p, (-math.sin(way), math.cos(way)))
+        q = None if any(M.dist(p, c) < 2 * S for c in cones) else clear(p, (-math.sin(way), math.cos(way)))
         p = q if q and M.dist(p, q) < (1 if bollard else 4) * S else p      # off the edge of the road, but not across it
         wide = max((s["face"] or BLANK)["b"][2] * size(s, S) * 2 for s in g)
-        temp = foot["tab"] in ("T_TM", "T_Temp") or foot["name"] == "New Signals Ahead"
+        temp = temporary(g)
+        board = foot["name"].lower() in ("stop board", "go board")        # held up on a pole
         two = wide > 1.3
-        z, fs = 0.35 if bollard else LOW if temp else GROUND if two and foot["tab"] == "built" and wide > 2.5 else CLEAR, []
+        z, fs = 0.35 if bollard else 1.5 if board else LOW if temp else GROUND if two and foot["tab"] == "built" and wide > 2.5 else CLEAR, []
         for s in g:
             f, k = s["face"] or BLANK, size(s, S)
             if id(f) not in known:
                 known[id(f)] = len(faces)
                 faces.append(f)
-            fs.append([known[id(f)], round(z - f["b"][1] * k, 3), round(k, 4)])
+            fs.append([known[id(f)], round(z - f["b"][1] * k, 3), round(k, 7)])
             z += (f["b"][3] - f["b"][1]) * k + 0.03
         shared = any(M.dist(p, q) < 0.6 * S for q in poles)
         out.append({"p": p, "a": way + math.pi, "f": fs, "kind": "bollard" if bollard else "blank" if foot["face"] is None else "sign",
                     "post": [] if bollard or shared else [round(-0.3 * wide, 2), round(0.3 * wide, 2)] if two else [0], "shared": shared})
+        if temp and not (bollard or shared or board):
+            out[-1].update(post=[], frame=round(0.22 * wide, 2))
     return faces, out
 
 

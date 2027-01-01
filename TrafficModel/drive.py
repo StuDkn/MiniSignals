@@ -23,6 +23,7 @@ import webbrowser
 import backdrop
 import buildings
 import signs
+import works
 import model as M
 import scene as V
 import sim
@@ -36,7 +37,7 @@ BLOCKS = [("BUILD", 6.0, "#b39c8a"), ("HEDGE", 2.0, "#4f6b3a"), ("HOARD", 2.4, "
 NOT_BLOCKS = re.compile(r"TEXT|LABEL|HATCH|_ID$|NAME|LEVEL", re.I)
 GRASS, PAVING, ROAD, WHITE, YELLOW = "#6f8a58", "#a9a79f", "#4b4e52", "#eef0ee", "#e8bd2e"
 RED, BUFF = "#b0463c", "#d0b98a"     # tactile slabs
-HIGH = {"post": 3.0, "high": 5.2, "arm": 6.1, "ped": 2.85, "near": 1.45, "cycle": 1.7, "push": 1.1}     # metres up to the middle of the lamps, and to the button of a push button unit. ped: its green is level with a vehicle's
+HIGH = {"post": 3.0, "high": 5.2, "arm": 6.1, "ped": 2.85, "near": 1.45, "portable": 2.2, "cycle": 1.7, "push": 1.1}     # metres up to the middle of the lamps, and to the button of a push button unit. ped: its green is level with a vehicle's
 URBAN = re.compile(r"(Mpole|Mcont)-Urban 64", re.I)
 LAMP = re.compile(r"Lamp Column-(\d+)m (.+)", re.I)
 LAMP_ARM = {6: 0.75, 8: 1.0, 10: 1.5, 12: 2.0}      # metres out to the lantern, as CADCraft/Tools/make_lamps.py draws them
@@ -46,8 +47,10 @@ UPSTAND, FLUSH, RAMP = 0.1, 0.006, 0.95       # metres: a kerb over the road, on
 RAIL = 1.0                         # metres up to the top of a guard railing
 CELL, SPREAD = 0.25, 5.0           # metres: the grid that finds the road between kerbs, and how far it looks from a lane
 
+TOUCH = 1.35                       # metres from the middle of a Temporary Base within which a signal stands on it
+
 HEADS = r'''(progn (setq drv-o "") (foreach b (ms-inv-all) (setq drv-k (ms-ph-kind (car b)))
- (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*,MPBU*,LAMP COLUMN-*,RAILING-*")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4)
+ (if (or drv-k (wcmatch (strcase (car b)) "MPOLE*,MAST ARM-*,MCONT*,MPBU*,LAMP COLUMN-*,RAILING-*,CONE,TRAFFIC BARRIER,TEMPORARY BASE")) (setq drv-o (strcat drv-o (car b) "|" (rtos (car (cadr b)) 2 4) "|" (rtos (cadr (cadr b)) 2 4) "|" (rtos (caddr b) 2 6) "|" (rtos (cadddr b) 2 4) "|" (cdr (assoc 8 (entget (nth 4 b))))
  (if drv-k (strcat "|" (car drv-k) "|" (cadr drv-k) "|" (caddr drv-k) "|" (if (cadddr drv-k) (cadddr drv-k) "")) "") "\n")))) drv-o)'''
 CABLES = r'''(progn (setq drv-o "") (foreach k (list "Power" "Data") (if (setq drv-s (ms-ss-model (ssget "_X" (list (cons 0 "LINE") (cons 8 (ms-u64-layer k)))))) (progn (setq drv-i 0) (repeat (sslength drv-s)
  (setq drv-d (entget (ssname drv-s drv-i)) drv-i (1+ drv-i)) (foreach q (list 10 11) (setq drv-o (strcat drv-o k "|" (rtos (cadr (assoc q drv-d)) 2 4) "|" (rtos (caddr (assoc q drv-d)) 2 4) "\n"))))))) drv-o)'''
@@ -57,8 +60,11 @@ CABLES = r'''(progn (setq drv-o "") (foreach k (list "Power" "Data") (if (setq d
 def read(cad, chosen, box, S):
     """{"kerbs": [points], "paint": shapes, "blocks": [...], "letters": [(letter, place)], "signs": as signs.read}; chosen: the layers ticked in Animate."""
     names = [l["name"] for l in cad.tool("inspect_drawing", entities=False, layers=True)["layers"] if not l["name"].startswith(backdrop.OWN)]
+    mine = minisignals(cad)
+    traffic = cad.lisp("(ReturnTMLayer)").strip().lower() if mine else ""
+    traffic = next((n for n in names if n.lower() == traffic), None)     # its cones and works stand up, so it is not painted on the road too
     kerbs = [n for n in names if KERBS.search(n) and "DROP" not in n.upper()]
-    paint = [n for n in names if n not in kerbs and not SLABS.search(n) and (PAINTED.search(n) or n.lower() in {c.lower() for c in chosen} and not signs.LAYER.search(n))]
+    paint = [n for n in names if n not in kerbs and n != traffic and not SLABS.search(n) and (PAINTED.search(n) or n.lower() in {c.lower() for c in chosen} and not signs.LAYER.search(n))]
     got = backdrop.read(cad, kerbs, box, S, False, False)[0] if kerbs else []
     if kerbs and not got:                                        # a kerb drawing brought in as a block
         got = backdrop.read(cad, kerbs, box, S, True, False)[0]
@@ -67,6 +73,11 @@ def read(cad, chosen, box, S):
            "paint": backdrop.read(cad, paint, box, S)[0] if paint else [], "blocks": [], "cables": [], "letters": [], "signs": signs.read(cad, box)}
     slabs = [n for n in names if SLABS.search(n)]
     out["slabs"] = backdrop.read(cad, slabs, box, S)[0] if slabs else []
+    out["works"] = works.read(cad, traffic, box, S) if traffic else None
+    for s in out["signs"]:
+        s["temp"] = bool(traffic) and s.get("layer", "").lower() == traffic.lower()
+    if traffic:
+        out["signs"] += works.plates(out["works"]["words"])
     out["walls"] = []
     for n in names:
         kind = next((k for k in BLOCKS if k[0] in n.upper()), None)
@@ -79,18 +90,13 @@ def read(cad, chosen, box, S):
                 out["credit"] = out.get("credit") or any(t[3] for t in tall)
             if got:
                 out["walls"].append((n, kind[1], kind[2], got))
-    lsp = os.path.join(os.path.dirname(HERE), "CADCraft", "MiniSignals.lsp")
-    if cad.lisp('(if (and ms-ph-kind ms-u64-layer) "Y" "N")') != "Y":
-        if not os.path.exists(lsp):
-            return out
-        # its folder first: the layers' names in Settings are read from there
-        root = os.path.dirname(HERE).replace("\\", "/") + "/"
-        cad.lisp("(progn (setq *MS-ROOT* %s) (load %s))" % (backdrop.q(root), backdrop.q(lsp.replace("\\", "/"))))
+    if not mine:
+        return out
     for ln in cad.lisp(HEADS).split("\n"):
         f = ln.split("|")
-        if len(f) >= 5:
-            out["blocks"].append({"name": f[0], "p": (float(f[1]), float(f[2])), "a": float(f[3]), "k": float(f[4]),
-                                  **({"base": f[5], "state": f[6], "kind": f[7], "arrow": f[8]} if len(f) >= 9 else {})})
+        if len(f) >= 6:
+            out["blocks"].append({"name": f[0], "p": (float(f[1]), float(f[2])), "a": float(f[3]), "k": float(f[4]), "tm": bool(traffic) and f[5].lower() == traffic.lower(),
+                                  **({"base": f[6], "state": f[7], "kind": f[8], "arrow": f[9]} if len(f) >= 10 else {})})
     f = [ln.split("|") for ln in cad.lisp(CABLES).split("\n") if ln.count("|") == 2]
     out["cables"] = [(a[0], (float(a[1]), float(a[2])), (float(b[1]), float(b[2]))) for a, b in zip(f[::2], f[1::2])]
     for layer in letter_layers(names, cad.lisp('(strcat (ms-getd "PhaseLetterLayer" "MS_PhaseLetter") "|" (ms-u64-layer "PhaseLetters"))').split("|")):
@@ -106,6 +112,18 @@ def read(cad, chosen, box, S):
             if at >= r["count"] or not r["returned"]:
                 break
     return out
+
+
+def minisignals(cad):
+    """Whether CADCraft has the Mini Signals Lisp, which is loaded if it was not."""
+    lsp = os.path.join(os.path.dirname(HERE), "CADCraft", "MiniSignals.lsp")
+    if cad.lisp('(if (and ms-ph-kind ms-u64-layer) "Y" "N")') != "Y":
+        if not os.path.exists(lsp):
+            return False
+        # its folder first: the layers' names in Settings are read from there
+        root = os.path.dirname(HERE).replace("\\", "/") + "/"
+        cad.lisp("(progn (setq *MS-ROOT* %s) (load %s))" % (backdrop.q(root), backdrop.q(lsp.replace("\\", "/"))))
+    return True
 
 
 def letter_layers(names, usual=()):
@@ -582,6 +600,8 @@ def signals(net, js, drawn, clear):
         if n:
             arms.append((b["p"], M.add(b["p"], (-math.sin(b["a"]), math.cos(b["a"])), float(n[1]) * b["k"])))
     cabs = [(b["p"], b["a"]) for b in blocks if b["name"].upper().startswith("MCONT") and not URBAN.match(b["name"])]
+    bases = [b["p"] for b in blocks if b["name"].lower() == works.BASE]
+    temporary = lambda p: any(M.dist(p, q) < TOUCH * S for q in bases) or any(b.get("tm") and M.dist(p, b["p"]) < 0.3 * S for b in blocks if "base" in b or b["name"].upper().startswith("MPOLE"))
     own = letters_for(hs, drawn["letters"], PHASE_REACH * S)
     out, assumed = [], []
     for i, h in enumerate(hs):
@@ -615,6 +635,8 @@ def signals(net, js, drawn, clear):
                     "b": {"Primary": "P", "Secondary": "S"}.get(h["base"], ""),
                     "g": "left" if "LTA" in st else "right" if "RTA" in st else "ahead" if "AHEAD" in st else "full",
                     "x": "right" if "RTIGA" in st else "left" if h["arrow"] else ""})
+        if not at and k in ("std", "ped") and temporary(h["p"]):     # from a Street Works layout, or on a Temporary Base
+            out[-1].update(t=1, z=HIGH["portable"])
     for h in out:                                                # a high level head is drawn in front of the one it is above
         if h["k"] == "std" and h["on"]:
             for q in out:
@@ -793,6 +815,11 @@ def scene(net, js, g, drawn, title=""):
                 L = M.length(q)
                 G.fill(WHITE, [p for k in range(int(L / 0.6) + 1) for p in ribbon([M.at(q, k * 0.6)[0], M.at(q, min(k * 0.6 + 0.12, L + 0.12))[0]], 0.12)])
 
+    near = lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
+    site = works.find(drawn, near, S)
+    for c, q in site["ground"]:
+        lay(c, ears(all_(q)))
+
     def clear(p, way):
         """In drawing units: p moved along way until it is 0.5 m clear of the road, or None if that is too far."""
         for k in range(25):
@@ -803,13 +830,13 @@ def scene(net, js, g, drawn, title=""):
         return None
     heads, poles, arms, cabs, assumed = signals(net, js, drawn, clear)
 
-    near = lambda p: x0 <= p[0] <= x1 and y0 <= p[1] <= y1
     blocks, cables = urban(drawn, near, S)
     lights = lamps(drawn, near)
     columns = [l[0] for l in lights]
     pushes = buttons(heads, poles + columns, drawn, near, S)
 
-    faces, stood = signs.place(drawn.get("signs", ()), [g["routes"][t]["pts"] for t in g["routes"]], S, poles + columns + [h["p"] for h in heads if not h["on"]], clear)
+    faces, stood = signs.place(drawn.get("signs", ()), [g["routes"][t]["pts"] for t in g["routes"]], S, poles + columns + [h["p"] for h in heads if not h["on"]], clear,
+                               [c[0] for c in site["cones"]] + [b[0] for b in site["barriers"]])
     for s in stood:                                              # one on a lamp column goes on the front of it
         on = min(columns, key=lambda p: M.dist(p, s["p"]), default=None) if s["shared"] else None
         if on and M.dist(on, s["p"]) < 0.6 * S:
@@ -860,7 +887,7 @@ def scene(net, js, g, drawn, title=""):
         "ground": G.pack(), "grass": GRASS, "size": round(max(x1 - x0, y1 - y0) / S),
         "kerbs": [[r2(p) + [round(p[2], 3)] for p in q] for q in paths.kerbs] if paths else [], "raised": paths.pack() if paths else [], "slopes": paths.pack_slopes() if paths else None,
         "steps": {w: paths.steps(at(a["pts"][0]), at(a["pts"][1]), next((q["w"] for q in m.kind("ped") if q["id"] == w), 3)) for w, a in g["walks"].items()} if paths else {},
-        "rails": [[r2(at(a)) + [up(a)], r2(at(b)) + [up(b)]] for a, b in rails(drawn, near)], "railing": RAIL,
+        "rails": [[r2(at(a)) + [up(a)], r2(at(b)) + [up(b)]] for a, b in rails(drawn, near)], "railing": RAIL, "tall": HIGH["portable"],
         "routes": [{"p": [r2(at(p)) for p in g["routes"][t]["pts"]], "z": round(g["routes"][t]["zero"], 3), "n": names[t], "turns": g["routes"][t].get("turns", []),
                     "w": [lane_no.get(net.conns[i]["c"]["a"], -1) for i in t.split(">")]} for t in trips],
         "cars": [[c[0], num[c[1]], c[2], [round(c[3][0] * 100)] + [round(b * 100) - round(a * 100) for a, b in zip(c[3], c[3][1:])], c[4]] for c in g["cars"]],
@@ -869,12 +896,34 @@ def scene(net, js, g, drawn, title=""):
         "poles": [r2(at(p)) for p in poles], "arms": [[r2(at(a)), r2(at(b)), HIGH["arm"]] for a, b in arms], "cabs": [[r2(at(p)) + [up(p)], round(a, 3)] for p, a in cabs],
         "urban": [[r2(at(p)) + [up(p)], round(a, 3), int(c)] for p, a, c in blocks], "cables": [[k, r2(at(a)), r2(at(b)), int(end)] for k, a, b, end in cables],
         "lamps": [[r2(at(p)) + [up(p)], round(a, 3), k, h, out] for p, a, k, h, out in lights],
+        "cones": [[r2(at(p)) + [up(p)], int(lamp)] for p, lamp in site["cones"]], "barriers": [[r2(at(p)) + [up(p)], round(a, 3), round(long, 2)] for p, a, long in site["barriers"]],
+        "portables": portables(heads, site["bases"], lambda p: r2(at(p)) + [up(p)], S), "vans": [[r2(at(p)), round(a, 3)] for p, a in site["vans"]],
+        "ramps": [downhill(p, a, long, up, r2, at, S) for p, a, long in site["ramps"]], "inway": works.blocking(site, [g["routes"][t]["pts"] for t in {c[1] for c in g["cars"]}], S),
         "pushes": [[r2(at(p)) + [up(p)], round(a, 3), HIGH["push"], int(own)] for p, a, own in pushes],
         "faces": faces, "signs": [{**s, "p": r2(at(s["p"])), "a": round(s["a"], 4)} for s in stood],
         "ways": ways, "walls": walls, "credit": buildings.CREDIT if drawn.get("credit") else "",
         "walks_": 0, "walks": {w: [r2(at(p)) for p in a["pts"]] for w, a in g["walks"].items()}, "people": g["people"], "walk": sim.WALK, "aside": sim.ASIDE,
         "assumed": ["J%d" % m.get(j)["no"] for j in assumed], "date": time.strftime("%d/%m/%Y"),
         "lined": lined, "kerbed": bool(kerbs)}
+
+
+def portables(heads, bases, at, S):
+    """The yellow bases of portable signals: [place, the way its signal faces, 1 if that is for vehicles, 2 if for people and 0 if there is none]. A Temporary Base with no signal on it shows just its pole."""
+    out = {}
+    for h in sorted((h for h in heads if h.get("t")), key=lambda h: h["k"] != "std"):
+        if all(M.dist(h["on"], p) > 0.05 * S for p in out):
+            out[h["on"]] = h["a"], 1 if h["k"] == "std" else 2
+    for p, a in bases:
+        if all(M.dist(p, q) > TOUCH * S for q in out):
+            out[p] = a + math.pi / 2, 0
+    return [[at(p), round(a, 3), n] for p, (a, n) in out.items()]
+
+
+def downhill(p, a, long, up, r2, at, S):
+    """A ramp from a kerb to the road: [its middle, the way down it, metres along the kerb, how high it starts]"""
+    a, b = a + math.pi / 2, a - math.pi / 2
+    one, two = (up(M.add(p, (math.cos(t), math.sin(t)), -0.6 * S)) for t in (a, b))      # behind it, going each way
+    return [r2(at(p)), round(a if one >= two else b, 3), round(long, 2), max(one, two) or UPSTAND]
 
 
 def walled(at, name, high, colour, lines, tall=None, about=None):

@@ -1313,5 +1313,57 @@
    "5m Heritage",
    "20m High Mast"
   ]
+ },
+ "Speed Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "30",
+   "20",
+   "40",
+   "50",
+   "60",
+   "70",
+   "10",
+   "15",
+   "20 repeater (300mm)",
+   "30 repeater (300mm)",
+   "40 repeater (300mm)",
+   "50 repeater (450mm)"
+  ]
+ },
+ "National Speed Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "Standard",
+   "Repeater (450mm)"
+  ]
+ },
+ "Minimum Speed Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "30",
+   "20",
+   "40",
+   "50"
+  ]
+ },
+ "End of Minimum Speed Limit": {
+  "cat": "T_Signs",
+  "states": [
+   "30",
+   "20",
+   "40",
+   "50"
+  ]
+ },
+ "20 mph Zone Ends": {
+  "cat": "T_Signs",
+  "states": [
+   "30",
+   "40",
+   "50",
+   "60",
+   "National"
+  ]
  }
 }

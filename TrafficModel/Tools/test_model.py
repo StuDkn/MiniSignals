@@ -150,6 +150,26 @@ assert gives(q) == {"3-2": ["1-6", "5-2", "5-4"], "3-6": ["1-6"], "5-4": ["1-4",
 q = make_test.tee(cross=True); assert not q.side_roads("A1") and len(q.undecided()) == 4 and any("Side road" in r[2] for r in q.check())      # a crossroads: for someone to say
 q.set_priority("A5", "side"); assert q.side_roads("A1") == {"A5", "A7"} and not q.undecided() and gives(q)["5-8"] == ["1-4", "1-6", "1-8", "3-2", "3-8"] and "1-4" not in gives(q)
 q.set_priority("A5", "main"); assert q.side_roads("A1") == {"A1", "A3"} and not q.undecided() and "5-8" not in gives(q); q.set_priority("A5", "side"); assert q.side_roads("A1") == {"A5", "A7"}
+# one lane past street works: the way that swings out gives way, the other does not, and Junction keeps it so or keeps what was chosen
+def past_works(S):
+    q = M.Model(S); q.add_junction((0, 20 * S)); P = lambda *v: [(x * S, y * S) for x, y in v]
+    for pts, way in ((P((-40, 2), (-90, 2)), "in"), (P((40, 2), (90, 2)), "out"), (P((40, -2), (90, -2)), "in"), (P((-40, -2), (-90, -2)), "out")):
+        q.add_arm(pts, way, [3.25])
+    for a in q.kind("arm"): a["lanes"][0]["sig"] = False
+    a, b, c, d = [x["id"] + ".1" for x in q.kind("arm")]
+    q.add_conn(a, b); q.add_conn(c, d); out, on = q.conns(frm=a)[0], q.conns(frm=c)[0]
+    q.set_via(out["id"], P((-20, -3), (20, -3)))
+    return q, out, on
+for S in (1.0, 1000.0):
+    q, out, on = past_works(S); assert q.head_on(out, on) and q.owing(out) and q.owing(on)
+    for first, then in ((out, on), (on, out)):
+        first["gw"], then["gw"] = [then["id"]], []
+        assert q.waited_for(then, first) and not q.waited_for(first, then) and not q.owing(first) and not q.owing(then) and not q.undecided() and not [r for r in q.check() if "giv" in r[2].lower()], q.check()
+        for pri in (None, "main", "side"):
+            q.set_priority(out["a"].split(".")[0], pri); assert first["gw"] == [then["id"]] and not then["gw"], (pri, out["gw"], on["gw"])
+    for both in ([], [1]):
+        out["gw"], on["gw"] = [on["id"]] * len(both), [out["id"]] * len(both)
+        q.set_priority(on["a"].split(".")[0], "main" if both else None); assert out["gw"] == [on["id"]] and not on["gw"], (out["gw"], on["gw"])
 assert not make_test.roundabout().crossroads("A1")
 # a path drawn by hand: through its points, smooth, at every scale, and it goes with the model when that is moved or turned
 for S in (1.0, 1000.0):

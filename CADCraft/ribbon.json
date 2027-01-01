@@ -1927,6 +1927,55 @@
      "help": "Supplementary plate for Signals Ahead: part time signals, peak hour signals or traffic control (TSRGD Sch 14 Pt 2 item 29, diagram 543.1)",
      "icon": "Part Time Signals Plate.png",
      "size": "LargeWithoutText"
+    },
+    {
+     "text": "Speed Limit",
+     "cmd": "^C^C_SGSpeedLimit",
+     "help": "Maximum speed limit: 10 to 70 mph, or a smaller repeater (TSRGD Sch 10 Pt 2 item 1, diagram 670)",
+     "icon": "Speed Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "National Speed Limit",
+     "cmd": "^C^C_SGNational",
+     "help": "National speed limit applies, full size or repeater (TSRGD Sch 10 Pt 2 item 2, diagram 671)",
+     "icon": "National Speed Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "Minimum Speed Limit",
+     "cmd": "^C^C_SGMinimum",
+     "help": "Minimum speed limit (TSRGD Sch 10 Pt 2 item 3, diagram 672)",
+     "icon": "Minimum Speed Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "End of Minimum Speed Limit",
+     "cmd": "^C^C_SGMinimumEnd",
+     "help": "End of a minimum speed limit (TSRGD Sch 10 Pt 2 item 4, diagram 673)",
+     "icon": "End of Minimum Speed Limit.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "20 mph Zone",
+     "cmd": "^C^C_SGZone20",
+     "help": "Entrance to a 20 mph zone (TSRGD Sch 10 Pt 2 item 5, diagram 674, without the lower panel)",
+     "icon": "20 mph Zone.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "20 mph Zone Ends",
+     "cmd": "^C^C_SGZone20End",
+     "help": "End of a 20 mph zone, with the limit that follows (TSRGD Sch 10 Pt 2 items 6 and 7, diagrams 675A and 675B)",
+     "icon": "20 mph Zone Ends.png",
+     "size": "LargeWithoutText"
+    },
+    {
+     "text": "40 mph Zone",
+     "cmd": "^C^C_SGZone40",
+     "help": "Entrance to a 40 mph zone (TSRGD Sch 10 Pt 2 item 8, diagram 676)",
+     "icon": "40 mph Zone.png",
+     "size": "LargeWithoutText"
     }
    ]
   ],

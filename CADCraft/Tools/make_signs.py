@@ -1956,10 +1956,7 @@ def adv_camera_nsl(c, st):                     # 65: 880.1
     top = camera_panel(p, 0.80, 1.40)
     r = min(0.34, top / 2 - 0.03)
     cy = top / 2 + 0.02
-    p.disc(0, cy, r, BLACK)
-    p.disc(0, cy, r * 0.93, WHITE)
-    d = r * 0.93 * math.sqrt(0.5)
-    p.line([(-d, cy + d), (d, cy - d)], r * 0.36, BLACK)        # the band, top left to bottom right
+    national_face(p, 0, cy, 2 * r, False)        # diagram 671: the band rises to the right
     return 0.0
 
 
@@ -2077,6 +2074,169 @@ ADVISORY += [
 ]
 
 
+# ------------------------- speed limits: TSRGD 2016 Schedule 10 Part 2, items 1 to 8
+# Measured in millimetres from the DfT working drawings P670 to P675 (676 from TSM
+# chapter 3, figure 8-6), then drawn so that a 600 mm sign is 1.6 units, like the
+# other circular signs. The letters are outlines taken from the Transport fonts, so
+# these signs look the same where the fonts are not installed; to run this again the
+# fonts must be.
+MM = 1.6 / 600
+GREY = "150,150,150"
+SPEEDS = ["30", "20", "40", "50", "60", "70", "10", "15"]
+REPEATERS = {"20 repeater (300mm)": 0.5, "30 repeater (300mm)": 0.5, "40 repeater (300mm)": 0.5,
+             "50 repeater (450mm)": 0.75, "Repeater (450mm)": 0.75}      # TSM chapter 3, table 8-4
+MINIMUM = ["30", "20", "40", "50"]
+ZONE_ENDS = ["30", "40", "50", "60", "National"]
+_fonts = {}
+
+
+def letters(p, x, y, txt, xh, color=BLACK, bg=WHITE, weight="Heavy"):
+    """Transport letters with the middle of their ink at x and their feet at y (mm), for an x-height of xh."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.ttLib import TTFont
+    if weight not in _fonts:
+        _fonts[weight] = TTFont(subprocess.check_output(
+            ["fc-match", "-f", "%{file}", "Transport" + (":style=Medium" if weight == "Medium" else " Heavy")], text=True))
+        if "Transport" not in _fonts[weight].reader.file.name:
+            raise SystemExit("Install the Transport Medium and Heavy fonts first")
+    f = _fonts[weight]
+    gs, cm, at, out = f.getGlyphSet(), f.getBestCmap(), 0, []
+    for ch in txt:
+        pen = DecomposingRecordingPen(gs)
+        gs[cm[ord(ch)]].draw(pen)
+        for op, a in pen.value:
+            if op == "moveTo":
+                out.append([a[0]])
+            elif op == "lineTo":
+                out[-1].append(a[0])
+            elif op == "qCurveTo":
+                off = list(a[:-1])
+                for i, q in enumerate(off):
+                    a0 = out[-1][-1]
+                    a2 = a[-1] if i == len(off) - 1 else ((q[0] + off[i + 1][0]) / 2, (q[1] + off[i + 1][1]) / 2)
+                    steps = max(3, int(math.dist(a0, a2) / 40))
+                    for t in (j / steps for j in range(1, steps + 1)):
+                        out[-1].append(tuple((1 - t) ** 2 * a0[k] + 2 * t * (1 - t) * q[k] + t * t * a2[k] for k in (0, 1)))
+        n = sum(1 for op, a in pen.value if op == "moveTo")
+        for c in out[len(out) - n:]:
+            c[:] = [(px + at, py) for px, py in c]
+        at += gs[cm[ord(ch)]].width
+    area = lambda c: sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(c, c[1:] + c[:1]))
+    turn = area(max(out, key=lambda c: abs(area(c))))
+    foot, k = 218.0, xh * 1.4 / 1528                     # capitals stand from 218 to 1746 in these fonts
+    xs = [q[0] for c in out for q in c]
+    mid = (min(xs) + max(xs)) / 2
+    for hole in (False, True):
+        for c in out:
+            if (area(c) * turn < 0) == hole:
+                pts = [q for i, q in enumerate(c) if q != c[i - 1]]
+                p.fill([(x + (px - mid) * k, y + (py - foot) * k) for px, py in pts], bg if hole else color)
+
+
+def clipped(pts, x0, y0, x1, y1):
+    """The part of a convex outline inside a rectangle."""
+    for k, v, s in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+        out = []
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            ia, ib = (a[k] - v) * s >= 0, (b[k] - v) * s >= 0
+            if ia:
+                out.append(a)
+            if ia != ib:
+                t = (v - a[k]) / (b[k] - a[k])
+                out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        pts = out
+    return pts
+
+
+def slash(p, x, y, r, w, color):
+    """A band w wide across a circle, from bottom left to top right, its ends on the circle."""
+    h = math.asin(w / 2 / r)
+    arc = lambda m: [(x + r * math.cos(m + h * t / 6), y + r * math.sin(m + h * t / 6)) for t in range(-6, 7)]
+    p.fill(arc(math.pi / 4) + arc(math.pi * 5 / 4), color)
+
+
+def limit_face(p, x, y, d, n, ring=RED, ink=BLACK):
+    """Diagram 670, d across with its middle at x, y."""
+    k = d / 600
+    p.disc(x, y, 300 * k, ring)
+    p.disc(x, y, 240 * k, WHITE)
+    letters(p, x, y - 112 * k, n, 160 * k, ink)
+
+
+def national_face(p, x, y, d, edge=True):
+    """Diagram 671. It has no border: the thin grey edge only shows it on white paper."""
+    p.disc(x, y, d / 2, WHITE)
+    slash(p, x, y, d / 2, d * 160 / 600, BLACK)
+    if edge:
+        p.ring(x, y, d / 2 - 2, 4, GREY)
+
+
+def mm_pen(c, k=1.0):
+    empty(c)
+    return Pen(c, s=MM * k)
+
+
+def speed_limit(c, st):                        # item 1, diagram 670
+    limit_face(mm_pen(c, REPEATERS.get(st, 1)), 0, 300, 600, st.split()[0])
+
+
+def national_limit(c, st):                     # item 2, diagram 671
+    national_face(mm_pen(c, REPEATERS.get(st, 1)), 0, 300, 600)
+
+
+def minimum_limit(c, st, end=False):           # items 3 and 4, diagrams 672 and 673
+    p = mm_pen(c)
+    p.disc(0, 300, 300, WHITE)
+    p.disc(0, 300, 288, BLUE)
+    letters(p, 0, 160, st, 200, WHITE, BLUE, "Medium")
+    if end:
+        slash(p, 0, 300, 288, 60, RED)
+    p.ring(0, 300, 298, 4, GREY)
+
+
+def zone_panel(p, h, y0, y1, bg=WHITE):
+    """A white panel inside the black board of a zone sign."""
+    r = 15
+    k = 0.4142
+    p.fill([(-285 + r, y0), (285 - r, y0), (285, y0 + r), (285, y1 - r), (285 - r, y1), (-285 + r, y1),
+            (-285, y1 - r), (-285, y0 + r)], bg, [0, k, 0, k, 0, k, 0, k])
+
+
+def zone_board(p, h):
+    r, k = 30, 0.4142
+    p.fill([(-300 + r, 0), (300 - r, 0), (300, r), (300, h - r), (300 - r, h), (-300 + r, h), (-300, h - r), (-300, r)],
+           BLACK, [0, k, 0, k, 0, k, 0, k])
+
+
+def zone(n):                                   # items 5 and 8, diagrams 674 (no lower panel) and 676
+    def draw(c, st):
+        p = mm_pen(c)
+        zone_board(p, 780)
+        zone_panel(p, 780, 15, 765)
+        limit_face(p, 0, 480, 500, n)
+        letters(p, 0, 74, "ZONE", 80)
+    return draw
+
+
+def zone_ends(c, st):                          # items 6 and 7, diagrams 675A and 675B
+    p = mm_pen(c)
+    zone_board(p, 855)
+    zone_panel(p, 855, 270, 840, GREY if st == "National" else WHITE)
+    zone_panel(p, 855, 15, 255)
+    if st == "National":
+        national_face(p, 0, 555, 500, False)
+    else:
+        limit_face(p, 0, 555, 500, st)
+    limit_face(p, -165, 135, 200, "20", GREY, GREY)
+    for i in range(-2, 3):                     # five 5 mm bars with 5 mm gaps
+        o, w = i * 10 * math.sqrt(2), 2.5 * math.sqrt(2)
+        bar = [(-165 - 400, 135 - 400 + o - w), (-165 + 400, 135 + 400 + o - w),
+               (-165 + 400, 135 + 400 + o + w), (-165 - 400, 135 - 400 + o + w)]
+        p.fill(clipped(bar, -285, 15, 285, 255), BLACK)
+    letters(p, 111, 160, "Zone", 40)
+    letters(p, 111, 55.5, "ENDS", 50)
+
+
 PCT = ["10%", "12%", "14%", "15%", "17%", "20%", "25%"]
 
 # (item, base name, states (None: one block, no picker), drawer)
@@ -2131,7 +2291,23 @@ SIGNS = [
     (44, "Distance Plate", list(DISTANCES), distance_plate),
     (45, "Exception Plate", list(EXCEPTIONS), exception_plate),
     ("543.1", "Part Time Signals Plate", PART_TIME, part_time),
+    (670, "Speed Limit", SPEEDS + [r for r in REPEATERS if r[0].isdigit()], speed_limit),
+    (671, "National Speed Limit", ["Standard", "Repeater (450mm)"], national_limit),
+    (672, "Minimum Speed Limit", MINIMUM, minimum_limit),
+    (673, "End of Minimum Speed Limit", MINIMUM, lambda c, st: minimum_limit(c, st, end=True)),
+    (674, "20 mph Zone", None, zone("20")),
+    (675, "20 mph Zone Ends", ZONE_ENDS, zone_ends),
+    (676, "40 mph Zone", None, zone("40")),
 ]
+
+
+def icon(c, path):
+    """The ribbon icon: the sign on the grey road square of the other icons."""
+    from PIL import Image
+    c.tool("render", fit=True, background="#6b7075", width=368, height=368, path=path)
+    tile = Image.new("RGB", (48, 48), "white")
+    tile.paste(Image.open(path).convert("RGB").resize((46, 46), Image.LANCZOS), (1, 1))
+    tile.save(path)
 
 
 def main(only=None):
@@ -2154,8 +2330,7 @@ def main(only=None):
                     c.tool("render", fit=True, background="white", width=96, height=96,
                            path=os.path.join(PREV, name + ".png"))
                 if st == (states or [None])[0]:
-                    c.tool("render", fit=True, background="white", width=48, height=48,
-                           path=os.path.join(ICONS, base + ".png"))
+                    icon(c, os.path.join(ICONS, base + ".png"))
                 print(tag + str(item), path)
             if states:
                 made[base] = {"cat": cat, "states": states}

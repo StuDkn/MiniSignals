@@ -3,7 +3,7 @@ does. The last needs node, and is left out without it.   python3 Tools/test_driv
 import base64, array, json, math, os, random, re, shutil, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE, os.path.join(os.path.dirname(os.path.dirname(HERE)), "Shared")]
-import drive, signs, model as M, scene as V, signals as G, sim
+import drive, signs, works, model as M, scene as V, signals as G, sim
 from make_test import sample
 
 NONE = {"kerbs": [], "paint": [], "slabs": [], "blocks": [], "letters": []}
@@ -59,6 +59,13 @@ def heads():
     # the letter by the arrow is the arrow's, whichever way round they are drawn
     far = {**head, "state": "S- RTIGA", "base": "Secondary", "arrow": "Right turn indicative arrow"}
     assert drive.letters_for([far], [("K", M.add(at, out, 3 * S)), ("C", M.add(at, out, 4 * S))], 5 * S) == {0: ("C", "K")}
+    # a portable signal: drawn by a Street Works layout, or standing on a Temporary Base; any other is as it was
+    for more, want in (([], None), ([{"name": "Temporary Base", "p": M.add(at, out, 0.2 * S), "a": 0.0, "k": S}], 1), ([{**pole, "tm": True}], 1), ([{"name": "Temporary Base", "p": M.add(at, out, 9 * S), "a": 0.0, "k": S}], None)):
+        h, = drive.signals(net, [j], {**NONE, "blocks": [head, pole] + more}, clear)[0]
+        assert h.get("t") == want and h["z"] == drive.HIGH["portable" if want else "post"], (more, h)
+        bases = [(b["p"], b["a"]) for b in more if b["name"] == "Temporary Base"]
+        got = drive.portables([h], bases, lambda p: p, S)
+        assert [q[2] for q in got] == ([1] if want else [0] * len(bases)), got
     # over a mast arm it is higher, and hangs from the arm
     mast = {"name": "Mast Arm-Mast Arm 6m", "p": at, "a": rot, "k": S}
     hs = drive.signals(net, [j], {**NONE, "blocks": [mast, {**head, "p": M.add(at, out, 5 * S)}]}, clear)
@@ -446,6 +453,49 @@ def pages():
     assert got[2] == [len(V.people(g, S, t, 0)) for t in feet], (got[2], [len(V.people(g, S, t, 0)) for t in feet])
 
 
+def street_works():
+    """Cones, barriers, the works area, the works vehicle and the signs among them, in metres and in millimetres."""
+    for S in (1.0, 1000.0):
+        P = lambda *ps: [(x * S, y * S) for x, y in ps]
+        block = lambda n, x, y, a=0.0: {"name": n, "p": (x * S, y * S), "a": a, "k": S}
+        line = lambda c, w, *ps: ("line", P(*ps), c, w * S)
+        ring = [(5 + 0.325 * math.cos(i * math.pi / 12), 0.325 * math.sin(i * math.pi / 12)) for i in range(25)]
+        blocks = [block("Cone", 5, 0), block("Cone", 8, 0), block("Traffic Barrier", 0, 0), block("Traffic Barrier", 2.2, 0), block("Traffic Barrier", 0, 9, math.pi / 2), block("Temporary Base", 3, 3),
+                  block("Cone", 500, 0)]
+        lines = [line("#ff7f00", 0.1, *ring), line(works.AREA, 2, (10, 2), (20, 2)), line(works.VAN, 1.79, (30.35, 2), (35.15, 2)), line(works.VAN, 1.15, (30.1, 2), (30.4, 2)),
+                 line(works.RAMP, 0.9, (40, 0), (41, 0)), line(works.WALKWAY, 1.2, (40, 1), (50, 1))]
+        got = works.find({"blocks": blocks, "works": {"lines": lines}}, lambda p: p[0] < 100 * S, S)
+        assert [(round(p[0] / S), lamp) for p, lamp in got["cones"]] == [(5, True), (8, False)], got["cones"]
+        assert [round(b[2], 2) for b in got["barriers"]] == [2.2, 2.2, 2.52], ("a row of barriers meets end to end", got["barriers"])
+        (front, way), = got["vans"]
+        assert M.dist(front, (30.1 * S, 2 * S)) < 0.1 * S and abs(abs(way) - math.pi) < 1e-9, got["vans"]
+        assert [round(r[2], 3) for r in got["ramps"]] == [1] and [(round(b[0][0] / S), round(b[0][1] / S)) for b in got["bases"]] == [(3, 3)]
+        assert [c for c, _ in got["ground"]] == [works.MAT, works.EARTH, works.TRENCH] and abs(area(drive.ears(got["ground"][1][1])) / S / S - 20) < 1e-6
+        assert works.blocking(got, [P((-50, 0.5), (50, 0.5))], S) > 2 and works.blocking(got, [P((-50, -9), (50, -9))], S) == 0
+        # a sign stands where its plan symbol is, one among cones stays in the road, and one in millimetres is no giant
+        f = {"b": [-1.13, 0, 1.13, 2], "o": []}
+        sign = lambda n, x, y, a, face, tab="T_TM", k=S: {"name": n, "tab": tab, "p": (x * S, y * S), "a": a, "k": k, "face": face}
+        east = -math.pi / 2
+        out = signs.place([sign("Sign Symbolic", 0, 4, math.pi / 2, None), sign("Road Works Ahead-Road Works", -1, 6.3, east, f), sign("Sign Symbolic", 60, 4, 0, None),
+                           sign("Directional Arrow-Keep Right", 20, 1, east, {"b": [-0.79, -0.79, 0.79, 0.79], "o": []}),
+                           sign("Temporary Footway Closure-Temp Footway Closure", 30, 6, math.pi / 2, {"b": [-1555, 0, 1555, 2277], "o": []}, k=0.0004 * S)],
+                          [P((-50, 1.75), (90, 1.75))], S, [], lambda p, way: (p[0], max(p[1], 4 * S)), [(20.5 * S, 1 * S)])[1]
+        at = {(round(s["p"][0] / S, 1), round(s["p"][1] / S, 1)): s for s in out}
+        assert set(at) == {(0, 4), (60, 4), (20, 1), (30, 6)} and at[0, 4]["kind"] == "sign" and at[60, 4]["kind"] == "blank", at
+        assert at[0, 4]["frame"] and not at[0, 4]["post"] and abs(at[30, 6]["f"][0][2] * 3110 - 0.75) < 0.01 and drive.turn_of(at[30, 6]["a"], 0) < 1e-6, at[30, 6]
+        # two signs close together, drawn as a layout draws them: each goes to its own symbol, though the other's is nearer. Neither is on a permanent post
+        pair = lambda n, x, tab: [sign("Sign Symbolic", x, 4, math.pi / 2, None), sign(n, x - 1, 4 + 2.28, east, dict(f), tab)]
+        for gap in (1.0, 1.67, 2.4):
+            out = signs.place(pair("Signals Ahead", 0, "T_Furniture") + pair("Wait Here-Red light", -gap, "T_Temp"), [P((-50, 1.75), (90, 1.75))], S, [], lambda p, way: p)[1]
+            assert sorted(round(s["p"][0] / S, 2) for s in out) == [-gap, 0] and all(s["kind"] == "sign" and s["frame"] and not s["post"] for s in out), (gap, out)
+        # the same sign by itself: temporary on the street works layer, and permanent on any other
+        for temp in (True, False):
+            (one,) = signs.place([{**sign("Signals Ahead", 0, 4, east, f, "T_Furniture"), "temp": temp}], [P((-50, 1.75), (90, 1.75))], S, [], lambda p, way: p)[1]
+            assert ("frame" in one) == temp == (not one["post"]), one
+    (p,) = works.plates([("300 yds", (0.25, 0), -math.pi / 2, 0.3)])
+    assert M.dist(p["p"], (0, 0)) < 1e-9 and p["face"]["o"][-1][5] == "300 yds"
+
+
 if __name__ == "__main__":
-    ground(); heads(); urban(); columns(); footpaths(); vehicles(); smooth(); boards(); opened(); pages()
+    ground(); heads(); urban(); columns(); footpaths(); vehicles(); smooth(); boards(); street_works(); opened(); pages()
     print("3D drive checks passed")

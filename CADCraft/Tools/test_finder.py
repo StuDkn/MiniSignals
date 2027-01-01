@@ -5,10 +5,10 @@ sys.path.insert(0, HERE)
 import Finder
 
 panels = json.load(open(os.path.join(HERE, "ribbon.json")))
-es = Finder.entries(panels, extra=[{"text": "Rotate Block", "cmd": "MRotBlk"}])
+es = Finder.entries(panels, extra=[{"text": "Rotate Block", "cmd": "MRotBlk"}, {"text": "Repeat Last Command", "cmd": "MSRepeat"}])
 bad = 0
 for text, first in (("zebra", "Zebra"), ("controller forms", "Controller Forms"), ("sheduel", "Schedule"), ("swept", "Swept Path"), ("yellow box", "Yellow Box"),
-                    ("boq", "Quantities"), ("manhole", "Chamber"), ("rotate", "Rotate Block"), ("MSZebra", "Zebra"), ("1041 taper", "1041 Tapered"),
+                    ("boq", "Quantities"), ("manhole", "Chamber"), ("rotate", "Rotate Block"), ("repeat", "Repeat Last"), ("MSZebra", "Zebra"), ("1041 taper", "1041 Tapered"),
                     ("traffic lights", "Traffic Lights"), ("intergreen", "Intergreen"), ("autotrack", "Swept Path"), ("primary", "Primary"), ("detecter", "Detect")):
     got = [e["name"] for e in Finder.find(es, text)]
     ok = bool(got) and first.lower() in got[0].lower()

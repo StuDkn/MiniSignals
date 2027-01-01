@@ -4,7 +4,7 @@ import os, sys, time, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE, os.path.join(os.path.dirname(os.path.dirname(HERE)), "Shared")]
 import tkinter as tk
-import TrafficModel as TM, signals as G
+import TrafficModel as TM, model as M, signals as G
 from make_test import sample
 sys.modules["__main__"] = TM                                     # the other windows take their buttons and colours from it
 
@@ -73,6 +73,12 @@ def main():
     assert q.side_roads("A1") == {"A5", "A7"} and not any(q.owing(c) for c in q.kind("conn")); press("Main road"); wait(0.2); assert q.side_roads("A1") == {"A1", "A3"}
     q = make_test.tee(); app.view = app.model = q; app.built = None; app.choose(q.conns("A5.1")[0]["id"]); wait(0.2); press("Junction"); wait(0.2)
     assert sum(bool(c["gw"]) for c in q.kind("conn")) == 3 and not any(t.name == "Junction" for t in tiles(app.panel))
+    q = M.Model(1.0); q.add_junction((0, 20)); app.view = app.model = q                     # one lane past street works: Junction sets the way that swings out, and is then not offered
+    for x, y, far, way in ((-40, 2, -90, "in"), (40, 2, 90, "out"), (40, -2, 90, "in"), (-40, -2, -90, "out")): q.add_arm([(x, y), (far, y)], way, [3.25])
+    a, b, c_, d = [x["id"] + ".1" for x in q.kind("arm")]; q.add_conn(a, b); q.add_conn(c_, d); out, on = q.conns(a)[0], q.conns(c_)[0]; q.set_via(out["id"], [(-20, -3), (20, -3)])
+    for x in q.kind("arm"): x["lanes"][0]["sig"] = False
+    app.built = None; app.choose(on["id"]); wait(0.2); press("Junction"); wait(0.2)
+    assert out["gw"] == [on["id"]] and not on["gw"] and not any(t.name in ("Junction", "Suggested") for t in tiles(app.panel))
     app.cad = None; app.edit, app.view = keep; app.model = m; app.pick = app.pick_mode = app.built = None; app.choose(None); wait(0.2)
     app.open_signals(); w = app.signals; wait(0.5)
     for tab in ("ig", "late", "streams", "graph", "lanes"):

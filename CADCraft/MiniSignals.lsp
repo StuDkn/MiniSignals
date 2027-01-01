@@ -458,6 +458,11 @@
   ("Trams Buses Cycles and Taxis Only" "T_Signs" "Standard" "Local bus")
   ("Trams Buses Cycles Motorcycles and Taxis Only" "T_Signs" "Standard" "Local bus")
   ("Part Time Signals Plate" "T_Signs" "Part time signals" "Part time signals + arrow left" "Part time signals + arrow right" "Peak hour signals" "Peak hour signals + arrow left" "Peak hour signals + arrow right" "Traffic control" "Traffic control + arrow left" "Traffic control + arrow right")
+  ("Speed Limit" "T_Signs" "30" "20" "40" "50" "60" "70" "10" "15" "20 repeater (300mm)" "30 repeater (300mm)" "40 repeater (300mm)" "50 repeater (450mm)")
+  ("National Speed Limit" "T_Signs" "Standard" "Repeater (450mm)")
+  ("Minimum Speed Limit" "T_Signs" "30" "20" "40" "50")
+  ("End of Minimum Speed Limit" "T_Signs" "30" "20" "40" "50")
+  ("20 mph Zone Ends" "T_Signs" "30" "40" "50" "60" "National")
   ("Distance Plate" "T_Signs" "2 miles" "1 mile" "half mile" "100 yds" "200 yds" "500 yds")
   ("Exception Plate" "T_Signs" "Except buses" "Except for access" "Except for loading" "Except trams" "Except taxis" "Except cycles" "and authorised vehicles")
   ("Migratory Toad Crossing" "T_Temp" "No plate" "For 1 mile" "For 500 yds")
@@ -3596,6 +3601,14 @@
 (defun c:SGTramBusCycleMotoTaxi () (ms-sign "Trams Buses Cycles Motorcycles and Taxis Only")) ; item 43
 (defun c:SGDistancePlate () (ms-sign "Distance Plate"))                   ; item 44
 (defun c:SGExceptPlate () (ms-sign "Exception Plate"))                    ; item 45
+;; speed limits: Sch 10 Pt 2 items 1 to 8
+(defun c:SGSpeedLimit () (ms-sign "Speed Limit"))
+(defun c:SGNational () (ms-sign "National Speed Limit"))
+(defun c:SGMinimum () (ms-sign "Minimum Speed Limit"))
+(defun c:SGMinimumEnd () (ms-sign "End of Minimum Speed Limit"))
+(defun c:SGZone20 () (ms-sign "20 mph Zone"))
+(defun c:SGZone20End () (ms-sign "20 mph Zone Ends"))
+(defun c:SGZone40 () (ms-sign "40 mph Zone"))
 ;; Sch 14 Pt 2 item 29, diagram 543.1: the plate for Signals Ahead. It hangs from its
 ;; insertion point, so it goes in at the sign's (the insertion snap is on for the pick).
 (defun c:SGPartTime (/ st v f)
@@ -3738,6 +3751,16 @@
 ;; yards, rounded to 10, for metres m
 (defun ms-sw-yds (m) (* 10 (fix (+ (/ m 9.144) 0.5))))
 
+;; portable signals and Stop/Go boards: how far before the cones the signs after Road
+;; Works Ahead (at d) go, for n warning signs with it, and last of all WAIT HERE: 15 m
+;; before the cones, or nearer when d is too short for the signs to be 10 m apart. The
+;; warning signs divide d equally if that leaves 10 m to WAIT HERE, else spread evenly.
+(defun ms-sw-advance (d n / w g k out)
+  (setq w (min 15.0 (max (/ d (+ n 1.0)) (- d (* 10.0 n)))) out (list w) k 1
+        g (if (>= (- (/ d (float n)) w) 10.0) nil (/ (- d w) n)))
+  (while (< k n)
+    (setq out (cons (if g (+ w (* k g)) (/ (* d k) (float n))) out) k (1+ k)))
+  out)
 ;; a portable signal: pole and primary head facing the traffic it stops
 (defun ms-sw-signal (cc o far / nv p)
   (setq nv (ms-sw-in cc) p (ms-sw-p cc o))
@@ -3797,7 +3820,7 @@
 
 (defun c:MSStreetWorks (/ inner vr le lay road row speed ww s w col tl ncones nlights d e lc cc veh lamps note es kerb z drawn
                           p1 p2 pf u1 u2 c1 c2 pr q tg lw two a te ts xe taper rest pts i k lit sz far lname
-                          warn th np txt fl o1 f pt)
+                          warn th np txt fl o1 f pt wh)
   (oldstuff) (ms-kerb-snaps)
   (setq *ms-sw-o* *MS-SW-OPTS* *MS-SW-OPTS* nil *sw-sc* (ms-scale) *sw-count* 0 *sw-signs* 0
         *sw-pct* (ms-sw-n "signpct" 0.0))
@@ -3948,29 +3971,31 @@
                (ms-sw-sign "T_TM" "Priority Over Oncoming Vehicles" "Priority Over On Coming Veh + End" (- ts (/ d 3.0)) T)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts (/ d 3.0) e) T))
               ((= lay "Signals")
+               (setq wh (ms-sw-advance d 3))              ; Signals Ahead, Road Narrows, WAIT HERE
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
-               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (- ts (* d (/ 2.0 3.0))) nil)
-               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (/ d 3.0)) nil)
-               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (- ts 15.0) nil)
+               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (- ts (car wh)) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (cadr wh)) nil)
+               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (- ts (caddr wh)) nil)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (+ xe e) nil)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
-               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (+ xe (* d (/ 2.0 3.0))) T)
-               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (/ d 3.0)) T)
-               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (+ xe 15.0) T)
+               (ms-sw-sign "T_Furniture" "Signals Ahead" nil (+ xe (car wh)) T)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (cadr wh)) T)
+               (ms-sw-sign "T_Temp" "Wait Here" "Red light" (+ xe (caddr wh)) T)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts e) T)
                (ms-sw-signal a w nil)
                (ms-sw-signal lw *sw-rw* T))
               ;; page 61: as the signals, with a Stop/Go board for each approach
-              ;; at the start of its taper and WAIT HERE (stop sign) 15 m before it
+              ;; at the start of its taper and WAIT HERE (stop sign) before it
               ((= lay "StopGo")
+               (setq wh (ms-sw-advance d 2))               ; Road Narrows, WAIT HERE
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (- ts d) nil)
-               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (/ d 2.0)) nil)
-               (ms-sw-sign "T_Temp" "Wait Here" "Stop sign" (- ts 15.0) nil)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Left + Single file Traffic" (- ts (car wh)) nil)
+               (ms-sw-sign "T_Temp" "Wait Here" "Stop sign" (- ts (cadr wh)) nil)
                (ms-sw-sign "T_Temp" "Stop Board" nil (- ts 1.0) nil)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (+ xe e) nil)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works" (+ xe d) T)
-               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (/ d 2.0)) T)
-               (ms-sw-sign "T_Temp" "Wait Here" "Stop sign" (+ xe 15.0) T)
+               (ms-sw-sign "T_TM" "Road Narrows Ahead" "Right + Single file Traffic" (+ xe (car wh)) T)
+               (ms-sw-sign "T_Temp" "Wait Here" "Stop sign" (+ xe (cadr wh)) T)
                (ms-sw-sign "T_Temp" "Stop Board" nil (+ xe 1.0) T)
                (ms-sw-sign "T_TM" "Road Works Ahead" "Road Works + End" (- ts e) T)))
             ;; what the Code limits
@@ -3981,7 +4006,7 @@
                    (setq warn (cons (strcat "The coned area is " (ms-sw-num (atof (rtos np 2 1))) " m long: give and take allows 50 m at most.") warn)))
                   ((and (= lay "Priority") (> np 80.0))
                    (setq warn (cons (strcat "The coned area is " (ms-sw-num (atof (rtos np 2 1))) " m long: priority signs allow 80 m at most.") warn)))
-                  ((and (= lay "Signals") (> (+ np 30.0) 300.0))
+                  ((and (= lay "Signals") (> (+ np (* 2 (caddr wh))) 300.0))
                    (setq warn (cons "The WAIT HERE signs are more than 300 m apart." warn)))
                   ((and (= lay "StopGo") (> np 500.0))
                    (setq warn (cons (strcat "The coned area is " (ms-sw-num (atof (rtos np 2 1)))
